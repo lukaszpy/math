@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 07: Układy równań, rozkład LU i wrażliwość (uwarunkowanie) — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_07">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#dwa-spojrzenia">1. Dwa spojrzenia na $Ax = b$</a></li>
+        <li><a href="#trzy-losy">2. 0, 1 czy $\infty$? (Kronecker–Capelli)</a></li>
+        <li><a href="#rozklad-lu">3. Rozkład LU vs odwrotność i pułapka <code>det</code></a></li>
+        <li><a href="#uwarunkowanie">4. Wskaźnik $\kappa(A)$ — wzmacniacz nerwowości</a></li>
+        <li><a href="#reszta-vs-blad">5. Mała reszta to NIE mały błąd!</a></li>
+        <li><a href="#plac-zabaw">6. Plac zabaw: sprawdź $\kappa(A)$ sam</a></li>
+        <li><a href="#quiz">7. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">8. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M2 + SI</span>
+          <span>Sesja 07</span>
+          <span>•</span>
+          <span>Zakres: M2-C1, M2-C2, SI-02 (lab04)</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 18 min</span>
+        </div>
+        <h1>Układy równań, rozkład LU i wrażliwość (uwarunkowanie)</h1>
+        <p class="lesson-lead">
+          Rozwiązywanie układów równań liniowych $Ax = b$ to serce obliczeń w uczeniu maszynowym.
+          Zobaczysz dwa proste obrazki tego samego równania, dowiesz się, dlaczego komputer woli „dwa
+          łatwe schodki” zamiast macierzy odwrotnej, i odkryjesz, jak prawie równoległe proste potrafią
+          rozsadzić wynik w kosmos.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>Czym różni się <strong>obraz wierszowy</strong> (przecięcie prostych) od <strong>obrazu kolumnowego</strong> (składanie wektora celu ze strzałek-kolumn).</li>
+            <li>Jak po ludzku rozpoznać <strong>0, 1 albo nieskończenie wiele rozwiązań</strong> (twierdzenie Kroneckera–Capellego i porównanie rzędów).</li>
+            <li>Dlaczego w NumPy zawsze piszemy <code>np.linalg.solve(A, b)</code> (rozkład LU), a nie <code>inv(A) @ b</code> — i dlaczego sprawdzanie <code>det(A) ≈ 0</code> to słynna pułapka.</li>
+            <li>Czym jest <strong>wskaźnik uwarunkowania $\kappa(A)$</strong> i dlaczego <strong>malutka reszta</strong> $\|A\hat{x} - b\|$ wcale nie gwarantuje dobrego wyniku!</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 1: Dwa spojrzenia na Ax = b
+           ================================================================ -->
+      <section class="lesson-section" id="dwa-spojrzenia">
+        <h2>1. Dwa spojrzenia na to samo równanie $Ax = b$</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w dwóch zdaniach)</div>
+          <p>
+            Równanie $Ax = b$ to po prostu układ równań ze szkoły, zapisany w wygodnej paczce z macierzą.
+            Możesz na niego patrzeć na dwa sposoby: <strong>wierszowo</strong> („gdzie spotykają się proste?”)
+            albo <strong>kolumnowo</strong> („ile wziąć pierwszej i drugiej strzałki, żeby dojść do celu $b$?”).
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: dwa przepisy na ten sam koktajl</div>
+          <p>
+            Wyobraź sobie, że masz dwa gotowe soki w kartonach: <strong>Sok 1</strong> (w jednej szklance ma
+            2 łyżeczki malin i 1 łyżeczkę banana) oraz <strong>Sok 2</strong> (1 łyżeczka malin i 2 łyżeczki
+            banana). Chcesz wymieszać z nich koktajl marzeń, w którym jest dokładnie <strong>5 łyżeczek malin</strong>
+            i <strong>4 łyżeczki banana</strong>. Pytanie brzmi: ile szklanek Soku 1 ($x_1$) i ile szklanek
+            Soku 2 ($x_2$) musisz wlać?
+          </p>
+          <ul>
+            <li><strong>Spojrzenie wierszowe (osobno owoce):</strong> sprawdzasz po kolei każdy warunek. Warunek na maliny: $2x_1 + 1x_2 = 5$. Warunek na banany: $1x_1 + 2x_2 = 4$. Każdy warunek to jedna prosta na kartce — szukasz ich <strong>punktu przecięcia</strong>.</li>
+            <li><strong>Spojrzenie kolumnowe (gotowe porcje):</strong> patrzysz na kartony jak na strzałki! Sok 1 to strzałka $a_1 = (2, 1)$, Sok 2 to strzałka $a_2 = (1, 2)$, a Twój cel to strzałka $b = (5, 4)$. Szukasz mnożników $x_1$ i $x_2$, żeby złożyć cel: $x_1 \cdot a_1 + x_2 \cdot a_2 = b$.</li>
+          </ul>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (małe liczby)</div>
+          <p>Weźmy dokładnie ten układ z naszej analogii:</p>
+          <div class="formula-display">
+            $$\begin{cases} 2x_1 + 1x_2 = 5 \\ 1x_1 + 2x_2 = 4 \end{cases}
+            \quad \Longleftrightarrow \quad
+            \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}
+            \begin{pmatrix} x_1 \\ x_2 \end{pmatrix}
+            =
+            \begin{pmatrix} 5 \\ 4 \end{pmatrix}$$
+          </div>
+          <p>Sprawdźmy na palcach odpowiedź <strong>$x_1 = 2$, $x_2 = 1$</strong>:</p>
+          <ul>
+            <li><strong>Wierszowo:</strong> $2 \cdot 2 + 1 \cdot 1 = 5$ ✅ oraz $1 \cdot 2 + 2 \cdot 1 = 4$ ✅. Punkt $(2, 1)$ leży jednocześnie na obu prostych!</li>
+            <li><strong>Kolumnowo:</strong> bierzemy <strong>2 razy</strong> pierwszą kolumnę i <strong>1 raz</strong> drugą kolumnę:
+              $$2 \cdot \begin{pmatrix} 2 \\ 1 \end{pmatrix} + 1 \cdot \begin{pmatrix} 1 \\ 2 \end{pmatrix} = \begin{pmatrix} 4 \\ 2 \end{pmatrix} + \begin{pmatrix} 1 \\ 2 \end{pmatrix} = \begin{pmatrix} 5 \\ 4 \end{pmatrix} = b \quad \text{✅}$$
+            </li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s07_wykres_wierszowy_kolumnowy.png" alt="Porównanie obrazu wierszowego (przecięcie dwóch prostych) i kolumnowego (składanie wektora celu z kolumn macierzy)" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Ten sam układ $Ax = b$, dwa różne okulary. <strong>Po lewej (obraz wierszowy)</strong>
+            każde równanie to prosta, a wynik $x = (2, 1)$ to ich skrzyżowanie. <strong>Po prawej (obraz kolumnowy)</strong>
+            kolumny macierzy $a_1$ i $a_2$ to „cegiełki-strzałki” — dokładamy $2$ cegiełki niebieskie i $1$ fioletową,
+            aby dokładnie trafić w zielony cel $b = (5, 4)$.
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór $Ax = b$ na kawałki</div>
+          <div class="formula-display">
+            $$A x = b \qquad \text{czyli kolumnowo:} \qquad x_1 a_1 + x_2 a_2 + \dots + x_n a_n = b$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Znajdź liczby $x_1, x_2, \dots, x_n$, które mówią,
+            ile razy trzeba wziąć każdą kolumnę macierzy $A$, aby po zsumowaniu dostać dokładnie wektor celu $b$.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$A$</strong> — macierz współczynników (jej wiersze to równania, a kolumny $a_1, a_2, \dots$ to strzałki-składniki)</div>
+            <div class="symbol-chip"><strong>$x$</strong> — szukany wektor niewiadomych (współrzędne przecięcia / „ile wziąć każdej kolumny”)</div>
+            <div class="symbol-chip"><strong>$b$</strong> — wektor prawych stron (nasz cel, który chcemy osiągnąć)</div>
+            <div class="symbol-chip"><strong>$C(A)$</strong> — przestrzeń kolumn: zbiór <em>wszystkich</em> możliwych celów $b$, jakie w ogóle da się złożyć z kolumn macierzy $A$</div>
+          </div>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach (lab04, A1)?</div>
+          <p>
+            W <code>lab04</code> (punkt A1) rozwiązujesz układ z macierzą $A = \begin{pmatrix}2 & 1\\ 1 & 3\end{pmatrix}$ i prawą stroną $b = (3, 5)$
+            jednym poleceniem <code>np.linalg.solve(A, b)</code>, dostając <code>[0.8, 1.4]</code>.
+            Fajny trik z kursu: jeśli masz kilka różnych wektorów celu $b$ dla tej samej macierzy $A$, możesz je ustawić obok siebie jako kolumny macierzy <code>B</code>
+            i wywołać <code>np.linalg.solve(A, B)</code> — NumPy rozwiąże wszystkie układy naraz!
+          </p>
+          <pre><code>import numpy as np
+
+A = np.array([[2.0, 1.0], [1.0, 3.0]])
+b = np.array([3.0, 5.0])
+x = np.linalg.solve(A, b)           # array([0.8, 1.4])
+x[0] * A[:, 0] + x[1] * A[:, 1]     # array([3., 5.]) — obraz kolumnowy w akcji!
+
+# Dwa różne cele b naraz (jako kolumny macierzy B):
+B = np.array([[3.0, 1.0], [5.0, 0.0]])
+np.linalg.solve(A, B)               # każda kolumna wyniku to osobne rozwiązanie</code></pre>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 2: Twierdzenie Kroneckera–Capellego po ludzku
+           ================================================================ -->
+      <section class="lesson-section" id="trzy-losy">
+        <h2>2. Kiedy układ ma 0, 1, a kiedy nieskończenie wiele rozwiązań?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (Twierdzenie Kroneckera–Capellego bez straszenia)</div>
+          <p>
+            Układ równań może się skończyć na jeden z <strong>trzech sposobów</strong>: ma 1 odpowiedź,
+            nie ma żadnej (jest sprzeczny), albo ma ich nieskończenie wiele. Żeby od razu wiedzieć, który
+            przypadek masz przed sobą, porównujesz tylko <strong>rząd macierzy $A$</strong> (ile ma naprawdę
+            niezależnych kierunków) z <strong>rzędem po doklejeniu celu $b$</strong>.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: spacer po linii kolejowej (przestrzeń kolumn $C(A)$)</div>
+          <p>
+            Wyobraź sobie, że kolumny macierzy $A$ to kierunki, w których wolno Ci się poruszać.
+            Jeśli masz dwa <em>niezależne</em> kierunki na płaszczyźnie (np. wschód i północ — czyli rząd wynosi 2),
+            dotrzesz w <strong>każdy punkt mapy</strong>, i to na dokładnie jeden sposób!
+          </p>
+          <p>
+            A co, jeśli obie Twoje kolumny pokazują w ten sam kierunek (np. kolumna 2 to po prostu podwojona kolumna 1,
+            czyli rząd wynosi tylko 1)? Wtedy potrafisz chodzić wyłącznie po <strong>jednej prostej linii kolejowej</strong>!
+          </p>
+          <ul>
+            <li>Jeśli Twój cel $b$ stoi <strong>poza torami</strong> — choćbyś nie wiem jak kombinował, nigdy tam nie dojedziesz → <strong>0 rozwiązań (układ sprzeczny)</strong>. Doklejenie celu $b$ dodało nowy kierunek, więc rząd urósł!</li>
+            <li>Jeśli Twój cel $b$ leży <strong>na samych torach</strong> — dojedziesz tam na <strong>nieskończenie wiele sposobów</strong> (bo możesz np. zrobić krok w przód pierwszą kolumną i pół kroku w tył drugą kolumną, i stoisz w miejscu!).</li>
+          </ul>
+        </div>
+
+        <!-- Schemat SVG inline: 3 możliwe losy układu Ax = b -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 322" role="img" aria-label="Schemat trzech możliwych losów układu równań Ax = b według twierdzenia Kroneckera-Capellego">
+            <rect width="760" height="322" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5" />
+            <text x="380" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#1e293b">
+              3 możliwe losy układu Ax = b (Twierdzenie Kroneckera–Capellego)
+            </text>
+
+            <!-- KARTA 1: 1 rozwiązanie -->
+            <rect x="20" y="48" width="224" height="256" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-width="1.8" />
+            <text x="132" y="74" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#15803d">
+              1. Dokładnie 1 rozwiązanie
+            </text>
+            <!-- Mini wykres 1 -->
+            <rect x="42" y="88" width="180" height="92" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.2" />
+            <line x1="60" y1="164" x2="204" y2="104" stroke="#2563eb" stroke-width="3" stroke-linecap="round" />
+            <line x1="66" y1="100" x2="196" y2="168" stroke="#7c3aed" stroke-width="3" stroke-linecap="round" />
+            <circle cx="131" cy="134" r="6.5" fill="#16a34a" stroke="#ffffff" stroke-width="2" />
+            <text x="148" y="128" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803d">x</text>
+            <!-- Warunek rzędów -->
+            <rect x="34" y="192" width="196" height="28" rx="6" fill="#dcfce7" stroke="#86efac" stroke-width="1" />
+            <text x="132" y="210" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.2" font-weight="700" fill="#166534">
+              rank(A) = rank([A|b]) = n
+            </text>
+            <text x="132" y="240" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">
+              Proste przecinają się w 1 punkcie
+            </text>
+            <text x="132" y="259" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#475569">
+              Cel b ∈ C(A), jądro N(A) = {0}
+            </text>
+            <text x="132" y="282" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803d">
+              np. rzędy: 2 = 2 (dla n = 2)
+            </text>
+
+            <!-- KARTA 2: 0 rozwiązań -->
+            <rect x="268" y="48" width="224" height="256" rx="12" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.8" />
+            <text x="380" y="74" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#b91c1c">
+              2. Zero rozwiązań (sprzeczny)
+            </text>
+            <!-- Mini wykres 2 -->
+            <rect x="290" y="88" width="180" height="92" rx="8" fill="#ffffff" stroke="#fecaca" stroke-width="1.2" />
+            <line x1="308" y1="146" x2="452" y2="104" stroke="#2563eb" stroke-width="3" stroke-linecap="round" />
+            <line x1="308" y1="170" x2="452" y2="128" stroke="#7c3aed" stroke-width="3" stroke-linecap="round" />
+            <text x="380" y="138" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#dc2626">
+              nigdy się nie przetną!
+            </text>
+            <!-- Warunek rzędów -->
+            <rect x="282" y="192" width="196" height="28" rx="6" fill="#fee2e2" stroke="#fca5a5" stroke-width="1" />
+            <text x="380" y="210" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.2" font-weight="700" fill="#991b1b">
+              rank(A) &lt; rank([A|b])
+            </text>
+            <text x="380" y="240" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">
+              Proste są równoległe (rozłączne)
+            </text>
+            <text x="380" y="259" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#475569">
+              Cel b leży poza zasięgiem C(A)
+            </text>
+            <text x="380" y="282" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#b91c1c">
+              np. rzędy: 1 &lt; 2 (dla n = 2)
+            </text>
+
+            <!-- KARTA 3: Nieskończenie wiele -->
+            <rect x="516" y="48" width="224" height="256" rx="12" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.8" />
+            <text x="628" y="74" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#6d28d9">
+              3. Nieskończenie wiele (∞)
+            </text>
+            <!-- Mini wykres 3 -->
+            <rect x="538" y="88" width="180" height="92" rx="8" fill="#ffffff" stroke="#ddd6fe" stroke-width="1.2" />
+            <line x1="556" y1="160" x2="700" y2="112" stroke="#2563eb" stroke-width="5" stroke-linecap="round" opacity="0.55" />
+            <line x1="556" y1="160" x2="700" y2="112" stroke="#7c3aed" stroke-width="2.5" stroke-dasharray="7 5" stroke-linecap="round" />
+            <circle cx="585" cy="150" r="4.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5" />
+            <circle cx="628" cy="136" r="4.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5" />
+            <circle cx="671" cy="122" r="4.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5" />
+            <text x="628" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#6d28d9">
+              pokrywają się w całości!
+            </text>
+            <!-- Warunek rzędów -->
+            <rect x="530" y="192" width="196" height="28" rx="6" fill="#ede9fe" stroke="#c4b5fd" stroke-width="1" />
+            <text x="628" y="210" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.2" font-weight="700" fill="#5b21b6">
+              rank(A) = rank([A|b]) &lt; n
+            </text>
+            <text x="628" y="240" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">
+              Jedno równanie dubluje drugie
+            </text>
+            <text x="628" y="259" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#475569">
+              Zbiór rozwiązań: x₀ + N(A)
+            </text>
+            <text x="628" y="282" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#6d28d9">
+              np. rzędy: 1 = 1 &lt; 2 (dla n = 2)
+            </text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Twierdzenie Kroneckera–Capellego w jednym rzucie oka.
+            Najpierw pytasz: <em>„Czy dopisanie kolumny $b$ zwiększyło rząd?”</em> Jeśli tak → układ jest sprzeczny (0 rozwiązań).
+            Jeśli nie → rozwiązanie istnieje, a wtedy pytasz: <em>„Czy rząd równa się liczbie niewiadomych $n$?”</em>
+            Jeśli tak → jest dokładnie 1 odpowiedź; jeśli mniej → mamy nieskończenie wiele odpowiedzi ($x_0 + N(A)$).
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy twierdzenie Kroneckera–Capellego na części</div>
+          <div class="formula-display">
+            $$\text{Istnieje rozwiązanie } Ax = b \iff \operatorname{rank}(A) = \operatorname{rank}([A \mid b]) \iff b \in C(A)$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Rozwiązanie istnieje wtedy i tylko wtedy, gdy
+            cel $b$ nie wnosi żadnego „nowego, nieosiągalnego kierunku” poza tym, co już potrafią złożyć kolumny macierzy $A$.
+            Jeśli już znajdziesz jedno rozwiązanie $x_0$, to <em>wszystkie</em> rozwiązania mają postać $x_0 + z$,
+            gdzie $z$ pochodzi z jądra $N(A)$ (czyli $Az = 0$).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$[A \mid b]$</strong> — macierz rozszerzona: macierz $A$ z doklejoną z prawej strony kolumną $b$ (w NumPy: <code>np.column_stack([A, b])</code>)</div>
+            <div class="symbol-chip"><strong>$\operatorname{rank}(A)$</strong> — rząd macierzy: liczba naprawdę niezależnych kolumn/wierszy (w NumPy: <code>np.linalg.matrix_rank(A)</code>)</div>
+            <div class="symbol-chip"><strong>$n$</strong> — liczba niewiadomych (czyli liczba kolumn macierzy $A$)</div>
+            <div class="symbol-chip"><strong>$N(A)$</strong> — jądro (null space): wektory „niewidzialne”, które macierz $A$ zamienia w zero ($Az = 0$), więc można je dodać za darmo do $x_0$!</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Przykład prosto z kursu (M2-C1 i lab04-A3)</div>
+          <p>
+            Spójrz na macierz $P = \begin{pmatrix} 1 & 2 \\ 2 & 4 \end{pmatrix}$. Drugi wiersz to dokładnie $2\times$ pierwszy wiersz!
+            Rząd $P$ wynosi więc tylko <strong>$1$</strong> (choć mamy $n = 2$ niewiadome). Zobaczmy dwie prawe strony:
+          </p>
+          <ul>
+            <li><strong>Cel 1: $b = (3, 7)$.</strong> Pierwsze równanie mówi $x_1 + 2x_2 = 3$, a drugie mówi $2x_1 + 4x_2 = 7$ (czyli $x_1 + 2x_2 = 3{,}5$!). Jedna rzecz nie może być naraz równa $3$ i $3{,}5$. Rzędy: $\operatorname{rank}(P) = 1$, ale $\operatorname{rank}([P \mid b]) = 2$ → <strong>0 rozwiązań</strong>.</li>
+            <li><strong>Cel 2: $b = (3, 6)$.</strong> Drugie równanie to dokładnie podwojone pierwsze! Rzędy: $\operatorname{rank}(P) = 1$ i $\operatorname{rank}([P \mid b]) = 1$ (oba mniejsze niż $n = 2$) → <strong>nieskończenie wiele rozwiązań</strong>. Jedno przykładowe to $x_0 = (3, 0)$, a „niewidzialny wektor” z jądra to $k = (2, -1)$, bo $P k = (2 - 2, 4 - 4) = (0, 0)$. Więc $x_0 + 7k = (17, -7)$ też daje $P(17, -7) = (3, 6)$!</li>
+          </ul>
+        </div>
+
+        <!-- Szybkie sprawdzenie wiedzy 1 w środku lekcji -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Szybkie sprawdzenie (Kronecker–Capelli)</span>
+          <p class="check-question">
+            Masz układ z $n = 3$ niewiadomymi. Policzyłeś w NumPy, że <code>matrix_rank(A)</code> wynosi <code>2</code>,
+            a <code>matrix_rank(np.column_stack([A, b]))</code> wynosi również <code>2</code>. Ile rozwiązań ma ten układ?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Gdyby nie było rozwiązań, rząd macierzy rozszerzonej [A|b] byłby większy niż rząd A (tu oba są równe 2).">A) Zero rozwiązań — układ jest sprzeczny.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Dokładnie jedno rozwiązanie wymaga, aby rząd był równy liczbie niewiadomych n = 3. Tutaj mamy tylko 2 niezależne równania na 3 niewiadome, więc jedna zmienna zostaje „wolna”.">B) Dokładnie jedno rozwiązanie.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Świetnie! Skoro rank(A) = rank([A|b]) = 2, to rozwiązanie istnieje. Ale 2 &lt; n = 3, więc jądro N(A) nie jest zerowe i mamy nieskończenie wiele rozwiązań (całą prostą w 3D).">C) Nieskończenie wiele rozwiązań.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 3: Rozkład LU, inv(A) @ b i pułapka wyznacznika
+           ================================================================ -->
+      <section class="lesson-section" id="rozklad-lu">
+        <h2>3. Dlaczego <code>np.linalg.solve</code> (rozkład LU) bije na głowę <code>inv(A) @ b</code> — i pułapka <code>det(A) ≈ 0</code></h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Zamiast liczyć całą, ciężką macierz odwrotną $A^{-1}$, komputer sprytnie rozpakowuje zadanie
+            na <strong>dwa banalne schodki (rozkład LU)</strong> — robi to szybciej i z mniejszym błędem zaokrągleń.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: nie buduj całej fabryki kluczy, skoro otwierasz jedne drzwi!</div>
+          <p>
+            Policzmy w głowie, co robi <code>inv(A) @ b</code>. Żeby wyznaczyć macierz odwrotną $A^{-1}$ rozmiaru $2000 \times 2000$,
+            komputer musi najpierw zrobić rozkład LU, a potem rozwiązać aż <strong>2000 oddzielnych układów równań</strong>
+            (po jednym dla każdej kolumny macierzy jednostkowej!), a na koniec jeszcze pomnożyć tę wielką macierz przez wektor $b$.
+          </p>
+          <p>
+            Natomiast <code>np.linalg.solve(A, b)</code> robi ten sam rozkład LU, po czym rozwiązuje <strong>tylko JEDEN</strong>
+            krótki układ dla Twojego konkretnego wektora $b$. To jak różnica między wyrobieniem jednego klucza do swoich drzwi
+            a dorobieniem kopii kluczy do wszystkich 2000 mieszkań w całym wieżowcu!
+          </p>
+        </div>
+
+        <h3>Jak działają „dwa banalne schodki” w rozkładzie LU?</h3>
+        <p>
+          Układ równań z „pełną” macierzą jest trudny, bo wszystkie niewiadome są ze sobą poplątane.
+          Ale układ z <strong>macierzą trójkątną</strong> (gdzie połowa liczb to zera) rozwiązuje się w 3 sekundy jak domino —
+          pierwsze równanie daje od razu jedną liczbę, podstawiasz ją do drugiego i dostajesz kolejną!
+          Rozkład LU zapisuje macierz $A$ (po ewentualnej zamianie kolejności wierszy macierzą permutacji $P$, żeby nie dzielić przez zero)
+          jako iloczyn dwóch macierzy trójkątnych: <strong>dolnej $L$</strong> (Lower) i <strong>górnej $U$</strong> (Upper): $PA = LU$.
+        </p>
+
+        <!-- Schemat SVG inline: Rozkład LU jako 2 schodki -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 218" role="img" aria-label="Schemat rozkładu LU pokazujący dwa proste kroki: podstawianie w przód Ly = Pb oraz podstawianie w tył Ux = y">
+            <rect width="760" height="218" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5" />
+            <text x="380" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15.5" font-weight="800" fill="#1e293b">
+              Co robi np.linalg.solve(A, b) pod maską? Rozkład LU = dwa banalne schodki!
+            </text>
+
+            <!-- Krok 0: Trudne Ax = b -->
+            <rect x="20" y="54" width="172" height="136" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.6" />
+            <text x="106" y="78" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#475569">
+              Start: pełny układ
+            </text>
+            <text x="106" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="19" font-weight="800" fill="#1e293b">
+              A · x = b
+            </text>
+            <text x="106" y="138" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.2" fill="#475569">
+              Wszystkie zmienne
+            </text>
+            <text x="106" y="154" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.2" fill="#475569">
+              poplątane razem
+            </text>
+            <text x="106" y="176" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.8" font-weight="700" fill="#2563eb">
+              PA = L · U
+            </text>
+
+            <!-- Strzałka 1 -->
+            <line x1="198" y1="122" x2="232" y2="122" stroke="#2563eb" stroke-width="2.8" />
+            <polygon points="232,115 245,122 232,129" fill="#2563eb" />
+
+            <!-- Krok 1: Schodek L -->
+            <rect x="250" y="54" width="218" height="136" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.8" />
+            <text x="359" y="77" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#1d4ed8">
+              Schodek 1: trójkąt dolny L
+            </text>
+            <!-- Wizualizacja macierzy L -->
+            <rect x="268" y="92" width="54" height="54" rx="6" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.2" />
+            <polygon points="274,98 274,140 316,140" fill="#2563eb" opacity="0.25" />
+            <text x="295" y="133" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#1d4ed8">L</text>
+            <text x="306" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#94a3b8">0</text>
+            <!-- Opis -->
+            <text x="394" y="112" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#1e293b">
+              L · y = Pb
+            </text>
+            <text x="394" y="135" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#1e293b">
+              Liczysz od góry w dół
+            </text>
+            <text x="359" y="165" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#475569">
+              (podstawianie w przód → mamy y)
+            </text>
+
+            <!-- Strzałka 2 -->
+            <line x1="474" y1="122" x2="508" y2="122" stroke="#7c3aed" stroke-width="2.8" />
+            <polygon points="508,115 521,122 508,129" fill="#7c3aed" />
+
+            <!-- Krok 2: Schodek U -->
+            <rect x="526" y="54" width="214" height="136" rx="12" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.8" />
+            <text x="633" y="77" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#6d28d9">
+              Schodek 2: trójkąt górny U
+            </text>
+            <!-- Wizualizacja macierzy U -->
+            <rect x="544" y="92" width="54" height="54" rx="6" fill="#ffffff" stroke="#ddd6fe" stroke-width="1.2" />
+            <polygon points="550,98 592,98 592,140" fill="#7c3aed" opacity="0.25" />
+            <text x="578" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#6d28d9">U</text>
+            <text x="559" y="135" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#94a3b8">0</text>
+            <!-- Opis -->
+            <text x="668" y="112" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#1e293b">
+              U · x = y
+            </text>
+            <text x="668" y="135" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#1e293b">
+              Liczysz od dołu w górę
+            </text>
+            <text x="633" y="165" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803d">
+              (podstawianie w tył → gotowe x! ✅)
+            </text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 2:</strong> Zamiast odwracać całą macierz $A$, rozkładamy ją na dwa trójkąty $L$ i $U$.
+            Najpierw „idziemy w dół” po schodkach $L$ (dostajemy pomocnicze $y$), a potem „wracamy w górę” po schodkach $U$
+            i wyskakuje gotowy wynik $x$.
+          </figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Zobacz na palcach, jak śmiesznie prosty jest układ trójkątny</div>
+          <p>
+            Spójrz na układ z macierzą trójkątną górną $U$:
+            $$\begin{pmatrix} 2 & 1 \\ 0 & 3 \end{pmatrix} \begin{pmatrix} x_1 \\ x_2 \end{pmatrix} = \begin{pmatrix} 5 \\ 6 \end{pmatrix}$$
+          </p>
+          <ol>
+            <li>Z dolnego wiersza od razu mamy $3 x_2 = 6 \implies \mathbf{x_2 = 2}$ (jedno dzielenie!).</li>
+            <li>Wstawiamy $x_2 = 2$ do górnego wiersza: $2 x_1 + 2 = 5 \implies 2x_1 = 3 \implies \mathbf{x_1 = 1{,}5}$. Koniec!</li>
+          </ol>
+          <p>
+            Właśnie tak działa <code>np.linalg.solve</code>: na losowej macierzy $2000 \times 2000$ z <code>lab04</code>
+            (punkt A2) <code>np.linalg.solve</code> jest wyraźnie szybsze niż <code>np.linalg.inv(big) @ rhs</code> i daje
+            około <strong>100 razy mniejszą resztę względną</strong> ($\sim 10^{-13}$ zamiast $\sim 10^{-11}$)!
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Gigantyczna pułapka: dlaczego <code>det(A) ≈ 0</code> to FATALNY test osobliwości!</div>
+          <p>
+            Wielu studentów myśli: <em>„Macierz osobliwa ma wyznacznik $0$, więc sprawdzę w Pythonie <code>abs(np.linalg.det(A)) &lt; 1e-10</code>!”</em>.
+            <strong>Nigdy tego nie rób!</strong> Oto zabójczy kontrprzykład:
+          </p>
+          <p>
+            Weź macierz $10 \times 10$, która po prostu zmniejsza każdy wektor 100 razy:
+            $$A = 0{,}01 \cdot I_{10} = \operatorname{diag}(0{,}01,\; 0{,}01,\; \dots,\; 0{,}01)$$
+          </p>
+          <ul>
+            <li>Czy ta macierz jest osobliwa? <strong>W ogóle nie!</strong> Jest najprostsza i najzdrowsza na świecie — jej odwrotność to po prostu $100 \cdot I_{10}$, a wskaźnik uwarunkowania to idealne $\kappa(A) = 1$!</li>
+            <li>A ile wynosi jej wyznacznik? Ponieważ wyznacznik macierzy $n \times n$ mnoży się przez $c^n$, dostajemy:
+              $$\det(0{,}01 \cdot I_{10}) = (0{,}01)^{10} = 10^{-20} = 0{,}00000000000000000001$$
+            </li>
+          </ul>
+          <p>
+            Każdy próg na wyznacznik uznałby tę idealną macierz za „osobliwą”, bo wyznacznik zależy od <strong>skali liczb</strong> (jednostek, np. metry vs kilometry)!
+            I odwrotnie: macierz osobliwa w arytmetyce <code>float64</code> może mieć wyznacznik np. $10^{-17}$ zamiast dokładnego zera.
+          </p>
+          <p>
+            <strong>Druga pułapka (<code>LinAlgError</code> w <code>solve</code>):</strong> Funkcja <code>np.linalg.solve</code> rzuca błąd
+            tylko wtedy, gdy na przekątnej $U$ pojawi się <em>dokładne</em> zero — nie odróżnia 0 rozwiązań od $\infty$,
+            a przez błędy zaokrągleń potrafi po cichu zwrócić kompletną bzdurę o ogromnych liczbach!
+            <strong>Jedyne sensowne narzędzia diagnostyczne</strong> to <code>np.linalg.matrix_rank(A)</code> oraz <code>np.linalg.cond(A)</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 4: Wskaźnik uwarunkowania kappa(A)
+           ================================================================ -->
+      <section class="lesson-section" id="uwarunkowanie">
+        <h2>4. Wskaźnik uwarunkowania $\kappa(A)$ — „wzmacniacz nerwowości” układu</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Wskaźnik uwarunkowania $\kappa(A)$</strong> (czyt. „kappa od A”) mówi, jak bardzo „nerwowy” jest układ:
+            ile maksymalnie razy może się <strong>wzmocnić</strong> drobniutki szum w danych $b$ (albo błąd zaokrągleń komputera),
+            zanim trafi do obliczonego wyniku $x$.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: dwie linijki skrzyżowane na krzyż vs prawie zamknięte nożyczki</div>
+          <p>
+            Połóż na stole dwie płaskie linijki i zaznacz ołówkiem kropkę dokładnie tam, gdzie się krzyżują:
+          </p>
+          <ul>
+            <li><strong>Pod kątem prostym ($90^\circ$):</strong> jeśli trącisz jedną linijkę o 1 milimetr w bok, kropka przecięcia przesunie się dokładnie o 1 milimetr. Układ jest spokojny jak skała ($\kappa = 1$).</li>
+            <li><strong>Prawie równolegle (jak lekko uchylone nożyczki, kąt $3^\circ$–$5^\circ$):</strong> spróbuj wskazać dokładny punkt, gdzie ostrza się stykają! Wystarczy, że jedna linijka drgnie o grubość włosa (1 milimetr), a punkt przecięcia <strong>wystrzeli o kilka centymetrów w bok</strong>!</li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s07_analogia_proste_wrazliwosc.png" alt="Ilustracja analogii: po lewej dwie prostopadłe linijki ze stabilnym zielonym punktem przecięcia, po prawej dwie prawie równoległe linijki, gdzie drobne przesunięcie wyrzuca czerwony punkt daleko w bok" />
+          <figcaption>
+            <strong>Rysunek 1 (analogia):</strong> Po lewej układ <strong>dobrze uwarunkowany</strong> — dwie linijki pod kątem $90^\circ$,
+            drobne drgnięcie prawie nie rusza zielonej kropki. Po prawej układ <strong>źle uwarunkowany</strong> —
+            prawie równoległe listwy: to samo malutkie przesunięcie wysyła punkt przecięcia daleko wzdłuż linijki (czerwona strzałka).
+          </figcaption>
+        </figure>
+
+        <figure class="figure">
+          <img src="img/s07_wykres_uwarunkowanie_kappa.png" alt="Wykres porównujący dobrze uwarunkowany układ pod kątem 90 stopni i źle uwarunkowany układ pod kątem 5 stopni przy tym samym zaburzeniu delta b = 0,2" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Konkretne liczby dla tej samej sytuacji. W obu panelach przesuwamy fioletową prostą
+            dokładnie o tyle samo ($\delta b = +0{,}2$). Przy kącie $90^\circ$ ($\kappa = 1$) rozwiązanie przesuwa się tylko o $0{,}20$.
+            Przy kącie $5^\circ$ ($\kappa \approx 22{,}9$) dokładnie to samo drgnięcie wywala rozwiązanie aż o $+2{,}29$ — ponad <strong>11 razy dalej</strong>!
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na wskaźnik uwarunkowania $\kappa(A)$</div>
+          <div class="formula-display">
+            $$\frac{\|\Delta x\|}{\|x\|} \;\le\; \kappa(A)\,\frac{\|\Delta b\|}{\|b\|},
+            \qquad \text{gdzie} \qquad
+            \kappa(A) = \|A\|\,\|A^{-1}\| = \frac{s_1}{s_n} \;\ge\; 1$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Procentowy błąd wyniku $x$ może być najwyżej
+            $\kappa(A)$ razy większy niż procentowy błąd danych wejściowych $b$. A samo $\kappa(A)$ mierzy,
+            ile razy mocniej macierz $A$ rozciąga wektory w swoim „najmocniejszym” kierunku ($s_1$) niż w swoim „najsłabszym” kierunku ($s_n$).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\|\Delta b\| / \|b\|$</strong> — błąd względny danych wejściowych (np. $0{,}01\%$, czyli $10^{-4}$ szumu z czujnika)</div>
+            <div class="symbol-chip"><strong>$\|\Delta x\| / \|x\|$</strong> — błąd względny naszego obliczonego rozwiązania $x$</div>
+            <div class="symbol-chip"><strong>$\kappa(A)$</strong> — wskaźnik uwarunkowania (zawsze $\ge 1$; idealnie $= 1$, np. dla macierzy ortogonalnej; w NumPy: <code>np.linalg.cond(A)</code>)</div>
+            <div class="symbol-chip"><strong>$s_1 / s_n$</strong> — iloraz największej i najmniejszej wartości osobliwej macierzy $A$ (poznasz je bliżej w Sesji 10 przy SVD!)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Reguła kciuka w <code>float64</code>: ile z 16 cyfr zjada $\kappa(A)$?</div>
+          <p>
+            Zwykła liczba zmiennoprzecinkowa <code>float64</code> w Pythonie pamięta ok. <strong>16 cyfr znaczących</strong>
+            (precyzja maszynowa $\varepsilon \approx 2{,}2 \cdot 10^{-16}$ — pamiętasz z Sesji 04!).
+            Rozwiązując układ $Ax = b$, możesz stracić do około <strong>$\log_{10}\kappa(A)$</strong> cyfr!
+          </p>
+          <ul>
+            <li>$\kappa(A) = 1$ (macierz ortogonalna / proste pod $90^\circ$) → tracisz $\log_{10}(1) = \mathbf{0}$ cyfr. Pełny spokój!</li>
+            <li>$\kappa(A) \approx 4 \cdot 10^4$ — przykład z <code>math02</code>: $A = \begin{pmatrix}1 & 1\\ 1 & 1{,}0001\end{pmatrix}$ (wiersze prawie identyczne!) → tracisz ok. <strong>4–5 cyfr</strong>, zostaje 11–12 poprawnych.</li>
+            <li>$\kappa(A^\top A) = \kappa(A)^2 \approx 1{,}6 \cdot 10^9$ — gdy pomnożysz macierz przez jej transpozycję, <strong>liczba straconych cyfr się podwaja</strong> (z 4–5 robi się aż 9)! Zapamiętaj to przed Sesją 08!</li>
+            <li>$\kappa(H_{12}) \approx 1{,}7 \cdot 10^{16}$ — słynna <strong>macierz Hilberta $12 \times 12$</strong> ($H_{ij} = \frac{1}{i+j-1}$) → tracisz ok. <strong>16 cyfr z 16 dostępnych</strong>. Wynik może nie mieć ani jednej dobrej cyfry!</li>
+          </ul>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Kiedy $\kappa(X)$ rośnie w prawdziwych danych AI (lab04, A4)?</div>
+          <p>
+            W uczeniu maszynowym kolumny macierzy cech $X$ to np. wzrost, waga, rok urodzenia, dochód plus kolumna jedynek (dla wyrazu wolnego).
+            Wskaźnik uwarunkowania <code>np.linalg.cond(X)</code> robi się niebezpiecznie duży w trzech klasycznych sytuacjach:
+          </p>
+          <ol>
+            <li><strong>Prawie współliniowe cechy:</strong> np. trzymasz w tabeli jednocześnie temperaturę w °C i w °F, albo dwa niemal identyczne rodzaje cholesterolu (jak <code>s1</code> i <code>s2</code> w zbiorze <code>diabetes</code> z lab04!).</li>
+            <li><strong>Bardzo różne skale cech:</strong> jedna kolumna to liczba pokoi ($1$–$5$), a druga to cena mieszkania w złotych ($300\,000$–$1\,500\,000$).</li>
+            <li><strong>Cecha bardzo daleko od zera w porównaniu z rozrzutem:</strong> np. rok budowy budynku $2020, 2021, 2022, 2023$ — taka kolumna jest prawie proporcjonalna do kolumny samych jedynek $(1, 1, 1, 1)$! (Właśnie dlatego w AI tak często robimy <strong>standaryzację cech</strong>: odejmujemy średnią i dzielimy przez odchylenie standardowe!).</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 5: Mała reszta vs mały błąd rozwiązania
+           ================================================================ -->
+      <section class="lesson-section" id="reszta-vs-blad">
+        <h2>5. Pułapka, na którą łapią się nawet doświadczeni: mała reszta ≠ mały błąd!</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (kluczowa różnica)</div>
+          <p>
+            <strong>Reszta</strong> $r = b - A\hat{x}$ sprawdza tylko, czy Twoje przybliżone rozwiązanie $\hat{x}$ po wstawieniu
+            do równań daje wynik blisko $b$. <strong>Błąd rozwiązania</strong> $\hat{x} - x^*$ mówi, czy $\hat{x}$ jest blisko
+            prawdziwej odpowiedzi $x^*$. Przy dużym $\kappa(A)$ <strong>reszta może być mikroskopijna, a odpowiedź kompletnie błędna!</strong>
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: strzelanie w szparę między prawie równoległymi szynami</div>
+          <p>
+            Wróć do dwóch prawie równoległych linijek z Wykresu 2 (kąt $5^\circ$). Prawdziwe przecięcie leży w $x^* = (1, 1)$.
+            A Ty proponujesz zupełnie zły punkt $\hat{x} = (3{,}29;\; 1)$ — pomyliłeś się o ponad 2 jednostki!
+          </p>
+          <p>
+            Sprawdź jednak, jak daleko Twój zły punkt leży od obu prostych: na niebieskiej prostej leży <em>idealnie</em> (odległość $0$),
+            a od fioletowej prostej dzieli go zaledwie $0{,}2$! Wygląda więc, że oba równania są „prawie spełnione” (<strong>mała reszta</strong>),
+            mimo że sam punkt jest w zupełnie innym mieście (<strong>ogromny błąd rozwiązania</strong>)!
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Dwa różne wektory — nie myl ich nigdy!</div>
+          <div class="formula-display">
+            $$\text{Reszta (residual): } r = b - A\hat{x}
+            \qquad\text{vs}\qquad
+            \text{Błąd (error): } e = \hat{x} - x^*$$
+          </div>
+          <div class="formula-display">
+            $$\frac{\|\hat{x} - x^*\|}{\|x^*\|} \;\le\; \kappa(A)\,\frac{\|b - A\hat{x}\|}{\|b\|}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Możesz mieć resztę względną $10^{-16}$ (idealne zero na 16 miejscach po przecinku!),
+            ale jeśli $\kappa(A) \approx 10^{16}$, to iloczyn $\kappa(A) \cdot 10^{-16}$ wynosi już $\approx 1$ — czyli błąd rozwiązania może sięgnąć nawet 100%!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$x^*$</strong> — prawdziwe (dokładne) rozwiązanie, którego w realnych zadaniach zwykle nie znamy</div>
+            <div class="symbol-chip"><strong>$\hat{x}$</strong> — przybliżone rozwiązanie, które wypluł komputer (np. <code>np.linalg.solve</code>)</div>
+            <div class="symbol-chip"><strong>$\|A\hat{x} - b\|$</strong> — wielkość reszty: łatwo ją policzyć (nie wymaga znajomości $x^*$), ale bywa zdradliwa!</div>
+            <div class="symbol-chip"><strong>$\|\hat{x} - x^*\|$</strong> — prawdziwy błąd rozwiązania: potrafi być aż $\kappa(A)$ razy większy niż reszta!</div>
+          </div>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Szokujący eksperyment z <code>lab04</code> (macierz Hilberta $12 \times 12$)</div>
+          <p>
+            W <code>lab04</code> (punkt A4) bierzemy macierz Hilberta $H$ rozmiaru $12 \times 12$ i sami konstruujemy
+            prawą stronę tak, by znać prawdziwy wynik: <code>b = H @ np.ones(12)</code> (więc prawdziwe rozwiązanie to same jedynki $x^* = (1, 1, \dots, 1)$).
+            Potem każemy NumPy rozwiązać układ <code>x = np.linalg.solve(H, b)</code>:
+          </p>
+          <pre><code>import numpy as np, scipy.linalg
+
+H = scipy.linalg.hilbert(12)
+b = H @ np.ones(12)                          # prawdziwe x* = [1, 1, ..., 1]
+x = np.linalg.solve(H, b)
+
+reszta_wzgl = np.abs(H @ x - b).max() / np.abs(b).max()   # ~ 1e-16 (wygląda jak ideał!)
+blad_wzgl   = np.abs(x - 1.0).max()                       # ~ 1e-1  (aż 10% błędu!!)
+kappa       = np.linalg.cond(H)                           # ~ 1.7e16</code></pre>
+          <p>
+            Spójrz na te liczby jeszcze raz: gdybyś sprawdził tylko <code>H @ x - b</code>, krzyknąłbyś z radości:
+            <em>„Błąd $10^{-16}$, perfekcyjny wynik!”</em> — a tymczasem współrzędne <code>x</code> mylą się o <strong>0,1 (czyli 10%)</strong>!
+            Co gorsza, <code>np.linalg.solve</code> <strong>nie wypisuje żadnego ostrzeżenia</strong> przy źle uwarunkowanej macierzy.
+            Dlatego zawsze zerkaj na <code>np.linalg.cond(A)</code>!
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 6: Interaktywny plac zabaw JS (Canvas)
+           ================================================================ -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>6. Pobaw się suwakami — zobacz „wzmacniacz nerwowości” na żywo</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Symulator uwarunkowania $\kappa(A)$ i reszty vs błędu</span>
+            <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+              <button class="btn btn-sm" type="button" data-preset-angle="90" data-preset-db="0.15">90° (idealny)</button>
+              <button class="btn btn-sm" type="button" data-preset-angle="20" data-preset-db="0.15">20° (lekki skos)</button>
+              <button class="btn btn-sm" type="button" data-preset-angle="6" data-preset-db="0.15">6° (nerwowy)</button>
+              <button class="btn btn-sm" type="button" data-preset-angle="2" data-preset-db="0.15">2° (alarm!)</button>
+            </div>
+          </div>
+          <p>
+            Niebieska prosta ($x_2 = 1$) stoi w miejscu, a fioletowa przecina ją w punkcie $x^* = (1, 1)$ pod wybranym kątem $\theta$.
+            Przesuń najpierw suwak <strong>drgnięcia $\delta b$</strong> np. na $+0{,}15$, a potem powoli zmniejszaj <strong>kąt między prostymi</strong> z $90^\circ$ w stronę $2^\circ$.
+            Zwróć uwagę, że <strong>reszta $\|A\hat{x} - b\|$ nie zmienia się ani o milimetr</strong>, a mimo to czerwony punkt $\hat{x}$ odlatuje w kosmos!
+          </p>
+          <div class="widget-controls">
+            <label>
+              Kąt między prostymi $\theta$: <span id="s07-angle-val">90°</span>
+              <input id="s07-angle" type="range" min="2" max="90" step="1" value="90" />
+            </label>
+            <label>
+              Drgnięcie prawej strony $\delta b$: <span id="s07-db-val">+0,10</span>
+              <input id="s07-db" type="range" min="-0.20" max="0.20" step="0.01" value="0.10" />
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="s07-canvas" width="680" height="330" aria-label="Interaktywny wykres dwóch prostych i uciekającego punktu przecięcia"></canvas>
+          </div>
+          <div class="widget-readout" id="s07-readout">
+            Przesuń suwak, aby zobaczyć na żywo wskaźnik uwarunkowania $\kappa(A)$, resztę i błąd rozwiązania.
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 7: Interaktywne sprawdzenie wiedzy (łącznie 5 pytań)
+           ================================================================ -->
+      <section class="lesson-section" id="quiz">
+        <h2>7. Sprawdź, czy już to czujesz</h2>
+        <p>Pierwsze pytanie rozwiązałeś już po sekcji 2 — oto kolejne cztery, żeby utrwalić całą sesję na beton!</p>
+
+        <!-- Pytanie 2 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Wybierz odpowiedź (rozkład LU vs odwrotność)</span>
+          <p class="check-question">
+            Masz duży, odwracalny układ $1000 \times 1000$ do rozwiązania w NumPy: $Ax = b$. Który zapis jest
+            najlepszy i dlaczego?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Liczenie całej macierzy odwrotnej inv(A) wymaga wykonania rozkładu LU i rozwiązania aż 1000 układów trójkątnych zamiast jednego — jest wolniejsze i zbiera więcej błędów zaokrągleń.">A) <code>np.linalg.inv(A) @ b</code>, bo mnożenie macierzy przez wektor jest zawsze najdokładniejsze.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! np.linalg.solve robi rozkład LU (dwa proste układy trójkątne) tylko dla konkretnej prawej strony b — szybciej i z mniejszą resztą numeryczną.">B) <code>np.linalg.solve(A, b)</code>, bo używa rozkładu LU i rozwiązuje tylko dwa szybkie układy trójkątne bez budowania całej macierzy $A^{-1}$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie trzeba ręcznie sprawdzać det(A) != 0 (wyznacznik potrafi oszukać!), a tym bardziej potem liczyć inv(A) @ b.">C) Najpierw sprawdzamy <code>abs(np.linalg.det(A)) &gt; 1e-10</code>, a potem liczymy <code>np.linalg.inv(A) @ b</code>.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Wybierz odpowiedź (pułapka wyznacznika)</span>
+          <p class="check-question">
+            Kolega policzył wyznacznik macierzy $20 \times 20$ i dostał $\det(A) = 10^{-40}$. Twierdzi z pełnym przekonaniem:
+            <em>„Ta macierz jest osobliwa albo tragicznie źle uwarunkowana!”</em>. Czy ma rację?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Uwaga — to właśnie słynna pułapka! Wyznacznik zależy od skali liczb jak c^n, więc nawet idealna macierz może mieć mikroskopijny wyznacznik.">A) Tak — skoro wyznacznik jest tak blisko zera ($10^{-40}$), to macierz musi być niemal osobliwa.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Dla A = 0,01 · I (rozmiar 20×20) wyznacznik wynosi (0,01)^20 = 10^(-40), a mimo to macierz jest idealnie odwracalna i ma doskonałe κ(A) = 1!">B) Nie — to może być idealnie zdrowa macierz, np. $A = 0{,}01 \cdot I_{20}$, która ma $\det(A) = 10^{-40}$, a jej wskaźnik uwarunkowania wynosi $\kappa(A) = 1$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wyznacznik macierzy kwadratowej zawsze istnieje — problemem nie jest brak definicji, tylko to, że wyznacznik zależy od skali i nie mierzy uwarunkowania.">C) Nie da się powiedzieć, bo dla macierzy $20 \times 20$ wyznacznik nie jest zdefiniowany.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 4 • Pomyśl chwilkę (uwarunkowanie i cyfry znaczące)</span>
+          <p class="check-question">
+            Masz macierz $A$ o wskaźniku uwarunkowania $\kappa(A) = 10^5$. Ile cyfr znaczących z 16 dostępnych w
+            <code>float64</code> możesz stracić przy rozwiązywaniu $Ax = b$, a ile przy rozwiązywaniu układu
+            z macierzą $A^\top A$?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-4">
+            Przypomnij sobie dwie zasady z sekcji 4: tracimy do ok. $\log_{10}\kappa$ cyfr znaczących, a
+            $\kappa(A^\top A) = \kappa(A)^2$!
+          </div>
+          <div class="reveal-panel" id="ans-4">
+            <ul>
+              <li>Dla samego $A$: $\log_{10}(10^5) = \mathbf{5}$ — możemy stracić do około <strong>5 cyfr</strong> (zostaje ok. 11 poprawnych cyfr).</li>
+              <li>Dla $A^\top A$: wskaźnik uwarunkowania podnosi się do kwadratu: $\kappa(A^\top A) = (10^5)^2 = 10^{10}$, więc $\log_{10}(10^{10}) = \mathbf{10}$ — możemy stracić aż <strong>10 cyfr</strong> (zostaje tylko ok. 6 poprawnych cyfr)!</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę (reszta vs błąd)</span>
+          <p class="check-question">
+            Twój skrypt policzył rozwiązanie <code>x_hat = np.linalg.solve(A, b)</code> i sprawdziłeś, że
+            <code>np.linalg.norm(A @ x_hat - b)</code> wynosi zaledwie $10^{-15}$. Czy możesz w ciemno zaufać,
+            że <code>x_hat</code> zgadza się z prawdziwym rozwiązaniem $x^*$ na 15 miejscach po przecinku?
+            Wyjaśnij krótko własnymi słowami.
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-5">
+            Czym jest $A\hat{x} - b$? To <em>reszta</em>! Jaką wielkość trzeba jeszcze sprawdzić, zanim zaufasz rozwiązaniu?
+          </div>
+          <div class="reveal-panel" id="ans-5">
+            <strong>Nie możesz!</strong> Wielkość $\|A\hat{x} - b\|$ to tylko <strong>reszta</strong> (sprawdza, czy równania są „prawie spełnione”).
+            Prawdziwy błąd rozwiązania $\|\hat{x} - x^*\|$ może być aż <strong>$\kappa(A)$ razy większy</strong> niż reszta.
+            Jeśli macierz $A$ jest źle uwarunkowana (jak macierz Hilberta $12 \times 12$ z $\kappa \approx 10^{16}$),
+            to mimo reszty $10^{-15}$ wynik $\hat{x}$ może się mylić nawet o $10\%$ albo całkowicie!
+            Najpierw trzeba sprawdzić <code>np.linalg.cond(A)</code>.
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 8: Słowniczek „z matematycznego na polski”
+           ================================================================ -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>8. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład w NumPy</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Obraz wierszowy</strong></td>
+              <td>Patrzenie na $Ax = b$ jako na przecięcie prostych (w 3D płaszczyzn, w $n$D hiperpłaszczyzn).</td>
+              <td>$2x_1 + x_2 = 5$ i $x_1 + 2x_2 = 4$ → punkt $(2, 1)$</td>
+            </tr>
+            <tr>
+              <td><strong>Obraz kolumnowy</strong></td>
+              <td>Patrzenie na $Ax = b$ jako na przepis: ile wziąć każdej kolumny-strzałki, by złożyć cel $b$.</td>
+              <td>$x_1 a_1 + x_2 a_2 = b$</td>
+            </tr>
+            <tr>
+              <td><strong>Macierz rozszerzona</strong></td>
+              <td>Macierz $A$ z doklejoną na końcu kolumną prawych stron $b$.</td>
+              <td>$[A \mid b]$, <code>np.column_stack([A, b])</code></td>
+            </tr>
+            <tr>
+              <td><strong>Tw. Kroneckera–Capellego</strong></td>
+              <td>Prosta reguła liczenia rozwiązań: równe rzędy = jest rozwiązanie; rząd równy $n$ = jest dokładnie jedno.</td>
+              <td><code>matrix_rank(A) == matrix_rank(aug)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Przestrzeń kolumn i jądro</strong></td>
+              <td>$C(A)$ to wszystkie cele osiągalne z kolumn $A$; $N(A)$ to „niewidzialne” wektory dające zero ($Az = 0$).</td>
+              <td>Rozwiązania: $x_0 + N(A)$</td>
+            </tr>
+            <tr>
+              <td><strong>Rozkład LU</strong></td>
+              <td>Rozpakowanie macierzy $A$ na dwa proste trójkąty (dolny $L$ i górny $U$), by rozwiązać układ w dwóch banalnych schodkach.</td>
+              <td>$PA = LU$, używane przez <code>np.linalg.solve(A, b)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wskaźnik uwarunkowania</strong></td>
+              <td>„Wzmacniacz nerwowości” macierzy: ile maksymalnie razy błąd danych $b$ może się powiększyć w rozwiązaniu $x$.</td>
+              <td>$\kappa(A) = \|A\|\|A^{-1}\| = s_1/s_n$, <code>np.linalg.cond(A)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Reszta (residual)</strong></td>
+              <td>Jak blisko zera jest $b - A\hat{x}$ po wstawieniu wyniku do równań. <em>Uwaga:</em> mała reszta nie gwarantuje małego błędu!</td>
+              <td>$r = b - A\hat{x}$, <code>np.linalg.norm(A @ x - b)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Błąd rozwiązania (error)</strong></td>
+              <td>Prawdziwa odległość obliczonego wyniku $\hat{x}$ od dokładnego rozwiązania $x^*$.</td>
+              <td>$e = \hat{x} - x^*$, może być $\kappa(A)\times$ większy niż reszta</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 07!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli któryś fragment wciąż wydaje się mętny — zapytaj w czacie, wytłumaczę jeszcze prościej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_06.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 06: Macierze jako maszyny zginające przestrzeń</strong>
+        </a>
+        <a class="nav-next" href="sesja_08.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 08: Cień na podłodze: rzut ortogonalny i najmniejsze kwadraty</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var angleSlider = document.getElementById("s07-angle");
+      var dbSlider = document.getElementById("s07-db");
+      var angleLabel = document.getElementById("s07-angle-val");
+      var dbLabel = document.getElementById("s07-db-val");
+      var readout = document.getElementById("s07-readout");
+      var canvas = document.getElementById("s07-canvas");
+      if (!canvas || !angleSlider || !dbSlider) return;
+
+      var ctx = canvas.getContext("2d");
+      var CSS_W = 680;
+      var CSS_H = 330;
+
+      // Obsługa ekranów HiDPI
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = CSS_W * dpr;
+      canvas.height = CSS_H * dpr;
+      canvas.style.width = "100%";
+      canvas.style.maxWidth = CSS_W + "px";
+      canvas.style.height = "auto";
+      ctx.scale(dpr, dpr);
+
+      // Izotropowy układ współrzędnych wyśrodkowany wokół x* = (1, 1)
+      var SCALE = 80; // px na 1 jednostkę (identycznie w X i Y, żeby kąty były prawdziwe!)
+      var X_CENTER = 1.0;
+      var Y_CENTER = 1.0;
+
+      function toPxX(x) {
+        return CSS_W / 2 + (x - X_CENTER) * SCALE;
+      }
+      function toPxY(y) {
+        return CSS_H / 2 - (y - Y_CENTER) * SCALE;
+      }
+
+      function fmtPl(num, digits) {
+        return num.toFixed(digits).replace(".", ",");
+      }
+
+      function drawArrow(x1, y1, x2, y2, color, width) {
+        var dx = x2 - x1;
+        var dy = y2 - y1;
+        var len = Math.hypot(dx, dy);
+        if (len < 6) return;
+        var angle = Math.atan2(dy, dx);
+        var head = 9;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2 - Math.cos(angle) * head * 0.6, y2 - Math.sin(angle) * head * 0.6);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function draw() {
+        var deg = parseFloat(angleSlider.value);
+        var db = parseFloat(dbSlider.value);
+        var theta = (deg * Math.PI) / 180;
+
+        angleLabel.textContent = deg + "°";
+        dbLabel.textContent = (db >= 0 ? "+" : "") + fmtPl(db, 2);
+
+        // Macierz A = [[0, 1], [sin(theta), cos(theta)]] (oba wiersze o długości 1)
+        // Oryginalne przecięcie: x* = (1, 1)
+        // Zaburzenie b2 o db daje: sin(theta)*x1 + cos(theta)*1 = sin(theta) + cos(theta) + db
+        var sinT = Math.sin(theta);
+        var cosT = Math.cos(theta);
+        var x1New = 1.0 + db / sinT;
+        var x2New = 1.0;
+
+        // Dokładny wskaźnik uwarunkowania 2-normowy dla dwóch wersorów pod kątem theta:
+        // s1 = sqrt(2)*cos(theta/2), s2 = sqrt(2)*sin(theta/2) => kappa = cot(theta/2)
+        var kappa = 1.0 / Math.tan(theta / 2);
+        var resNorm = Math.abs(db);
+        var errNorm = Math.abs(x1New - 1.0);
+        var amp = resNorm > 1e-9 ? errNorm / resNorm : 1.0 / sinT;
+        var lostDigits = Math.log10(kappa);
+
+        // Tło
+        ctx.clearRect(0, 0, CSS_W, CSS_H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, CSS_W, CSS_H);
+
+        // Zakres widocznego świata
+        var xMin = X_CENTER - CSS_W / (2 * SCALE);
+        var xMax = X_CENTER + CSS_W / (2 * SCALE);
+        var yMin = Y_CENTER - CSS_H / (2 * SCALE);
+        var yMax = Y_CENTER + CSS_H / (2 * SCALE);
+
+        // Siatka co 1 jednostkę
+        ctx.save();
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        for (var gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx++) {
+          var px = toPxX(gx);
+          ctx.beginPath();
+          ctx.moveTo(px, 0);
+          ctx.lineTo(px, CSS_H);
+          ctx.stroke();
+        }
+        for (var gy = Math.ceil(yMin); gy <= Math.floor(yMax); gy++) {
+          var py = toPxY(gy);
+          ctx.beginPath();
+          ctx.moveTo(0, py);
+          ctx.lineTo(CSS_W, py);
+          ctx.stroke();
+        }
+
+        // Osie x1 = 0, x2 = 0
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.3;
+        if (xMin < 0 && xMax > 0) {
+          ctx.beginPath();
+          ctx.moveTo(toPxX(0), 0);
+          ctx.lineTo(toPxX(0), CSS_H);
+          ctx.stroke();
+        }
+        if (yMin < 0 && yMax > 0) {
+          ctx.beginPath();
+          ctx.moveTo(0, toPxY(0));
+          ctx.lineTo(CSS_W, toPxY(0));
+          ctx.stroke();
+        }
+
+        // Podpisy osi
+        ctx.fillStyle = "#64748b";
+        ctx.font = "11px system-ui, sans-serif";
+        for (var lx = Math.ceil(xMin); lx <= Math.floor(xMax); lx++) {
+          if (lx === 0) continue;
+          ctx.fillText(String(lx), toPxX(lx) + 3, toPxY(0) + 13);
+        }
+        for (var ly = Math.ceil(yMin); ly <= Math.floor(yMax); ly++) {
+          if (ly === 0) continue;
+          ctx.fillText(String(ly), toPxX(0) + 5, toPxY(ly) - 3);
+        }
+        ctx.restore();
+
+        // Prosta 1 (niebieska, stała): x2 = 1
+        ctx.save();
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, toPxY(1));
+        ctx.lineTo(CSS_W, toPxY(1));
+        ctx.stroke();
+        ctx.restore();
+
+        // Pomocnicza funkcja rysująca prostą sinT*x + cosT*y = c
+        function drawLineEq(cVal, color, width, dashed) {
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          if (dashed) ctx.setLineDash([8, 6]);
+
+          var p1x, p1y, p2x, p2y;
+          if (Math.abs(cosT) > 0.25) {
+            p1x = xMin - 1;
+            p1y = (cVal - sinT * p1x) / cosT;
+            p2x = xMax + 1;
+            p2y = (cVal - sinT * p2x) / cosT;
+          } else {
+            p1y = yMin - 1;
+            p1x = (cVal - cosT * p1y) / sinT;
+            p2y = yMax + 1;
+            p2x = (cVal - cosT * p2y) / sinT;
+          }
+
+          ctx.beginPath();
+          ctx.moveTo(toPxX(p1x), toPxY(p1y));
+          ctx.lineTo(toPxX(p2x), toPxY(p2y));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        var b2Orig = sinT * 1.0 + cosT * 1.0;
+        // Prosta 2 oryginalna (fioletowa)
+        drawLineEq(b2Orig, "#7c3aed", 3, false);
+        // Prosta 2 zaburzona (czerwona przerywana)
+        if (Math.abs(db) > 0.001) {
+          drawLineEq(b2Orig + db, "#dc2626", 2.4, true);
+        }
+
+        // Łuk kąta theta przy (1, 1)
+        ctx.save();
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(toPxX(1), toPxY(1), 32, -Math.PI, -Math.PI + theta, false);
+        ctx.stroke();
+        ctx.fillStyle = "#334155";
+        ctx.font = "bold 11.5px system-ui, sans-serif";
+        ctx.fillText(deg + "°", toPxX(1) - 48, toPxY(1) - 10);
+        ctx.restore();
+
+        // Strzałka błędu (ucieczki punktu)
+        var pxOrig = toPxX(1.0);
+        var pyOrig = toPxY(1.0);
+        var pxNew = toPxX(x1New);
+        var offLeft = pxNew < 24;
+        var offRight = pxNew > CSS_W - 24;
+        var clampedX = Math.max(24, Math.min(CSS_W - 24, pxNew));
+
+        if (Math.abs(pxNew - pxOrig) > 8) {
+          drawArrow(pxOrig, pyOrig, clampedX, pyOrig, "#d97706", 3.2);
+        }
+
+        // Oryginalny punkt przecięcia x* = (1, 1)
+        ctx.save();
+        ctx.fillStyle = "#16a34a";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(pxOrig, pyOrig, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Etykieta x*
+        ctx.fillStyle = "#15803d";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillText("x* = (1; 1)", pxOrig - 28, pyOrig - 15);
+        ctx.restore();
+
+        // Zaburzony punkt przecięcia x_hat
+        ctx.save();
+        if (offLeft || offRight) {
+          ctx.fillStyle = "#fef2f2";
+          ctx.strokeStyle = "#dc2626";
+          ctx.lineWidth = 1.6;
+          var badgeText = (offRight ? "x̂ uciekło → (x₁ = " : "← x̂ uciekło (x₁ = ") + fmtPl(x1New, 2) + ")";
+          ctx.font = "bold 12px system-ui, sans-serif";
+          var tw = ctx.measureText(badgeText).width + 18;
+          var bx = offRight ? CSS_W - tw - 10 : 10;
+          var by = pyOrig + 16;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, tw, 28, 7);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#b91c1c";
+          ctx.fillText(badgeText, bx + 9, by + 18);
+        } else {
+          ctx.fillStyle = "#dc2626";
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(pxNew, pyOrig, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          if (Math.abs(db) > 0.001) {
+            ctx.fillStyle = "#b91c1c";
+            ctx.font = "bold 12px system-ui, sans-serif";
+            var labelX = Math.max(12, Math.min(CSS_W - 115, pxNew - 38));
+            ctx.fillText("x̂ = (" + fmtPl(x1New, 2) + "; 1)", labelX, pyOrig + 24);
+          }
+        }
+        ctx.restore();
+
+        // Mini legenda na canvasie (prawy górny róg)
+        ctx.save();
+        ctx.fillStyle = "rgba(248, 250, 252, 0.92)";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(CSS_W - 216, 10, 206, 62, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(CSS_W - 204, 24); ctx.lineTo(CSS_W - 180, 24); ctx.stroke();
+        ctx.fillText("Prosta 1 (stała)", CSS_W - 172, 28);
+
+        ctx.strokeStyle = "#7c3aed";
+        ctx.beginPath(); ctx.moveTo(CSS_W - 204, 42); ctx.lineTo(CSS_W - 180, 42); ctx.stroke();
+        ctx.fillText("Prosta 2 (oryginalna)", CSS_W - 172, 46);
+
+        ctx.strokeStyle = "#dc2626"; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(CSS_W - 204, 60); ctx.lineTo(CSS_W - 180, 60); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillText("Prosta 2 po drgnięciu δb", CSS_W - 172, 64);
+        ctx.restore();
+
+        // Żywy opis po ludzku
+        var mood;
+        if (deg >= 45) {
+          mood = "<strong style='color:var(--ok)'>🟢 Spokojny układ (dobrze uwarunkowany):</strong> małe drgnięcie prawie nie rusza przecięcia.";
+        } else if (deg >= 12) {
+          mood = "<strong style='color:var(--accent-trap)'>🟠 Robi się nerwowo:</strong> kąt maleje, więc punkt zaczyna ślizgać się wzdłuż prostej dużo szybciej niż samo drgnięcie δb.";
+        } else {
+          mood = "<strong style='color:var(--err)'>🔴 ALARM — układ źle uwarunkowany!</strong> Reszta wciąż jest malutka (<strong>" +
+            fmtPl(resNorm, 2) + "</strong>), ale błąd rozwiązania wybuchł aż do <strong>" + fmtPl(errNorm, 2) + "</strong> (" +
+            fmtPl(amp, 1) + "× mocniej!).";
+        }
+
+        readout.innerHTML =
+          "<div>" +
+          "<strong>Kąt:</strong> " + deg + "° &nbsp;|&nbsp; " +
+          "<strong>Wskaźnik uwarunkowania κ(A):</strong> <code>" + fmtPl(kappa, 2) + "</code> " +
+          "(utrata ok. " + fmtPl(lostDigits, 2) + " cyfr)<br />" +
+          "<strong>Wielkość reszty ‖Ax̂ − b‖:</strong> <code>" + fmtPl(resNorm, 2) + "</code> &nbsp;|&nbsp; " +
+          "<strong>Błąd rozwiązania ‖x̂ − x*‖:</strong> <code>" + fmtPl(errNorm, 2) + "</code> " +
+          "(wzmocnienie <strong>" + fmtPl(amp, 1) + "×</strong>)" +
+          "</div>" +
+          "<div style='margin-top:0.4rem;'>" + mood + "</div>";
+      }
+
+      angleSlider.addEventListener("input", draw);
+      dbSlider.addEventListener("input", draw);
+
+      document.querySelectorAll("[data-preset-angle]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          angleSlider.value = btn.getAttribute("data-preset-angle");
+          dbSlider.value = btn.getAttribute("data-preset-db");
+          draw();
+        });
+      });
+
+      draw();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Matematyka w AI od zera — Portal nauki PySI</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1>Matematyka w Sztucznej Inteligencji — prostym językiem</h1>
+      <p>
+        Kompletny kurs oparty na materiałach PySI (M1–M4 oraz lab01–lab06), wytłumaczony dla osoby
+        zaczynającej od absolutnego zera. Najpierw analogia z codziennego życia, obrazki i małe liczby,
+        potem interaktywne suwaki, wzór rozebrany na kawałki i szybkie sprawdzenie zrozumienia.
+      </p>
+      <div class="progress-box">
+        <div class="progress-head">
+          <span>Twój postęp w portalu</span>
+          <span data-progress-text>0 / 20 sesji (0%)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" data-progress-fill></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODUŁ M1 -->
+    <section class="module-section" id="modul-m1">
+      <div class="module-header">
+        <span class="module-tag">Moduł M1</span>
+        <h2>Pochodna, przybliżenia i jak komputer liczy</h2>
+      </div>
+      <div class="session-grid">
+        <article class="session-card" data-card-session="sesja_01">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 01</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Pochodna od zera — nachylenie, lupa i miska</h3>
+          <p>Skąd się bierze pochodna, dlaczego pod lupą każda krzywa się prostuje, o co chodzi z ostrym załamaniem ReLU i jak rozpoznać miskę z jednym dnem.</p>
+          <div class="session-meta">Zakres: M1-A1..A4</div>
+          <a class="btn btn-primary btn-sm" href="sesja_01.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_02">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 02</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Reguły różniczkowania i sprytne liczby Dual</h3>
+          <p>Przekładnie zębate (reguła łańcuchowa), krzywa sigmoidy i sztuczka z parą (wartość, pochodna), dzięki której komputer liczy pochodne dokładnie i sam.</p>
+          <div class="session-meta">Zakres: M1-B1..B4 • lab02 / HW01</div>
+          <a class="btn btn-primary btn-sm" href="sesja_02.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_03">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 03</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Wzór Taylora, notacja O(h^p) i metoda Newtona</h3>
+          <p>Jak zastąpić trudną krzywą prostym wielomianem, jak czytać tajemnicze O(h^2) oraz jak w kilku skokach trafić w miejsce zerowe metodą Newtona.</p>
+          <div class="session-meta">Zakres: M1-C1..C3</div>
+          <a class="btn btn-primary btn-sm" href="sesja_03.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_04">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 04</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Jak komputer liczy (float) i różniczkowanie numeryczne</h3>
+          <p>Dlaczego w komputerze 0.1 + 0.2 ≠ 0.3, kiedy odejmowanie niszczy wynik i dlaczego za mały krok h psuje pochodną numeryczną (wykres litery V).</p>
+          <div class="session-meta">Zakres: M1-D1..E3 • lab02</div>
+          <a class="btn btn-primary btn-sm" href="sesja_04.html">Otwórz sesję →</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- MODUŁ M2 -->
+    <section class="module-section" id="modul-m2">
+      <div class="module-header">
+        <span class="module-tag">Moduł M2 + SI</span>
+        <h2>Algebra liniowa i pierwsze modele sztucznej inteligencji</h2>
+      </div>
+      <div class="session-grid">
+        <article class="session-card" data-card-session="sesja_05">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 05</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Wektory, kąty, normy i klasyfikator kNN</h3>
+          <p>Jak zamienić obrazek w strzałkę z liczb, jak mierzyć odległość i podobieństwo kątem oraz jak działa prosty klasyfikator najbliższych sąsiadów.</p>
+          <div class="session-meta">Zakres: M2-A1..A4, SI-01 • lab03</div>
+          <a class="btn btn-primary btn-sm" href="sesja_05.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_06">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 06</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Macierze jako maszyny zginające przestrzeń</h3>
+          <p>Dlaczego macierz to nie nudna tabelka, tylko ruchoma siatka: obroty, ściskanie, rząd, jądro, macierz odwrotna i wyznacznik jako pole kwadratu.</p>
+          <div class="session-meta">Zakres: M2-B1..B4</div>
+          <a class="btn btn-primary btn-sm" href="sesja_06.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_07">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 07</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Układy równań, rozkład LU i wrażliwość (uwarunkowanie)</h3>
+          <p>Dwa spojrzenia na Ax = b, kiedy układ ma 0, 1 albo nieskończenie wiele rozwiązań, dlaczego nie liczymy odwrotności i co psują prawie równoległe proste.</p>
+          <div class="session-meta">Zakres: M2-C1..C2, SI-02 • lab04</div>
+          <a class="btn btn-primary btn-sm" href="sesja_07.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_08">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 08</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Cień na podłodze: rzut ortogonalny i najmniejsze kwadraty</h3>
+          <p>Co zrobić, gdy danych jest za dużo na idealne dopasowanie? Rzut pod kątem prostym, równania normalne, regresja liniowa, MSE i R².</p>
+          <div class="session-meta">Zakres: M2-C3..C4, SI-03 • lab04</div>
+          <a class="btn btn-primary btn-sm" href="sesja_08.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_09">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 09</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Wartości własne, twierdzenie spektralne i kowariancja</h3>
+          <p>Szukanie „nieobracalnych osi” macierzy, magia macierzy symetrycznych, miska vs siodło w formie kwadratowej oraz macierz kowariancji chmury danych.</p>
+          <div class="session-meta">Zakres: M2-D1..D4</div>
+          <a class="btn btn-primary btn-sm" href="sesja_09.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_10">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 10</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Rozkład SVD — każda macierz to 3 proste ruchy</h3>
+          <p>Obrót → rozciągnięcie → obrót. Najważniejszy rozkład w AI, macierz pseudoodwrotna i kompresja obrazu przez odrzucenie drobnych szczegółów.</p>
+          <div class="session-meta">Zakres: M2-E1..E3</div>
+          <a class="btn btn-primary btn-sm" href="sesja_10.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_11">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 11</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Modele liniowe w praktyce: QR, przeuczenie, Ridge i klasyfikacja</h3>
+          <p>Jak poprawić stabilność (QR i standaryzacja), dlaczego model „wkuwa szum na pamięć” (overfitting), jak leczy to Ridge oraz liniowa klasyfikacja cyfr.</p>
+          <div class="session-meta">Zakres: SI-04..SI-06 • lab04</div>
+          <a class="btn btn-primary btn-sm" href="sesja_11.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_12">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 12</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>PCA w praktyce — kompresja i odszumianie obrazów</h3>
+          <p>Jak znaleźć najważniejsze kierunki w danych bez straty sensu, dlaczego trzeba dane wyśrodkować i jak PCA usuwa szum z obrazów cyfr.</p>
+          <div class="session-meta">Zakres: M2-E4, SI-07 • lab04 / HW02</div>
+          <a class="btn btn-primary btn-sm" href="sesja_12.html">Otwórz sesję →</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- MODUŁ M3 -->
+    <section class="module-section" id="modul-m3">
+      <div class="module-header">
+        <span class="module-tag">Moduł M3 + SI</span>
+        <h2>Gradient, optymalizacja i uczenie modeli</h2>
+      </div>
+      <div class="session-grid">
+        <article class="session-card" data-card-session="sesja_13">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 13</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Góry i mapy poziomic: pochodne cząstkowe, gradient i Jacobian</h3>
+          <p>Krojenie wzgórza wzdłuż osi, kompas najszybszego podejścia (gradient), dlaczego zawsze przecina poziomice pod kątem 90° oraz tabela nachyleń (Jacobian).</p>
+          <div class="session-meta">Zakres: M3-A1..A4 • lab05</div>
+          <a class="btn btn-primary btn-sm" href="sesja_13.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_14">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 14</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Krzywizna (Hesjan), siodła i schodzenie z góry (GD i SGD)</h3>
+          <p>Jak rozpoznać dno doliny od chipsa Pringles (siodła), schodzenie we mgle po zboczu, pułapki długości kroku, mini-batche, epoki i metoda Newtona.</p>
+          <div class="session-meta">Zakres: M3-C1..D4, SI-08 • lab05</div>
+          <a class="btn btn-primary btn-sm" href="sesja_14.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_15">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 15</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Gradient straty, regresja logistyczna i Softmax</h3>
+          <p>Jak uczyć model podejmowania decyzji Tak/Nie i wyboru jednej z wielu klas: logit, szanse, bezlitosna kara entropii krzyżowej, próg i Softmax.</p>
+          <div class="session-meta">Zakres: M3-B1..B4, SI-09 • lab05</div>
+          <a class="btn btn-primary btn-sm" href="sesja_15.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_16">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 16</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Graf obliczeń, propagacja wsteczna i torch.autograd</h3>
+          <p>Taśma produkcyjna operacji i genialny trik trybu wstecz (backpropagation), dzięki któremu PyTorch liczy miliony gradientów naraz, plus test gradientu.</p>
+          <div class="session-meta">Zakres: M3-E1..E2, SI-10 • lab05</div>
+          <a class="btn btn-primary btn-sm" href="sesja_16.html">Otwórz sesję →</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- MODUŁ M4 -->
+    <section class="module-section" id="modul-m4">
+      <div class="module-header">
+        <span class="module-tag">Moduł M4 + SI</span>
+        <h2>Prawdopodobieństwo, symulacje i uczenie probabilistyczne</h2>
+      </div>
+      <div class="session-grid">
+        <article class="session-card" data-card-session="sesja_17">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 17</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Prawdopodobieństwo od zera: rozkłady, gęstość, dystrybuanta i dzwon Gaussa</h3>
+          <p>Jak opisywać losowość liczbami: słupki PMF, pole pod krzywą gęstości PDF, licznik CDF, kwantyle, słynny dzwon Gaussa i mieszaniny w scipy.stats.</p>
+          <div class="session-meta">Zakres: M4-A1..A6, SI-11 • lab06</div>
+          <a class="btn btn-primary btn-sm" href="sesja_17.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_18">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 18</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Całka jako pole, wzór trapezów, wartość oczekiwana, wariancja i korelacja</h3>
+          <p>Krojenie pola na prostokąty i trapezy, równoważnia wartości oczekiwanej, rozrzut wyników (wariancja) i jak mierzyć wspólny ruch dwóch cech (korelacja).</p>
+          <div class="session-meta">Zakres: M4-B1..C3, SI-13 (quad) • lab06</div>
+          <a class="btn btn-primary btn-sm" href="sesja_18.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_19">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 19</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Rozkłady łączne, twierdzenie Bayesa i Naiwny Klasyfikator Bayesa</h3>
+          <p>Jak aktualizować swoją pewność po zobaczeniu dowodu (wzór Bayesa), elipsy 2D Gaussa oraz filtr spamu / klasyfikator Naiwnego Bayesa z logarytmami i logsumexp.</p>
+          <div class="session-meta">Zakres: M4-D1..D5, SI-12 • lab06</div>
+          <a class="btn btn-primary btn-sm" href="sesja_19.html">Otwórz sesję →</a>
+        </article>
+
+        <article class="session-card" data-card-session="sesja_20">
+          <div class="session-card-top">
+            <span class="session-num">Sesja 20</span>
+            <span class="status-pill ready" data-status-pill>📖 Gotowa</span>
+          </div>
+          <h3>Prawo wielkich liczb, Centralne Twierdzenie Graniczne i metoda Monte Carlo</h3>
+          <p>Dlaczego średnia stabilizuje się jak 1/√n, skąd wszędzie bierze się dzwon Gaussa oraz jak rzucanie losowych lotek pokonuje przekleństwo wymiarowości.</p>
+          <div class="session-meta">Zakres: M4-E1..E3, SI-13 • lab06</div>
+          <a class="btn btn-primary btn-sm" href="sesja_20.html">Otwórz sesję →</a>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

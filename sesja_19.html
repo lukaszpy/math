@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 19: Rozkłady łączne, twierdzenie Bayesa i Naiwny Klasyfikator Bayesa — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <style>
+    .code-block {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 0.95rem 1.15rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.87rem;
+      line-height: 1.55;
+      margin: 0.9rem 0;
+      border: 1px solid #334155;
+    }
+    .code-block .cm { color: #94a3b8; }
+    .code-block .kw { color: #93c5fd; font-weight: 600; }
+    .code-block .fn { color: #c4b5fd; }
+    .code-block .num { color: #86efac; }
+    .mode-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0.6rem 0 0.85rem;
+      align-items: center;
+    }
+    .mode-btn {
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .mode-btn.is-active { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+  </style>
+</head>
+<body data-session-id="sesja_19">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#laczny-warunkowy">1. Rozkład łączny, brzegowy i warunkowy</a></li>
+        <li><a href="#bayes-i-gauss2d">2. Twierdzenie Bayesa i 2D Gauss</a></li>
+        <li><a href="#naiwny-bayes">3. Naiwny Klasyfikator Bayesa + Laplace + logsumexp</a></li>
+        <li><a href="#model-liniowy">4. Zaskoczenie: Naiwny Bayes to model liniowy!</a></li>
+        <li><a href="#plac-zabaw">5. Pobaw się suwakiem: Kalkulator Bayesa</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M4 + SI</span>
+          <span>Sesja 19</span>
+          <span>•</span>
+          <span>Zakres: M4-D1..D5, SI-12 • lab06</span>
+        </div>
+        <h1>Rozkłady łączne, twierdzenie Bayesa i Naiwny Klasyfikator Bayesa</h1>
+        <p class="lesson-lead">
+          Jedna cecha to rzadkość — prawdziwe AI patrzy naraz na dziesiątki pikseli albo słów i musi umieć zaktualizować swoją pewność po zobaczeniu dowodu. Poznasz serce probabilistycznego uczenia: wzór Bayesa oraz sprytny, błyskawiczny klasyfikator Naiwnego Bayesa!
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>Jak czytać tabelę <strong>rozkładu łącznego</strong>, skąd nazwa <strong>rozkład brzegowy</strong>, czym jest <strong>niezależność warunkowa</strong> i jak 2D dzwon Gaussa zwęża niepewność po poznaniu jednej współrzędnej.</li>
+            <li>Dlaczego po dodatnim wyniku bardzo dokładnego testu na rzadką chorobę szansa choroby to często zaledwie ~17% (<strong>twierdzenie Bayesa</strong> i wersja na <strong>szansach / odds</strong>).</li>
+            <li>Jak działa <strong>Naiwny Klasyfikator Bayesa</strong> na cyfrach (<code>lab06</code>), po co są <strong>wygładzanie Laplace’a</strong>, <strong>skala logarytmiczna</strong> i <strong><code>logsumexp</code></strong> oraz dlaczego pod maską jest to model liniowy <code>X @ W.T + b</code>!</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 1 -->
+      <section class="lesson-section" id="laczny-warunkowy">
+        <h2>1. Dwie zmienne naraz: rozkład łączny, brzegowy i warunkowy</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Rozkład łączny</strong> to tabela wszystkich par (np. pogoda i spóźnienie pociągu), <strong>rozkłady brzegowe</strong> to sumy wypisane na jej brzegach, a <strong>rozkład warunkowy</strong> to przybliżenie lupy na <em>jedną kolumnę</em>, gdy już wiemy, jaka jest pogoda.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: detektyw z wagą szalkową</div>
+          <p>
+            Wyobraź sobie detektywa, który zaczyna śledztwo z jakimś wstępnym przeczuciem (<strong>a priori / prior</strong>) — np. że zwykle świeci słońce, a deszcz pada tylko w 24% dni. Nagle dostaje wskazówkę (<strong>dowód</strong>): <em>„pociąg przyjechał spóźniony!”</em>. Ponieważ w deszczu pociągi spóźniają się aż 5 razy częściej niż w słońcu, detektyw kładzie ten dowód na szalkę wagi — i jego przekonanie o deszczu rośnie dwukrotnie (z 24% do 48%!). Ta zaktualizowana pewność to <strong>prawdopodobieństwo a posteriori (posterior)</strong>.
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s19_analogia_detektyw_bayes.png" alt="Ilustracja analogii: detektyw z lupą i wagą szalkową aktualizujący szanse pod wpływem nowego dowodu" />
+          <figcaption><strong>Rysunek 1:</strong> Twierdzenie Bayesa to matematyczna waga detektywa: bierzesz wstępne przekonanie (<em>prior</em>), ważysz je siłą nowej wskazówki (<em>wiarygodność</em>) i dostajesz zaktualizowaną pewność (<em>posterior</em>).</figcaption>
+        </figure>
+
+        <!-- Schemat SVG: Tabela łączna + Anatomia wzoru Bayesa -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 280" role="img" aria-label="Tabela rozkładu łącznego pogoda-pociąg oraz kolorowa anatomia wzoru Bayesa">
+            <rect width="100%" height="100%" rx="12" fill="#ffffff" />
+            <text x="380" y="25" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#0f172a">Tabela rozkładu łącznego (M4 D1–D2) → skąd bierze się wzór Bayesa</text>
+
+            <!-- Lewa część: tabela -->
+            <rect x="20" y="42" width="355" height="222" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="197" y="63" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#1e293b">Rozkład łączny p(pogoda, pociąg)</text>
+
+            <!-- Nagłówki kolumn -->
+            <text x="148" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#475569">☀️ Słońce</text>
+            <text x="218" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#475569">☁️ Chmury</text>
+            <text x="288" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#1d4ed8">🌧️ Deszcz</text>
+            <text x="345" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="800" fill="#7c3aed">Brzeg</text>
+
+            <!-- Wiersz 1: Punktualnie -->
+            <text x="72" y="122" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803d">Punktualnie</text>
+            <rect x="120" y="100" width="56" height="34" rx="5" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="148" y="122" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="#0f172a">0.36</text>
+            <rect x="190" y="100" width="56" height="34" rx="5" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="218" y="122" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="#0f172a">0.27</text>
+            <rect x="260" y="100" width="56" height="34" rx="5" fill="#eff6ff" stroke="#2563eb" />
+            <text x="288" y="122" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="#1e3a8a">0.12</text>
+            <rect x="323" y="100" width="44" height="34" rx="5" fill="#faf5ff" stroke="#7c3aed" />
+            <text x="345" y="122" text-anchor="middle" font-family="monospace" font-size="11.5" font-weight="800" fill="#6d28d9">0.75</text>
+
+            <!-- Wiersz 2: Spóźniony -->
+            <text x="72" y="166" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#c2410c">Spóźniony</text>
+            <rect x="120" y="144" width="56" height="34" rx="5" fill="#fff7ed" stroke="#fdba74" />
+            <text x="148" y="166" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="#0f172a">0.04</text>
+            <rect x="190" y="144" width="56" height="34" rx="5" fill="#fff7ed" stroke="#fdba74" />
+            <text x="218" y="166" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="#0f172a">0.09</text>
+            <rect x="260" y="144" width="56" height="34" rx="5" fill="#fef2f2" stroke="#dc2626" stroke-width="2" />
+            <text x="288" y="166" text-anchor="middle" font-family="monospace" font-size="12" font-weight="800" fill="#b91c1c">0.12</text>
+            <rect x="323" y="144" width="44" height="34" rx="5" fill="#faf5ff" stroke="#7c3aed" />
+            <text x="345" y="166" text-anchor="middle" font-family="monospace" font-size="11.5" font-weight="800" fill="#6d28d9">0.25</text>
+
+            <!-- Wiersz sum brzegowych -->
+            <text x="72" y="206" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#7c3aed">Brzeg p(x)</text>
+            <rect x="120" y="186" width="56" height="28" rx="5" fill="#faf5ff" stroke="#7c3aed" />
+            <text x="148" y="205" text-anchor="middle" font-family="monospace" font-size="11.5" font-weight="800" fill="#6d28d9">0.40</text>
+            <rect x="190" y="186" width="56" height="28" rx="5" fill="#faf5ff" stroke="#7c3aed" />
+            <text x="218" y="205" text-anchor="middle" font-family="monospace" font-size="11.5" font-weight="800" fill="#6d28d9">0.36</text>
+            <rect x="260" y="186" width="56" height="28" rx="5" fill="#faf5ff" stroke="#7c3aed" />
+            <text x="288" y="205" text-anchor="middle" font-family="monospace" font-size="11.5" font-weight="800" fill="#6d28d9">0.24</text>
+            <text x="345" y="205" text-anchor="middle" font-family="monospace" font-size="11" font-weight="800" fill="#15803d">Σ=1</text>
+
+            <text x="197" y="236" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#1e3a8a">P(spóźn. | deszcz) = 0.12 / 0.24 = <tspan font-weight="800">0.50</tspan> (kolumna!)</text>
+            <text x="197" y="253" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#b91c1c">P(deszcz | spóźn.) = 0.12 / 0.25 = <tspan font-weight="800">0.48</tspan> (wiersz!)</text>
+
+            <!-- Prawa część: Anatomia wzoru Bayesa -->
+            <rect x="392" y="42" width="348" height="222" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.8" />
+            <text x="566" y="64" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#1e40af">Anatomia wzoru Bayesa</text>
+
+            <!-- P(H | D) -->
+            <rect x="408" y="88" width="90" height="44" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+            <text x="453" y="109" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#15803d">P(H | D)</text>
+            <text x="453" y="124" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" font-weight="700" fill="#166534">Posterior</text>
+
+            <text x="512" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#334155">=</text>
+
+            <!-- Licznik -->
+            <rect x="528" y="76" width="98" height="36" rx="7" fill="#fff7ed" stroke="#d97706" stroke-width="1.8" />
+            <text x="577" y="94" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#b45309">P(D | H)</text>
+            <text x="577" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="700" fill="#92400e">Wiarygodność</text>
+
+            <text x="635" y="99" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#334155">·</text>
+
+            <rect x="644" y="76" width="82" height="36" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8" />
+            <text x="685" y="94" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#1d4ed8">P(H)</text>
+            <text x="685" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="700" fill="#1e40af">Prior</text>
+
+            <!-- Kreska ułamkowa -->
+            <line x1="528" y1="120" x2="726" y2="120" stroke="#334155" stroke-width="2" />
+
+            <!-- Mianownik -->
+            <rect x="562" y="128" width="132" height="34" rx="7" fill="#faf5ff" stroke="#7c3aed" stroke-width="1.6" />
+            <text x="628" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#6d28d9">P(D) = Σ P(D|H')P(H')</text>
+            <text x="628" y="156" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" fill="#5b21b6">Normalizator (żeby Σ = 1)</text>
+
+            <!-- Kluczowa notatka na dole -->
+            <rect x="408" y="176" width="318" height="74" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
+            <text x="567" y="196" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.2" font-weight="800" fill="#0f172a">Zapamiętaj w 1 sekundę:</text>
+            <text x="567" y="214" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">Nowa pewność ∝ (Jak dobrze hipoteza tłumaczy dowód)</text>
+            <text x="567" y="232" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">× (Jak prawdopodobna była przed dowodem)</text>
+          </svg>
+          <figcaption><strong>Schemat 1:</strong> W tabeli z wykładu (M4 D1–D2) rozkład brzegowy pogody dostajemy sumując kolumny (<code>joint.sum(axis=0)</code>), a warunkowy dzieląc przez odpowiednią sumę. Zauważ, że $P(\text{słońce} \mid \text{spóźn.}) = 0{,}16 \neq P(\text{spóźn.} \mid \text{słońce}) = 0{,}10$!</figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Niezależność vs Niezależność warunkowa (fundament Naiwnego Bayesa!)</div>
+          <div class="formula-display">$$\text{Niezależność: } p(x, y) = p(x)\,p(y) \qquad\text{vs}\qquad \text{Warunkowa niezależność przy } Z\text{: } p(x, y \mid z) = p(x \mid z)\,p(y \mid z)$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Dwie zmienne są <em>niezależne</em>, jeśli cała tabela łączna jest równa iloczynowi swoich brzegów (<code>np.outer(p_y, p_x)</code>). Natomiast <strong>niezależność warunkowa przy ustalonym $Z$</strong> oznacza, że gdy już znamy ukrytą przyczynę $Z$ (np. klasę cyfry albo stan zdrowia), dwie wskazówki nie wpływają już na siebie nawzajem! Przykład: dwa różne testy na grypę są ogólnie zależne (oba częściej wychodzą dodatnio u chorych), ale <em>gdy już wiemy, że pacjent jest chory</em>, ich wyniki mogą być niezależne. I odwrotnie: wyniki dwóch niezależnych kostek przestają być niezależne, gdy zdradzimy ich sumę $X_1 + X_2 = 7$!</p>
+        </div>
+      </section>
+
+      <!-- SEKCJA 2 -->
+      <section class="lesson-section" id="bayes-i-gauss2d">
+        <h2>2. Twierdzenie Bayesa, szanse (odds) i 2D dzwon Gaussa</h2>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Słynny paradoks testu medycznego — policzymy na 10 000 osób!</div>
+          <p>
+            Choroba występuje rzadko: u <strong>1%</strong> populacji ($P(\text{chory}) = 0{,}01$). Mamy świetny test: wykrywa <strong>99%</strong> chorych (<em>czułość</em> $P(+\mid \text{chory}) = 0{,}99$) i u <strong>95%</strong> zdrowych daje wynik ujemny (<em>swoistość</em> $P(-\mid \text{zdrowy}) = 0{,}95$, czyli 5% fałszywych alarmów!). Wychodzi Ci wynik dodatni <code>(+)</code>. Czy na pewno jesteś chory?
+          </p>
+          <ol>
+            <li>Wyobraź sobie dokładnie <strong>10 000 osób</strong>: wśród nich jest <strong>100 chorych</strong> i aż <strong>9900 zdrowych</strong>.</li>
+            <li>Wśród 100 chorych test pokaże <code>(+)</code> u <strong>99 osób</strong>.</li>
+            <li>Wśród 9900 zdrowych 5% dostanie fałszywy alarm <code>(+)</code>: $0{,}05 \times 9900 = \mathbf{495\text{ osób}}$!</li>
+            <li>Łącznie z dodatnim wynikiem wychodzi $99 + 495 = 594$ osoby — i tylko $99 / 594 = \mathbf{1/6 \approx 16{,}7\%}$ z nich naprawdę choruje!</li>
+          </ol>
+          <p>
+            <strong>A jak to wygląda na szansach (odds = $q/(1-q)$)?</strong> Przed testem szansa choroby wynosiła $1 : 99$ ($\frac{1}{99}$). Iloraz wiarygodności testu to $\frac{0{,}99}{0{,}05} = 19{,}8$. Mnożysz szansę a priori przez siłę dowodu: $\frac{1}{99} \times 19{,}8 = 0{,}2$ (czyli $1 : 5$, co daje prawdopodobieństwo $\frac{0{,}2}{1 + 0{,}2} = 1/6$!). A gdy zrobisz <strong>drugi, niezależny test</strong> i znowu wyjdzie <code>(+)</code>, po prostu mnożysz szansę jeszcze raz przez $19{,}8$: $0{,}2 \times 19{,}8 = 3{,}96 \implies P(\text{chory}\mid +,+) = \frac{3{,}96}{4{,}96} \approx \mathbf{80\%}$! (To właśnie <em>aktualizacja sekwencyjna</em>!)
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s19_wykres_bayes_test_medyczny.png" alt="Paradoks testu medycznego na 10 000 osób oraz dwuwymiarowy rozkład normalny z przekrojem warunkowym" />
+          <figcaption><strong>Wykres 1:</strong> <strong>Lewo:</strong> Dlaczego 1% choroba daje aż 5 razy więcej fałszywych alarmów niż prawdziwych trafień! <strong>Prawo:</strong> Wielowymiarowy rozkład normalny $\mathcal{N}(\boldsymbol{0}, \boldsymbol{\Sigma})$ dla $\rho = 0{,}8$ — poziomice gęstości to elipsy o osiach z wektorów własnych $\boldsymbol{\Sigma}$ (Sesja 9!), a znajomość $X_1 = 1$ zwęża rozrzut $X_2$ z $\sigma = 1{,}0$ do $\sigma\sqrt{1-\rho^2} = 0{,}6$!</figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wielowymiarowy rozkład normalny $\mathcal{N}(\boldsymbol{\mu}, \boldsymbol{\Sigma})$</div>
+          <div class="formula-display">$$p(\boldsymbol{x}) = \frac{1}{\sqrt{(2\pi)^D \det\boldsymbol{\Sigma}}} \exp\!\Big(-\tfrac{1}{2}(\boldsymbol{x}-\boldsymbol{\mu})^\top \boldsymbol{\Sigma}^{-1}(\boldsymbol{x}-\boldsymbol{\mu})\Big), \qquad X = \boldsymbol{\mu} + \boldsymbol{L}Z \text{ gdzie } \boldsymbol{L}\boldsymbol{L}^\top = \boldsymbol{\Sigma}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> To dzwon Gaussa w wielu wymiarach (górka z elipsami na mapie poziomic!). Żeby wylosować z niego punkty, losujesz zwykły kulisty szum $Z \sim \mathcal{N}(\boldsymbol{0}, \boldsymbol{I})$, a potem „rozciągasz go i przekrzywiasz” macierzą Cholesky’ego $\boldsymbol{L}$ (<code>np.linalg.cholesky(cov)</code>). Wyjątkowy bonus dla wielowymiarowego Gaussa: <strong>jeśli kowariancje poza przekątną są zerowe ($\boldsymbol{\Sigma}$ diagonalna), współrzędne są naprawdę niezależne!</strong></p>
+        </div>
+      </section>
+
+      <!-- SEKCJA 3 -->
+      <section class="lesson-section" id="naiwny-bayes">
+        <h2>3. Naiwny Klasyfikator Bayesa: od pikseli do `logsumexp`</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            <strong>Naiwny Klasyfikator Bayesa</strong> chce rozpoznać cyfrę na obrazku (albo spam w mailu). Robi śmiałe, „naiwne” uproszczenie: <strong>udaje, że po ustaleniu klasy każdy piksel (albo każde słowo) jest niezależny od pozostałych!</strong> Dzięki temu nie potrzebuje gigantycznej tabeli kombinacji — wystarczy policzyć, jak często każdy pojedynczy piksel jest zamalowany w każdej cyfrze!
+          </p>
+        </div>
+
+        <p>
+          W <code>lab06</code> zamieniamy obrazy cyfr 8×8 na 64 piksele binarne $x_j \in \{0, 1\}$ (zamalowany / biały). Jeśli $\theta_{cj}$ oznacza prawdopodobieństwo, że w cyfrze $c$ piksel $j$ jest zamalowany, to dzięki „naiwnemu” założeniu niezależności warunkowej wiarygodność całego obrazka to po prostu iloczyn po 64 pikselach:
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzór Naiwnego Bayesa + Wygładzanie Laplace’a + Skala Logarytmiczna</div>
+          <div class="formula-display">$$p(\boldsymbol{x} \mid c) = \prod_{j=1}^{64} \theta_{cj}^{x_j}(1 - \theta_{cj})^{1 - x_j}, \qquad \theta_{cj} = \frac{\text{ile razy piksel } j \text{ zamalowany w klasie } c + \alpha}{n_c + 2\alpha}$$</div>
+          <div class="formula-display">$$a_c = \ln P(c) + \sum_{j=1}^{64} \ln p(x_j \mid c), \qquad \ln P(c \mid \boldsymbol{x}) = a_c - \underbrace{\Big(a_{\max} + \ln\sum_k e^{a_k - a_{\max}}\Big)}_{\texttt{logsumexp(a)}}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Zamiast mnożyć 64 albo 784 małe ułamki (co komputer błyskawicznie zaokrągliłby do <code>0.0</code>!), bierzemy ich <strong>logarytmy i dodajemy</strong>. A żeby na końcu zamienić te ujemne sumy $a_c$ (np. <code>[-1000, -1001]</code>) z powrotem na prawdopodobieństwa sumujące się do 1, używamy triku <strong><code>logsumexp</code></strong> — odejmujemy największy logarytm $a_{\max}$, dzięki czemu największy wykładnik to $e^0 = 1$ i nigdy nie ma ani zera ($0/0$), ani nieskończoności! Co ciekawe: <code>np.exp(a - logsumexp(a))</code> to dokładnie funkcja <strong><code>softmax(a)</code></strong> z Sesji 15!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>Wygładzanie Laplace’a ($\alpha = 1$)</strong> — dodaje po $\alpha$ „wirtualnych” obrazów z pikselem 1 i 0, żeby żaden $\theta_{cj}$ nie był równy 0 ani 1!</div>
+            <div class="symbol-chip"><strong>Dlaczego 0 zabija?</strong> — gdyby jeden piksel w klasie <code>1</code> nigdy nie był zamalowany ($\theta = 0$), to w teście ten JEDEN piksel wyzerowałby cały iloczyn i wykluczył prawdziwą klasę!</div>
+            <div class="symbol-chip"><strong><code>log_joint = log_lik + log(prior)</code></strong> — do wyboru samej klasy (<code>argmax</code>) nawet nie trzeba liczyć mianownika!</div>
+            <div class="symbol-chip"><strong><code>logsumexp</code> / <code>softmax</code></strong> — potrzebne dopiero, gdy chcesz dostać prawdziwe prawdopodobieństwa a posteriori $P(c\mid\boldsymbol{x})$.</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s19_wykres_naive_bayes_log.png" alt="Problem niedomiaru float32/float64 przy mnożeniu prawdopodobieństw oraz krzywa kalibracji Naiwnego Bayesa" />
+          <figcaption><strong>Wykres 2:</strong> <strong>Lewo:</strong> Przy 768 pikselach (jak obraz 28×28) zwykłe mnożenie prawdopodobieństw wpada w zero w <code>float32</code> dla 3593 z 3600 par, a w <code>float64</code> dla 26 par! Logarytm zamienia to na bezpieczną sumę ok. $-853$. <strong>Prawo:</strong> Kalibracja Naiwnego Bayesa na cyfrach (<code>lab06 D4</code>) — krzywa leży <em>poniżej</em> przerywanej przekątnej, bo sąsiednie piksele kreski są skorelowane i model zlicza ten sam dowód wielokrotnie, stając się <strong>zbyt pewny siebie</strong> (przewidywał ~18,6 błędów, a zrobił 39!).</figcaption>
+        </figure>
+      </section>
+
+      <!-- SEKCJA 4 -->
+      <section class="lesson-section" id="model-liniowy">
+        <h2>4. Wielkie zaskoczenie: Naiwny Bayes to model liniowy!</h2>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Most między Modułem M3 (Softmax) a Modułem M4 (Naiwny Bayes)</div>
+          <p>
+            Rozpiszmy logarytm wiarygodności dla binarnego piksela $x_j \in \{0, 1\}$:
+            $$\ln\!\big(\theta_{cj}^{x_j}(1-\theta_{cj})^{1-x_j}\big) = x_j \underbrace{\ln\frac{\theta_{cj}}{1-\theta_{cj}}}_{w_{cj}\text{ (log-odds!)}} + \ln(1-\theta_{cj})$$
+            Po zsumowaniu po wszystkich pikselach dostajemy… <strong>dokładnie znajome równanie modelu liniowego <code>X @ W.T + b</code></strong>!
+          </p>
+          <ul>
+            <li>Waga $w_{cj} = \ln\frac{\theta_{cj}}{1-\theta_{cj}}$ to <strong>logit</strong> prawdopodobieństwa zamalowania piksela (dodatni, gdy piksel zwykle jest czarny w tej cyfrze).</li>
+            <li>Wyraz wolny $b_c = \ln P(c) + \sum_j \ln(1 - \theta_{cj})$.</li>
+            <li><strong>Czym więc różni się od regresji Softmax z Sesji 15?</strong> Tylko sposobem szukania wag! Regresja Softmax uczy wagi wspólnie przez Gradient Descent (i osiąga na cyfrach ok. <strong>92,5%</strong>, bo potrafi zmniejszyć wagi powtarzających się pikseli). Naiwny Bayes (<code>BernoulliNB(alpha=1.0)</code>) wylicza wszystkie wagi w <strong>jednym błyskawicznym przejściu przez dane</strong> bez żadnej pętli iteracyjnej (i osiąga <strong>89,2%</strong>) — dlatego świetnie sprawdza się przy dziesiątkach tysięcy słów w filtrach spamu!</li>
+          </ul>
+          <pre class="code-block"><span class="cm"># Naiwny Bayes w 4 linijkach NumPy (lab06 D1–D5):</span>
+theta = (inked + alpha) / (n_class[:, <span class="kw">None</span>] + <span class="num">2</span> * alpha)   <span class="cm"># wygładzanie Laplace'a</span>
+W = np.<span class="fn">log</span>(theta) - np.<span class="fn">log1p</span>(-theta)                         <span class="cm"># wagi = log-odds (bez utraty cyfr!)</span>
+b = np.<span class="fn">log</span>(prior) + np.<span class="fn">log1p</span>(-theta).<span class="fn">sum</span>(axis=<span class="num">1</span>)
+log_joint = X_test @ W.T + b                                 <span class="cm"># dokładnie jak model liniowy!</span>
+post = np.<span class="fn">exp</span>(log_joint - <span class="fn">logsumexp</span>(log_joint, axis=<span class="num">1</span>, keepdims=<span class="kw">True</span>))</pre>
+        </div>
+      </section>
+
+      <!-- SEKCJA 5: WIDGET -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Pobaw się suwakiem — Kalkulator Paradoksu Bayesa na żywo</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Detektyw Bayesa: Test medyczny i aktualizacja szans</span>
+          </div>
+          <p>
+            Zmieniaj częstość choroby (<em>Prior</em>), czułość i swoistość testu oraz sprawdź, co się stanie po <strong>1 dodatnim teście</strong>, a co po <strong>2 niezależnych dodatnich testach</strong>! Zwróć uwagę na proporcję zielonych (prawdziwie chorych) do pomarańczowych (fałszywych alarmów) na pasku wyników dodatnich.
+          </p>
+          <div class="mode-bar">
+            <button class="mode-btn is-active" type="button" data-s19-tests="1">🧪 1 wynik dodatni (+)</button>
+            <button class="mode-btn" type="button" data-s19-tests="2">🧪🧪 2 niezależne testy (+, +)</button>
+            <button class="mode-btn" type="button" id="s19-reset">↺ Przywróć przykład z wykładu (1%, 99%, 95%)</button>
+          </div>
+          <div class="widget-controls">
+            <label>
+              Częstość choroby (Prior): <strong id="s19-val-prior">1.0%</strong>
+              <input id="s19-prior" type="range" min="0.2" max="30" step="0.2" value="1.0" />
+            </label>
+            <label>
+              Czułość $P(+\mid\text{chory})$: <strong id="s19-val-sens">99%</strong>
+              <input id="s19-sens" type="range" min="60" max="99.5" step="0.5" value="99" />
+            </label>
+            <label>
+              Swoistość $P(-\mid\text{zdrowy})$: <strong id="s19-val-spec">95%</strong>
+              <input id="s19-spec" type="range" min="70" max="99.5" step="0.5" value="95" />
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="s19-canvas" width="680" height="270"></canvas>
+          </div>
+          <div class="widget-readout" id="s19-readout">Przesuń suwaki, aby zobaczyć aktualizację prawdopodobieństwa a posteriori.</div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 6: QUIZ -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz</h2>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Klasyczny błąd odwrócenia warunku</span>
+          <p class="check-question">Wiesz, że gdy pada deszcz, pociąg spóźnia się w 50% przypadków ($P(\text{spóźn.}\mid \text{deszcz}) = 0{,}50$). Czy to oznacza, że gdy pociąg się spóźnił, to na 50% pada deszcz?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Uwaga! To słynny błąd prokuratora (odwrócenie warunku). P(A | B) i P(B | A) to zupełnie różne liczby — zależy jeszcze od tego, jak często w ogóle pada deszcz (prior)!">A) Tak, bo prawdopodobieństwo warunkowe jest symetryczne.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Żeby odwrócić warunek i przejść z P(spóźn. | deszcz) na P(deszcz | spóźn.), potrzebujesz wzoru Bayesa i częstości a priori pogody. Gdyby deszcz padał raz na 100 lat, spóźniony pociąg prawie na pewno miałby inną przyczynę!">B) Nie — $P(A\mid B)$ i $P(B\mid A)$ to różne wielkości; potrzebujesz jeszcze częstości deszczu (<em>prior</em>) i wzoru Bayesa.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Niekoniecznie mniejsze! Zależy od proporcji priorów P(deszcz) i P(spóźnienie) — może być większe, mniejsze albo równe.">C) Nie, $P(\text{deszcz}\mid\text{spóźn.})$ jest zawsze dokładnie dwa razy mniejsze.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Wygładzanie Laplace’a</span>
+          <p class="check-question">Co się stanie w Naiwnym Klasyfikatorze Bayesa bez wygładzania Laplace’a ($\alpha = 0$), jeśli na testowym obrazku cyfry <code>1</code> zamalowany jest jeden narożny piksel, który w żadnym z 140 uczących obrazków jedynki nie był zamalowany?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Parametr θ dla tego piksela wynosi 0, więc w iloczynie 64 czynników pojawia się mnożenie przez 0 (albo ln(0) = −∞). Ten jeden piksel całkowicie wyklucza klasę 1, nawet jeśli pozostałe 63 piksele krzyczą „to jest jedynka!”">A) Wiarygodność klasy <code>1</code> spada dokładnie do <code>0</code> (lub $-\infty$ w logarytmach) i ten jeden piksel przekreśla prawdziwą klasę mimo 63 idealnych pikseli.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="W Naiwnym Bayesie prawdopodobieństwa pikseli się MNOŻĄ, a nie uśredniają! Jedno zero w iloczynie zeruje cały wynik.">B) Nic wielkiego — ten jeden piksel tylko lekko obniży średnią ocenę o 1/64.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie — bez wygładzania zero nie jest ignorowane, tylko wchodzi do iloczynu i zabija całą hipotezę.">C) Klasyfikator automatycznie zignoruje nieznany piksel.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Po co logarytmy i <code>logsumexp</code>?</span>
+          <p class="check-question">Mnożysz w Naiwnym Bayesie 784 prawdopodobieństwa pikseli (obraz 28×28) w arytmetyce <code>float32</code> albo <code>float64</code>. Jaki problem rozwiązuje przejście na sumę logarytmów i funkcję <code>logsumexp</code>?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Logarytm nie zmienia w ogóle wybranej klasy (jest funkcją ściśle rosnącą) ani nie usuwa korelacji między pikselami — chroni przed błędem numerycznym!">A) Naprawia założenie niezależności pikseli i zwiększa dokładność modelu o 20%.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Strzał w dziesiątkę! Iloczyn 784 liczb mniejszych od 1 (np. 0,5^784 ≈ 10^-236) wpada w zero (underflow), a potem dzielenie we wzorze Bayesa daje 0/0 = NaN. Sumy logarytmów są bezpieczne (np. ok. −850), a logsumexp odejmuje największy logarytm przed exp(), więc nic nigdy nie znika ani nie wybucha!">B) Chroni przed <strong>niedomiarem (underflow)</strong> do zera przy mnożeniu setek małych liczb i pozwala bezpiecznie policzyć prawdopodobieństwa a posteriori bez <code>0/0</code>.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wręcz przeciwnie — iloczyn małych liczb mniejszych od 1 ucieka ku ZERU (underflow), a nie ku nieskończoności (overflow).">C) Chroni przed przepełnieniem (overflow) w górę do $+\infty$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 4 • Dlaczego Naiwny Bayes jest „zbyt pewny siebie”?</span>
+          <p class="check-question">Na obrazach cyfr z <code>lab06</code> Naiwny Bayes przypisuje 181 obrazom pewność $\ge 99{,}9\%$ i ogółem przewiduje tylko 18,6 błędu, podczas gdy popełnia ich 39. Skąd bierze się ta nadmierna pewność siebie (zła kalibracja)?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Sąsiednie piksele pionowej kreski są silnie skorelowane (mediana r ≈ 0,39). Naiwny Bayes udaje, że są niezależne, więc tę samą informację dolicza po kilka razy w sumie logarytmów — co sztucznie rozdmuchuje różnicę między klasą nr 1 i nr 2, dając pewność 99,99% nawet tam, gdzie obrazek jest niejednoznaczny!">A) Sąsiednie piksele są dodatnio skorelowane, a model zakłada ich niezależność i wielokrotnie zlicza tę samą informację, sztucznie pompując różnice logarytmów.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wygładzanie Laplace'a wręcz ŁAGODZI skrajne prawdopodobieństwa (odsuwa je od 0 i 1) — to nie ono powoduje nadmierną pewność.">B) Przez wygładzanie Laplace’a z parametrem $\alpha = 1$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Funkcja logsumexp liczy dokładną arytmetykę bez błędów — nie zniekształca prawdopodobieństw modelu.">C) Przez zaokrąglenia wewnątrz funkcji <code>logsumexp</code>.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę (z lab06 C2)</span>
+          <p class="check-question">Wróćmy do testu na rzadką chorobę (1%, czułość 99%, swoistość 95%). Po jednym dodatnim teście szansa choroby to ~17%. Jeśli zrobisz drugi, <em>inny</em> niezależny test i znów wyjdzie <code>(+)</code>, szansa skacze do ~80%. Ale co jeśli po prostu <strong>powtórzysz dokładnie ten sam test</strong>, który u zdrowych z fałszywym alarmem powtarza błąd z prawdopodobieństwem 50% (bo reaguje na tę samą cechę pacjenta)?</p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="s19-hint-1" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="s19-ans-1" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="s19-hint-1">
+            Pomyśl, czy oba testy są wtedy <em>warunkowo niezależne</em> u osób zdrowych. Ile z 495 fałszywie dodatnich zdrowych znów dostanie wynik dodatni?
+          </div>
+          <div class="reveal-panel" id="s19-ans-1">
+            Założenie warunkowej niezależności upada! Spośród 495 zdrowych z pierwszym fałszywym alarmem aż połowa (~248 osób) dostanie drugi fałszywy alarm (zamiast tylko 5% ≈ 25 osób przy niezależnych testach!). W efekcie spośród ~98 + 248 osób z dwoma plusami chorzy to zaledwie <strong>~28,5%</strong> zamiast 80%! (Właśnie to policzyła symulacja z <code>lab06 C2</code>!).
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 7: SŁOWNICZEK -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Rozkład łączny i brzegowy</strong></td>
+              <td>Tabela szans dla par $(x, y)$ oraz jej sumy po wierszach/kolumnach na brzegach.</td>
+              <td>$p(x, y)$, $p(x) = \sum_y p(x, y)$</td>
+            </tr>
+            <tr>
+              <td><strong>Prior / Wiarygodność / Posterior</strong></td>
+              <td>Przekonanie przed dowodem / jak dobrze hipoteza tłumaczy dowód / zaktualizowana pewność po dowodzie.</td>
+              <td>$P(H)$, $P(D\mid H)$, $P(H\mid D)$</td>
+            </tr>
+            <tr>
+              <td><strong>Szansa (<em>odds</em>) i logit</strong></td>
+              <td>Stosunek „za” do „przeciw”: $q/(1-q)$ oraz jej logarytm $\ln\frac{q}{1-q}$ (odwrotność sigmoidy!).</td>
+              <td>$\text{odds}_{\text{post}} = \text{LR} \cdot \text{odds}_{\text{prior}}$</td>
+            </tr>
+            <tr>
+              <td><strong>Niezależność warunkowa</strong></td>
+              <td>Gdy już znamy przyczynę $Z$ (np. klasę), dwie cechy nie mówią o sobie nic nowego.</td>
+              <td>$p(x, y \mid z) = p(x\mid z)\,p(y\mid z)$</td>
+            </tr>
+            <tr>
+              <td><strong>Wielowymiarowy Gauss</strong></td>
+              <td>Dzwon w wielu wymiarach: środek $\boldsymbol{\mu}$ i elipsy z macierzy kowariancji $\boldsymbol{\Sigma}$.</td>
+              <td>$\mathcal{N}(\boldsymbol{\mu}, \boldsymbol{\Sigma})$, <code>cholesky</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wygładzanie Laplace’a</strong></td>
+              <td>Dodanie małej stałej $\alpha$ do liczników, żeby żaden piksel nie miał szansy równej 0 ani 1.</td>
+              <td>$\theta_{cj} = \frac{\text{licznik} + \alpha}{n_c + 2\alpha}$</td>
+            </tr>
+            <tr>
+              <td><strong><code>logsumexp</code></strong></td>
+              <td>Bezpieczna zamiana logarytmów w prawdopodobieństwa bez znikania liczb do zera (identyczne z <code>softmax</code>!).</td>
+              <td><code>scipy.special.logsumexp</code></td>
+            </tr>
+            <tr>
+              <td><strong>Kalibracja modelu</strong></td>
+              <td>Czy model mówiący „jestem pewny na 90%” faktycznie trafia w 90% takich przypadków.</td>
+              <td>Naiwny Bayes zawyża pewność</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 19!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli coś z Bayesa, szans albo Naiwnego Bayesa wciąż wymaga prostszej analogii — napisz w czacie!</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_18.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 18: Całka jako pole, wzór trapezów, wartość oczekiwana, wariancja i korelacja</strong>
+        </a>
+        <a class="nav-next" href="sesja_20.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 20: Prawo wielkich liczb, Centralne Twierdzenie Graniczne i metoda Monte Carlo</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    /* =========================================================================
+       Widget Sesji 19: Interaktywny kalkulator paradoksu Bayesa (1 lub 2 testy)
+       ========================================================================= */
+    (function () {
+      "use strict";
+      var canvas = document.getElementById("s19-canvas");
+      var readout = document.getElementById("s19-readout");
+      if (!canvas || !readout) return;
+      var ctx = canvas.getContext("2d");
+
+      var inPrior = document.getElementById("s19-prior");
+      var inSens = document.getElementById("s19-sens");
+      var inSpec = document.getElementById("s19-spec");
+      var vPrior = document.getElementById("s19-val-prior");
+      var vSens = document.getElementById("s19-val-sens");
+      var vSpec = document.getElementById("s19-val-spec");
+      var btnReset = document.getElementById("s19-reset");
+      var testBtns = document.querySelectorAll("[data-s19-tests]");
+
+      var numTests = 1;
+
+      function draw() {
+        var prior = parseFloat(inPrior.value) / 100.0;
+        var sens = parseFloat(inSens.value) / 100.0;
+        var spec = parseFloat(inSpec.value) / 100.0;
+        var fpRate = 1.0 - spec;
+
+        vPrior.textContent = (prior * 100).toFixed(1) + "%";
+        vSens.textContent = (sens * 100).toFixed(1) + "%";
+        vSpec.textContent = (spec * 100).toFixed(1) + "%";
+
+        var N = 10000;
+        var sickTotal = N * prior;
+        var healthyTotal = N * (1.0 - prior);
+
+        var tp = sickTotal * Math.pow(sens, numTests);
+        var fp = healthyTotal * Math.pow(fpRate, numTests);
+        var totalPos = tp + fp;
+        var posterior = totalPos > 0 ? tp / totalPos : 0;
+
+        var priorOdds = prior / (1.0 - prior);
+        var lr = sens / Math.max(1e-9, fpRate);
+        var postOdds = priorOdds * Math.pow(lr, numTests);
+
+        var W = canvas.width, H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Tytuł na canvasie
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 14px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("Populacja 10 000 osób → kto dostał " + (numTests === 1 ? "wynik dodatni (+)" : "DWA dodatnie testy (+, +)") + "?", 24, 28);
+
+        // Pasek 1: Cała populacja 10 000
+        var barX = 24, barW = W - 48;
+        ctx.fillStyle = "#475569";
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.fillText("1. Przed testem (Prior): " + Math.round(sickTotal) + " chorych vs " + Math.round(healthyTotal) + " zdrowych", barX, 56);
+        var wSick = Math.max(4, barW * prior);
+        ctx.fillStyle = "#16a34a";
+        ctx.fillRect(barX, 64, wSick, 26);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillRect(barX + wSick, 64, barW - wSick, 26);
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(barX, 64, barW, 26);
+
+        // Pasek 2: Tylko osoby z dodatnim wynikiem (proporcja TP vs FP)
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 12.5px system-ui, sans-serif";
+        ctx.fillText("2. Wśród " + totalPos.toFixed(1) + " osób z dodatnim wynikiem (" + (numTests === 1 ? "+" : "+, +") + "):", barX, 122);
+
+        var wTP = barW * posterior;
+        var wFP = barW - wTP;
+        ctx.fillStyle = "#16a34a";
+        ctx.fillRect(barX, 132, wTP, 48);
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(barX + wTP, 132, wFP, 48);
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(barX, 132, barW, 48);
+
+        ctx.font = "bold 13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        if (wTP > 95) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText("Chorzy: " + (posterior * 100).toFixed(1) + "%", barX + wTP / 2, 161);
+        }
+        if (wFP > 125) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText("Fałszywe alarmy: " + ((1 - posterior) * 100).toFixed(1) + "%", barX + wTP + wFP / 2, 161);
+        }
+
+        // Dolne kafelki liczbowe
+        var cardY = 202, cardH = 54, gap = 14;
+        var cardW = (barW - 2 * gap) / 3;
+        var cards = [
+          { title: "Prawdziwie chorzy (+)", val: tp.toFixed(1) + " osób", bg: "#f0fdf4", bd: "#16a34a", tc: "#15803d" },
+          { title: "Zdrowi z fałszywym (+)", val: fp.toFixed(1) + " osób", bg: "#fffbeb", bd: "#d97706", tc: "#b45309" },
+          { title: "P(chory | dowód)", val: (posterior * 100).toFixed(1) + "%", bg: "#eff6ff", bd: "#2563eb", tc: "#1d4ed8" }
+        ];
+        cards.forEach(function (c, idx) {
+          var cx = barX + idx * (cardW + gap);
+          ctx.fillStyle = c.bg;
+          ctx.strokeStyle = c.bd;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(cx, cardY, cardW, cardH, 8) : ctx.rect(cx, cardY, cardW, cardH);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#475569";
+          ctx.font = "11px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(c.title, cx + cardW / 2, cardY + 20);
+          ctx.fillStyle = c.tc;
+          ctx.font = "bold 16px system-ui, sans-serif";
+          ctx.fillText(c.val, cx + cardW / 2, cardY + 43);
+        });
+
+        var msg = posterior < 0.5
+          ? "😮 <strong>Niespodzianka!</strong> Mimo dodatniego wyniku szansa choroby jest wciąż poniżej 50% — zdrowych w populacji jest tak dużo, że fałszywe alarmy przebijają chorych!"
+          : "🎯 <strong>Przewaga dowodu!</strong> Prawdopodobieństwo choroby przekroczyło 50% (szansa a posteriori > 1).";
+
+        readout.innerHTML =
+          "<strong>Wzór Bayesa na szansach:</strong> szansa a priori = " + priorOdds.toFixed(4) +
+          " × iloraz wiarygodności (" + lr.toFixed(1) + (numTests === 2 ? "² = " + (lr * lr).toFixed(0) : "") + ")" +
+          " = <strong>" + postOdds.toFixed(3) + "</strong> → <strong>P(chory | dowód) = " + (posterior * 100).toFixed(2) + "%</strong>.<br />" + msg;
+      }
+
+      testBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          numTests = parseInt(btn.getAttribute("data-s19-tests"), 10) || 1;
+          testBtns.forEach(function (b) { b.classList.remove("is-active"); });
+          btn.classList.add("is-active");
+          draw();
+        });
+      });
+      [inPrior, inSens, inSpec].forEach(function (el) { el.addEventListener("input", draw); });
+      if (btnReset) {
+        btnReset.addEventListener("click", function () {
+          inPrior.value = "1.0";
+          inSens.value = "99";
+          inSpec.value = "95";
+          numTests = 1;
+          testBtns.forEach(function (b) { b.classList.toggle("is-active", b.getAttribute("data-s19-tests") === "1"); });
+          draw();
+        });
+      }
+      draw();
+    })();
+  </script>
+</body>
+</html>

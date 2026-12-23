@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 14: Krzywizna (Hesjan), siodła i schodzenie z góry (GD i SGD) — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_14">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Schodzenie z góry we mgle</a></li>
+        <li><a href="#hesjan-i-siodla">2. Hesjan, 3 płaskie punkty i wypukłość</a></li>
+        <li><a href="#gradient-descent">3. Gradient Descent, krok η i wąwóz</a></li>
+        <li><a href="#plac-zabaw">4. Plac zabaw: symulator GD i SGD</a></li>
+        <li><a href="#sgd-newton-bfgs">5. SGD, mini-batche, Newton i BFGS</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M3 + SI</span>
+          <span>Sesja 14</span>
+          <span>•</span>
+          <span>Zakres: M3-C1..C4, M3-D1..D4, SI-08 (math03 C1–D4, lab05 B1–B6)</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 26 min</span>
+        </div>
+        <h1>Krzywizna (Hesjan), siodła i schodzenie z góry (GD i SGD)</h1>
+        <p class="lesson-lead">
+          Jak sztuczna inteligencja uczy się na własnych błędach, schodząc krok po kroku w dół „góry straty” we mgle — i dlaczego kształt tej góry (miska, wąski wąwóz albo chips Pringles!) decyduje o tym, czy model nauczy się w sekundę, czy wybuchnie do nieskończoności?
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>co mierzy <strong>macierz Hessego (Hesjan)</strong> i jak po znakach jej wartości własnych $\lambda$ odróżnić <strong>miskę (minimum)</strong>, <strong>kopułę (maksimum)</strong> i <strong>punkt siodłowy (chips Pringles)</strong>,</li>
+            <li>dlaczego <strong>funkcja wypukła</strong> daje spokój ducha (każde minimum lokalne jest od razu najlepszym możliwym na świecie!),</li>
+            <li>jak działa <strong>Gradient Descent</strong> ($w_{t+1} = w_t - \eta \nabla f(w_t)$), kiedy krok $\eta$ powoduje <strong>eksplozję</strong> ($\eta > 2/\lambda_{\max}$) i jak <strong>standaryzacja cech</strong> leczy zygzakowanie w wąskim wąwozie,</li>
+            <li>czym różni się <strong>SGD na mini-batchach</strong> (i epoki) od pełnego GD oraz jak działają „dopalacze” z krzywizną: <strong>metoda Newtona</strong> i <strong>BFGS</strong> (<code>scipy.optimize.minimize</code>).</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 1: Po co to w ogóle jest? -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Schodzenie z góry w gęstej mgle — po co nam krzywizna?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Uczenie modelu AI to szukanie <strong>najniższego punktu w górach błędu</strong>: <strong>gradient</strong> (z Sesji 13) mówi Ci, w którą stronę teren opada pod Twoimi butami, ale dopiero <strong>krzywizna (Hesjan)</strong> mówi Ci, jaki kształt ma dolina — czy to spokojna miska, zdradliwa przełęcz, czy wąski wąwóz, w którym będziesz obijać się od ściany do ściany.
+          </p>
+        </div>
+
+        <p>
+          W Sesji 13 poznałeś <strong>gradient</strong> $\nabla f$ — kompas, który w każdym punkcie pokazuje kierunek najszybszego podejścia pod górę (więc jego przeciwieństwo $-\nabla f$ pokazuje kierunek najszybszego zejścia w dół). Wydawałoby się, że skoro mamy kompas wskazujący dół, to problem uczenia AI jest rozwiązany: idziemy w dół, aż teren zrobi się płaski ($\nabla f = 0$), i ogłaszamy sukces!
+        </p>
+
+        <p>
+          Niestety, w prawdziwych górach (i w prawdziwych modelach AI) szybko pojawiają się <strong>trzy wielkie pytania</strong>, na które sam gradient nie zna odpowiedzi:
+        </p>
+        <ol>
+          <li><strong>Czy płaskie miejsce, w którym stanąłem ($\nabla f = 0$), to na pewno dno doliny?</strong> Przecież płasko pod nogami jest również na szczycie góry oraz pośrodku górskiej przełęczy!</li>
+          <li><strong>Jak długi krok mam zrobić?</strong> Jeśli teren zakręca bardzo gwałtownie (stromy wąwóz), długi krok przerzuci mnie aż na przeciwną ścianę — wyżej, niż byłem na starcie!</li>
+          <li><strong>Jak nie zbankrutować na obliczeniach?</strong> Gdy mamy 100&nbsp;000 albo milion danych uczących, dokładne zmierzenie nachylenia po wszystkich przykładach przed każdym pojedynczym kroczkiem trwałoby wieki.</li>
+        </ol>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: turysta w gęstej mgle, miska i chips Pringles</div>
+          <p>
+            Wyobraź sobie, że jesteś <strong>turystą w gęstej górskiej mgle</strong>. Widzisz tylko metr przed sobą — nie widzisz całej mapy gór, wiesz tylko, w którą stronę nachyla się ziemia pod Twoimi butami. Robisz krok w dół, znów sprawdzasz nachylenie, robisz kolejny krok — dokładnie tak działa <strong>metoda gradientu prostego (Gradient Descent)</strong>!
+          </p>
+          <p>
+            Ale wyobraź sobie, że kładziesz na ziemi szklaną kulkę. Jeśli teren ma kształt <strong>okrągłej miski</strong>, kulka zawsze bezpiecznie stoczy się na sam środek i zostanie na dnie. A jeśli teren ma kształt <strong>chipsa Pringles</strong> (albo końskiego siodła)? Na samym środku chipsa jest idealnie płasko — kulka może tam przez ułamek sekundy postać, ale wzdłuż jednej osi teren idzie w górę, a wzdłuż drugiej gwałtownie spada w dół! Najmniejsze drgnięcie i kulka spada z chipsa.
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s14_analogia_mgla_dolina.png" alt="Ilustracja turysty schodzącego krokami w dół doliny we mgle oraz porównanie miski z kulką na dnie i siodła przypominającego chips Pringles" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Metafora całej dzisiejszej sesji. <strong>Po lewej:</strong> turysta z latarką w gęstej mgle schodzi krok po kroku w stronę najniższego punktu doliny (zielona flaga = minimum błędu). <strong>Po prawej na górze:</strong> kształt miski (minimum) — wszystkie ściany zakrzywiają się do góry, więc kulka bezpiecznie spoczywa na dnie. <strong>Po prawej na dole:</strong> kształt chipsa Pringles (punkt siodłowy) — po lewej i prawej jest pod górę (zielone strzałki), ale do przodu i do tyłu teren ucieka ostro w dół (czerwone strzałki)!
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- SEKCJA 2: Macierz Hessego (Hesjan), Taylor 2. rzędu, 3 typy płaskich punktów i wypukłość -->
+      <section class="lesson-section" id="hesjan-i-siodla">
+        <h2>2. Hesjan, 3 typy płaskich punktów i wypukłość</h2>
+
+        <h3>Co to jest macierz Hessego (Hesjan)?</h3>
+        <p>
+          Dla zwykłej funkcji jednej zmiennej $f(x)$ pamiętasz (z Sesji 1 i 3), że:
+        </p>
+        <ul>
+          <li><strong>pierwsza pochodna</strong> $f'(x)$ to <em>nachylenie</em> (czy idziemy w górę, czy w dół),</li>
+          <li><strong>druga pochodna</strong> $f''(x)$ to <em>krzywizna</em> (jak szybko zmienia się nachylenie — czy krzywa wygina się uśmiechem w górę $\smile$, czy smutną miską w dół $\frown$).</li>
+        </ul>
+        <p>
+          Gdy mamy wiele zmiennych — na przykład dwie wagi $(x_1, x_2)$ albo 1000 wag sieci neuronowej — jedna liczba nie wystarczy, bo powierzchnia może wyginać się <strong>inaczej w każdym kierunku</strong> (w lewo ostro w górę, a do przodu ostro w dół!). Dlatego wszystkie możliwe drugie pochodne pakujemy w kwadratową tabelkę $n \times n$, którą matematycy nazwali <strong>macierzą Hessego</strong> (w skrócie: <strong>Hesjanem</strong>, oznaczanym $\boldsymbol{H}$).
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy Hesjan i wzór Taylora 2. rzędu na kawałki</div>
+          <div class="formula-display">
+            $$H_{ij} = \frac{\partial^2 f}{\partial x_i \, \partial x_j}(\boldsymbol{x}), \qquad \text{krzywizna w kierunku } \boldsymbol{u}\; (\|\boldsymbol{u}\|=1): \quad \boldsymbol{u}^\top \boldsymbol{H} \boldsymbol{u}$$
+          </div>
+          <div class="formula-display">
+            $$f(\boldsymbol{x} + \boldsymbol{h}) \approx \underbrace{f(\boldsymbol{x})}_{\text{wysokość teraz}} + \underbrace{\nabla f(\boldsymbol{x})^\top \boldsymbol{h}}_{\text{płaski stok (nachylenie)}} + \underbrace{\tfrac{1}{2}\,\boldsymbol{h}^\top \boldsymbol{H}(\boldsymbol{x})\,\boldsymbol{h}}_{\text{wygięcie (miska / siodło)}}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Hesjan to <strong>wielowymiarowa druga pochodna</strong> — po prostu Jakobian gradientu (czyli tabela opisująca, jak zmienia się gradient, gdy ruszysz się w którąkolwiek stronę). Dzięki niemu <strong>wzór Taylora 2. rzędu</strong> przybliża skomplikowany górski krajobraz w okolicy punktu $\boldsymbol{x}$ nie płaską deską, ale <strong>gładką zakrzywioną miską (lub siodłem)</strong>!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\boldsymbol{H} \in \mathbb{R}^{n \times n}$</strong> — macierz Hessego; gdy drugie pochodne są ciągłe, jest <strong>symetryczna</strong> ($H_{ij} = H_{ji}$)</div>
+            <div class="symbol-chip"><strong>$\boldsymbol{u}^\top \boldsymbol{H} \boldsymbol{u}$</strong> — druga pochodna kierunkowa (krzywizna), gdy idziesz w kierunku $\boldsymbol{u}$; zawsze leży między $\lambda_{\min}$ a $\lambda_{\max}$!</div>
+            <div class="symbol-chip"><strong>$\lambda_1, \dots, \lambda_n$</strong> — wartości własne Hesjanu: pokazują krzywiznę wzdłuż głównych osi powierzchni</div>
+            <div class="symbol-chip"><strong>$\boldsymbol{h}$</strong> — mały krok od punktu $\boldsymbol{x}$; błąd przybliżenia kwadratowego $R_2(\boldsymbol{h})$ znika szybciej niż $\|\boldsymbol{h}\|^2$</div>
+          </div>
+        </div>
+
+        <p>
+          Ponieważ Hesjan jest macierzą <strong>symetryczną</strong> (kolejność liczenia pochodnych po $x_1$, a potem $x_2$ daje to samo co po $x_2$, a potem $x_1$ — to tzw. twierdzenie Schwarza), z Sesji 9 wiemy coś fantastycznego: <strong>każdy Hesjan ma wyłącznie rzeczywiste wartości własne $\lambda_i$ oraz wzajemnie prostopadłe wektory własne!</strong> Najmniejsza wartość własna $\lambda_{\min}$ mówi, jaka jest krzywizna w „najbardziej płaskim” kierunku, a największa $\lambda_{\max}$ — w „najbardziej stromym”.
+        </p>
+
+        <h3>3 typy płaskich punktów (punktów stacjonarnych, gdzie $\nabla f = \boldsymbol{0}$)</h3>
+        <p>
+          Załóżmy, że stanąłeś w punkcie stacjonarnym — czyli tam, gdzie gradient wynosi zero ($\nabla f(\boldsymbol{x}) = \boldsymbol{0}$). Wtedy środkowy wyraz Taylora znika i kształt terenu tuż obok Ciebie opisuje już tylko składnik z Hesjanem: $\tfrac{1}{2}\,\boldsymbol{h}^\top \boldsymbol{H} \boldsymbol{h}$. Wystarczy spojrzeć na <strong>znaki wartości własnych $\lambda_i$</strong> Hesjanu:
+        </p>
+        <ol>
+          <li><strong>Minimum lokalne (miska $\smile$): wszystkie $\lambda_i > 0$</strong> (Hesjan jest <em>dodatnio określony</em>). W którąkolwiek stronę zrobisz malutki krok, idziesz pod górę — stoisz bezpiecznie na dnie dołka!</li>
+          <li><strong>Maksimum lokalne (kopuła $\frown$): wszystkie $\lambda_i < 0$</strong> (Hesjan jest <em>ujemnie określony</em>). W którąkolwiek stronę się ruszysz, spadasz w dół — stoisz na szczycie wzgórza!</li>
+          <li><strong>Punkt siodłowy (chips Pringles / przełęcz górska): część $\lambda_i > 0$, a część $\lambda_i < 0$!</strong> Wzdłuż jednego kierunku (dodatnia $\lambda$) teren zakręca w górę jak dolina, a wzdłuż drugiego (ujemna $\lambda$) spada w dół jak zbocze. To ani minimum, ani maksimum!</li>
+        </ol>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (małe liczby z <code>math03</code> C3)</div>
+          <p>
+            Porównajmy dwie bardzo proste funkcje dwóch zmiennych w punkcie $(0, 0)$ (w obu punktach gradient wynosi $(0, 0)$):
+          </p>
+          <ul>
+            <li>
+              <strong>Funkcja 1 (miska):</strong> $f(x_1, x_2) = x_1^2 + 3x_2^2$.<br />
+              Pierwsze pochodne: $\frac{\partial f}{\partial x_1} = 2x_1$, $\frac{\partial f}{\partial x_2} = 6x_2$.<br />
+              Drugie pochodne (Hesjan): $\boldsymbol{H} = \begin{bmatrix} 2 & 0 \\ 0 & 6 \end{bmatrix}$.<br />
+              Wartości własne leżą prosto na przekątnej: $\lambda_1 = 2 > 0$ i $\lambda_2 = 6 > 0$. <strong>Obie dodatnie $\implies$ pewne minimum!</strong> (Przy okazji: kierunek $x_2$ jest 3 razy bardziej stromo zakrzywiony niż $x_1$).
+            </li>
+            <li>
+              <strong>Funkcja 2 (chips Pringles):</strong> $g(x_1, x_2) = x_1^2 - x_2^2$.<br />
+              Hesjan: $\boldsymbol{H} = \begin{bmatrix} 2 & 0 \\ 0 & -2 \end{bmatrix}$.<br />
+              Wartości własne: $\lambda_1 = +2 > 0$ oraz $\lambda_2 = -2 < 0$. <strong>Przeciwne znaki $\implies$ punkt siodłowy!</strong> Jeśli pójdziesz w bok $(1, 0)$, to $g(1, 0) = +1$ (pod górę); jeśli pójdziesz w przód $(0, 1)$, to $g(0, 1) = -1$ (w dół!).
+            </li>
+          </ul>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dwa ważne haczyki: zerowa wartość własna oraz siodła w sieciach neuronowych</div>
+          <p>
+            <strong>Haczyk 1 (gdy $\lambda = 0$):</strong> Jeśli któraś wartość własna Hesjanu jest równa dokładnie $0$, a pozostałe mają ten sam znak, to sam Hesjan <em>nie rozstrzyga</em>! Przykład z wykładu: funkcje $x_1^2 + x_2^4$ (minimum) i $x_1^2 - x_2^4$ (siodło) mają w $(0,0)$ <strong>ten sam Hesjan</strong> $\text{diag}(2, 0)$. O tym, co dzieje się wzdłuż „płaskiej” osi, decydują wtedy wyższe pochodne (reszta $R_2$).
+          </p>
+          <p>
+            <strong>Haczyk 2 (plaga siodeł w wielkich sieciach):</strong> Żeby w 1000-wymiarowej przestrzeni mieć minimum, <strong>wszystkie 1000</strong> wartości własnych musi być naraz dodatnie (jak wyrzucenie 1000 orłów pod rząd!). O wiele łatwiej, żeby część była dodatnia, a część ujemna. Dlatego w głębokich sieciach neuronowych <strong>punktów siodłowych jest nieporównywalnie więcej niż minimów lokalnych</strong> — a blisko siodła gradient jest prawie zerowy, więc uczenie potrafi tam bardzo mocno zwolnić!
+          </p>
+        </div>
+
+        <h3>Wypukłość — czyli matematyczny „spokój ducha”</h3>
+        <p>
+          Kiedy schodzisz z gór w gęstej mgle, najbardziej boisz się jednego: <em>„A co, jeśli zatrzymam się w małym płytkim dołku wysoko na zboczu (minimum lokalnym), a prawdziwa głęboka dolina (minimum globalne) jest za górką?”</em>.
+        </p>
+        <p>
+          Na szczęście istnieje szczególna, ukochana przez matematyków rodzina funkcji — <strong>funkcje wypukłe</strong> (ang. <em>convex</em>). Wyobraź sobie jedną wielką, gładką miskę bez żadnych fałd ani dodatkowych dołków:
+        </p>
+        <ul>
+          <li>Jeśli połączysz dowolne dwa punkty na wykresie prostym sznurkiem (<strong>cięciwą</strong>), to wykres funkcji nigdy nie wystaje ponad ten sznurek: $f(\theta \boldsymbol{x} + (1-\theta)\boldsymbol{y}) \le \theta f(\boldsymbol{x}) + (1-\theta) f(\boldsymbol{y})$.</li>
+          <li>Jeśli przyłożysz w dowolnym punkcie płaską deskę (<strong>styczną</strong>), cała miska leży <em>nad</em> tą deską: $f(\boldsymbol{y}) \ge f(\boldsymbol{x}) + \nabla f(\boldsymbol{x})^\top(\boldsymbol{y} - \boldsymbol{x})$.</li>
+          <li><strong>Test Hesjanem:</strong> funkcja jest wypukła wtedy i tylko wtedy, gdy jej Hesjan jest wszędzie <strong>dodatnio półokreślony</strong> (wszystkie $\lambda_i \ge 0$ w każdym punkcie!).</li>
+        </ul>
+
+        <div class="box box-tldr">
+          <div class="box-title">✨ Złota nagroda za wypukłość</div>
+          <p>
+            Dla funkcji wypukłej <strong>każdy punkt, w którym $\nabla f = \boldsymbol{0}$, jest automatycznie minimum GLOBALNYM</strong> (najniższym możliwym punktem w całym wszechświecie!). Nieważne, skąd wystartujesz — jeśli zejdziesz na płaskie dno, masz 100% gwarancji, że lepiej już się nie da.
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Co jest wypukłe w AI, a co już nie?</div>
+          <p>
+            W Twoim kursie (<code>math03</code> C4): zarówno <strong>błąd średniokwadratowy (MSE)</strong> regresji liniowej (jego Hesjan to $\frac{2}{N}X^\top X$), jak i <strong>entropia krzyżowa</strong> regresji logistycznej (jej Hesjan to $\frac{1}{N}X^\top \text{diag}(s) X$, gdzie $s_n = \sigma(z_n)(1-\sigma(z_n)) > 0$) są <strong>wypukłe</strong>! Natomiast słynna funkcja testowa Rosenbrocka oraz <strong>sieci neuronowe z warstwami ukrytymi NIE są wypukłe</strong> — tam trzeba radzić sobie z wieloma dołkami i siodłami.
+          </p>
+        </div>
+      </section>
+
+      <!-- SEKCJA 3: Gradient Descent, pętla ucząca, krok eta i pułapka wąwozu -->
+      <section class="lesson-section" id="gradient-descent">
+        <h2>3. Metoda gradientu prostego (GD), krok $\eta$ i pułapka wąwozu</h2>
+
+        <p>
+          Dla regresji liniowej mieliśmy gotowy wzór zamknięty (<code>np.linalg.lstsq</code> z Sesji 8). Ale dla regresji logistycznej czy sieci neuronowych równania $\nabla L(\boldsymbol{w}) = \boldsymbol{0}$ <strong>nie da się rozwiązać jednym wzorem na kartce</strong>. Dlatego włączamy tryb turysty we mgle: startujemy od losowych (lub zerowych) wag $\boldsymbol{w}_0$ i wielokrotnie poprawiamy je małym krokiem w kierunku przeciwnym do gradientu.
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór Gradient Descent na kawałki</div>
+          <div class="formula-display">
+            $$\boldsymbol{w}_{t+1} = \boldsymbol{w}_t - \eta \, \nabla L(\boldsymbol{w}_t)$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Nowe wagi to stare wagi przesunięte o mały krok <strong>w dół stoku</strong> (znak <strong>minus</strong> odwraca gradient, który pokazywał pod górę!). Im bardziej stromo pod nogami, tym większy krok; gdy zbliżasz się do dna, stok się wypłaszcza i kroki same robią się krótsze.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\boldsymbol{w}_t$</strong> — obecne wagi modelu (gdzie stoisz w kroku $t$)</div>
+            <div class="symbol-chip"><strong>$\boldsymbol{w}_{t+1}$</strong> — poprawione wagi po wykonaniu kroku</div>
+            <div class="symbol-chip"><strong>$\eta > 0$</strong> — długość kroku, czyli <strong>learning rate</strong> (w kodzie <code>lr</code>)</div>
+            <div class="symbol-chip"><strong>$-\nabla L(\boldsymbol{w}_t)$</strong> — kierunek najszybszego spadku straty</div>
+          </div>
+        </div>
+
+        <h3>Pętla ucząca (Training Loop) w 4 krokach</h3>
+        <p>
+          Czy piszesz w czystym NumPy, czy trenujesz wielką sieć w PyTorch — serce każdego uczenia to ta sama prosta, powtarzana w kółko pętla z <code>lab05</code> B1:
+        </p>
+
+        <!-- Kolorowy schemat SVG inline: Pętla ucząca w 4 krokach -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 285" role="img" aria-label="Schemat pętli uczącej (Training Loop) w 4 krokach: Przewidywanie, Strata, Gradient, Aktualizacja wag">
+            <rect width="100%" height="100%" rx="12" fill="#ffffff" />
+            <defs>
+              <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+              <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a" />
+              </marker>
+              <marker id="arrSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+              </marker>
+            </defs>
+
+            <!-- Tytuł schematu -->
+            <text x="380" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#1e293b">
+              Pętla ucząca (Training Loop) w 4 powtarzanych krokach
+            </text>
+
+            <!-- Krok 1: Przewidywanie -->
+            <rect x="24" y="54" width="154" height="108" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2" />
+            <circle cx="48" cy="76" r="13" fill="#2563eb" />
+            <text x="48" y="81" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#ffffff">1</text>
+            <text x="69" y="81" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#1e40af">Przewidywanie</text>
+            <text x="101" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#334155">Forward pass</text>
+            <text x="101" y="126" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#1d4ed8">pred = X @ w</text>
+            <text x="101" y="148" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#64748b">„Co model zgaduje?”</text>
+
+            <!-- Strzałka 1 -> 2 -->
+            <line x1="178" y1="108" x2="206" y2="108" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arrBlue)" />
+
+            <!-- Krok 2: Strata -->
+            <rect x="210" y="54" width="154" height="108" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="2" />
+            <circle cx="234" cy="76" r="13" fill="#d97706" />
+            <text x="234" y="81" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#ffffff">2</text>
+            <text x="255" y="81" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#92400e">Strata L(w)</text>
+            <text x="287" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#334155">Policz, jak bardzo</text>
+            <text x="287" y="123" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#334155">model się pomylił</text>
+            <text x="287" y="148" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#b45309">mean((pred - y)²)</text>
+
+            <!-- Strzałka 2 -> 3 -->
+            <line x1="364" y1="108" x2="392" y2="108" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arrBlue)" />
+
+            <!-- Krok 3: Gradient -->
+            <rect x="396" y="54" width="154" height="108" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" />
+            <circle cx="420" cy="76" r="13" fill="#7c3aed" />
+            <text x="420" y="81" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#ffffff">3</text>
+            <text x="441" y="81" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#5b21b6">Gradient ∇L</text>
+            <text x="473" y="104" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">PyTorch: najpierw</text>
+            <text x="473" y="120" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">zero_grad()</text>
+            <text x="473" y="138" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">loss.backward()</text>
+            <text x="473" y="154" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#64748b">„W którą stronę pod górę?”</text>
+
+            <!-- Strzałka 3 -> 4 -->
+            <line x1="550" y1="108" x2="578" y2="108" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arrBlue)" />
+
+            <!-- Krok 4: Aktualizacja wag -->
+            <rect x="582" y="54" width="154" height="108" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+            <circle cx="606" cy="76" r="13" fill="#16a34a" />
+            <text x="606" y="81" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#ffffff">4</text>
+            <text x="627" y="81" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#166534">Krok w dół</text>
+            <text x="659" y="106" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#15803d">w ← w − η·∇L</text>
+            <text x="659" y="127" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#15803d">optimizer.step()</text>
+            <text x="659" y="148" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#64748b">„Poprawiamy wagi!”</text>
+
+            <!-- Pętla powrotna z kroku 4 do kryterium stopu i do kroku 1 -->
+            <path d="M 659 162 L 659 224 L 478 224" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#arrSlate)" />
+
+            <!-- Blok decyzyjny: Kryterium zatrzymania -->
+            <rect x="278" y="196" width="194" height="58" rx="28" fill="#f1f5f9" stroke="#475569" stroke-width="2" />
+            <text x="375" y="220" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#1e293b">Kryterium zatrzymania?</text>
+            <text x="375" y="239" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#475569">‖∇L‖ &lt; tol  lub  limit kroków</text>
+
+            <!-- NIE -> wracamy do kroku 1 -->
+            <path d="M 278 224 L 101 224 L 101 168" fill="none" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arrBlue)" />
+            <rect x="132" y="208" width="112" height="24" rx="8" fill="#eff6ff" stroke="#bfdbfe" />
+            <text x="188" y="224" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#1d4ed8">NIE → powtórz!</text>
+
+            <!-- TAK -> Gotowy model -->
+            <line x1="472" y1="244" x2="544" y2="262" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arrGreen)" />
+            <rect x="548" y="246" width="188" height="28" rx="9" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6" />
+            <text x="642" y="264" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#166534">TAK → ✅ Gotowe wagi w*</text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Uniwersalna 4-krokowa pętla ucząca (<code>lab05</code> B1). Zwróć uwagę na ważny drobiazg w PyTorch: przed <code>loss.backward()</code> zawsze wołamy <code>optimizer.zero_grad()</code>, żeby wyzerować gradient z poprzedniego kroku (inaczej PyTorch sumuje stare i nowe gradienty!).
+          </figcaption>
+        </figure>
+
+        <h3>Długość kroku (<code>learning rate</code> $\eta$) i granica eksplozji $2 / \lambda_{\max}$</h3>
+        <p>
+          Najważniejsze pokrętło w całym uczeniu maszynowym to <strong>długość kroku $\eta$</strong> (<code>lr</code>). Dlaczego? Sprawdźmy na najprostszej paraboli $f(w) = w^2$ (albo wzdłuż każdego kierunku własnego Hesjanu o krzywiźnie $\lambda_i$). W jednym kroku błąd (odległość od minimum) mnoży się przez czynnik:
+        </p>
+        <div class="formula-display">
+          $$w_{t+1} - w^* = (1 - \eta \lambda_i)\,(w_t - w^*)$$
+        </div>
+        <p>
+          Żeby ten błąd naprawdę malał, wartość bezwzględna $|1 - \eta\lambda_i|$ <strong>musi być mniejsza od $1$</strong>! Z tej jednej linijki wynikają trzy słynne zachowania kroku $\eta$:
+        </p>
+        <ul>
+          <li><strong>Za mały krok ($\eta \ll 1/\lambda_{\max}$):</strong> czynnik $1 - \eta\lambda$ wynosi np. $0.98$. Model posuwa się jak <strong>ślimak</strong> — bezpiecznie, ale potrzebuje tysięcy kroków.</li>
+          <li><strong>Krok w sam raz ($\eta \approx 1/\lambda$):</strong> błąd znika błyskawicznie! Dla pojedynczej paraboli przy $\eta = 1/\lambda$ dostajesz $1 - 1 = 0$, czyli trafiasz w dno w <strong>jednym</strong> kroku!</li>
+          <li><strong>Za duży krok ($\eta > 2/\lambda_{\max}$):</strong> czynnik $1 - \eta\lambda_{\max}$ spada poniżej $-1$ (np. $-1.1$). W każdym kroku <strong>przeskakujesz nad dnem doliny na przeciwną ścianę coraz wyżej i wyżej</strong> — strata rośnie wykładniczo aż do <strong>eksplozji</strong> (<code>inf</code>, a potem <code>nan</code>)!</li>
+        </ul>
+
+        <figure class="figure">
+          <img src="img/s14_wykres_miska_siodlo_lr.png" alt="Po lewej poziomice minimum, maksimum i punktu siodłowego; po prawej trzy długości kroku na paraboli: za mały, idealny i eksplodujący" />
+          <figcaption>
+            <strong>Wykres 1:</strong> <strong>Po lewej:</strong> trzy typy punktów stacjonarnych ($\nabla f = 0$) rozróżniane znakami wartości własnych Hesjanu $\lambda$. <strong>Po prawej:</strong> parabola $f(w) = w^2$ ma drugą pochodną $\lambda = 2$, więc granica stabilności wynosi $2/\lambda = 1.0$. Dla $\eta = 0.08$ pełzamy powoli, dla $\eta = 0.40$ lądujemy w dnie w 3 krokach, a dla $\eta = 1.15 > 1.0$ każdy skok wyrzuca nas coraz wyżej!
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Cicha pułapka z <code>lab05</code> B2: eksplozja na początku udaje sukces!</div>
+          <p>
+            W eksperymencie z <code>lab05</code> (zbiór <code>load_diabetes</code>, 11 wag) największa wartość własna Hesjanu to $\lambda_{\max} = 8.05$, więc granica wynosi $2/8.05 \approx 0.2485$. Gdy ustawisz nieco za duży krok $\eta = 0.26$, przez <strong>pierwsze 3 kroki strata spada</strong> (bo 10 pozostałych kierunków maleje!), a dopiero od 4. kroku „wybucha” ten jeden najstromszy kierunek (czynnik $-1.09$). Co gorsza, Python <strong>nie rzuca żadnego wyjątku</strong> — po 3931 krokach po cichu pojawia się <code>inf</code>, a po 7963 krokach <code>nan</code>! Dlatego zawsze drukuj lub rysuj wykres straty w trakcie uczenia.
+          </p>
+        </div>
+
+        <h3>Złe uwarunkowanie wąskiego wąwozu ($\kappa$) i cud standaryzacji cech</h3>
+        <p>
+          Co się dzieje, gdy nasza funkcja straty nie jest okrągłą miską, tylko <strong>bardzo wąskim, długim wąwozem</strong> — np. $f(x, y) = \tfrac{1}{2}(x^2 + 25 y^2)$? Poziomice to wtedy mocno spłaszczone elipsy (stosunek najdłuższej półosi do najkrótszej to $\sqrt{\kappa}$, gdzie $\kappa = \lambda_{\max} / \lambda_{\min}$ to znany z Sesji 7 <strong>wskaźnik uwarunkowania</strong>!).
+        </p>
+        <p>
+          W wąskim wąwozie Gradient Descent wpada w poważne tarapaty:
+        </p>
+        <ul>
+          <li>Strome ściany wąwozu (duże $\lambda_{\max}$) <strong>wymuszają malutki krok</strong> $\eta < 2/\lambda_{\max}$, bo inaczej wyskoczysz poza wąwóz.</li>
+          <li>Ale ten malutki krok ledwo przesuwa Cię wzdłuż płaskiego dna wąwozu (małe $\lambda_{\min}$)!</li>
+          <li>Efekt? Trajektoria marnuje 95% energii na <strong>zygzakowanie od lewej ściany do prawej</strong>, posuwając się w stronę celu w ślimaczym tempie. Nawet przy najlepszym możliwym stałym kroku $\eta^* = \frac{2}{\lambda_{\min} + \lambda_{\max}}$ zmniejszenie błędu $e$-krotnie wymaga aż około <strong>$\kappa / 2$ kroków</strong>!</li>
+        </ul>
+        <p>
+          <strong>Skąd w ogóle biorą się wąwozy w danych?</strong> W regresji liniowej druga pochodna straty po wadze cechy $j$ wynosi $2(\mu_j^2 + \sigma_j^2)$. Jeśli jedna cecha to np. <em>płeć</em> ($1$ lub $2$), a druga to <em>cholesterol</em> ($\mu \approx 189, \sigma \approx 35$), to ich krzywizny różnią się <strong>dziesiątki tysięcy razy</strong> ($\kappa \approx 5{,}2 \cdot 10^7$ w <code>lab05</code> B3)!
+        </p>
+        <p>
+          <strong>Lekarstwo: standaryzacja cech!</strong> Gdy od każdej cechy odejmiesz średnią $\mu_j$ i podzielisz przez odchylenie standardowe $\sigma_j$ (<code>StandardScaler</code> w scikit-learn, dopasowany <em>wyłącznie</em> na zbiorze uczącym!), wszystkie cechy mają $\mu = 0$ i $\sigma = 1$. W przykładzie z jedną cechą BMI wskaźnik uwarunkowania spada z <strong>$26\,000$ do idealnego $1$</strong> — wąski wąwóz zamienia się w okrągłą miskę, a GD trafia w cel w jednym kroku! (Dla wszystkich 10 cech <code>load_diabetes</code> $\kappa$ spada z $5 \cdot 10^7$ do $470$ — pozostałe $470$ wynika już nie ze skal, tylko z silnej korelacji $0.90$ między cechami <code>s1</code> i <code>s2</code>, której sama standaryzacja nie usuwa).
+        </p>
+
+        <h3>Kiedy powiedzieć „STOP!”? (Kryterium zatrzymania)</h3>
+        <p>
+          W praktyce (<code>lab05</code> B4) pętla ucząca ma <strong>dwa bezpieczniki</strong>: kończy pracę, gdy norma gradientu spadnie poniżej tolerancji ($\|\nabla L(\boldsymbol{w})\| < \text{tol}$) <strong>LUB</strong> gdy osiągnie maksymalną liczbę kroków <code>max_steps</code>. Zawsze sprawdzaj flagę <code>converged</code> (w SciPy <code>res.success</code>), żeby wiedzieć, czy algorytm naprawdę doszedł do dna, czy po prostu skończył mu się czas!
+        </p>
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Mały gradient nie zawsze oznacza bliskie wagi!</div>
+          <p>
+            Na bardzo płaskim dnie wąwozu (małe $\lambda_{\min}$) nachylenie jest tycie nawet daleko od minimum! Matematyka (<code>math03</code> D2) mówi dokładnie: $\|\boldsymbol{w} - \boldsymbol{w}^*\| \le \|\nabla L(\boldsymbol{w})\| / \lambda_{\min}$. W <code>lab05</code> B4 przy $\lambda_{\min} = 0.017$ i tolerancji $\|\nabla L\| < 0.1$ strata różniła się od minimum zaledwie o $0.01\%$, ale same wagi stały jeszcze w odległości aż $5.8$ od optymalnych! Jeśli zależy Ci na dokładnych wagach, zmniejszaj <code>tol</code> (np. z $10^{-1}$ do $10^{-3}$), aż wynik przestanie się zmieniać.
+          </p>
+        </div>
+      </section>
+
+      <!-- SEKCJA 4: Interaktywny plac zabaw (JS + Canvas) -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>4. Plac zabaw: poeksperymentuj ze schodzeniem z góry!</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Symulator Gradient Descent &amp; SGD na elipsie $f(x, y) = \tfrac{1}{2}(x^2 + c\,y^2)$</span>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <button class="btn btn-sm" type="button" id="gd-sgd-btn">🎲 Szum SGD: WYŁĄCZONY</button>
+              <button class="btn btn-sm" type="button" id="gd-reseed-btn" title="Wylosuj nową realizację szumu SGD">🔀 Nowy szum</button>
+              <button class="btn btn-sm btn-primary" type="button" id="gd-opt-btn">✨ Optymalny krok η*</button>
+            </div>
+          </div>
+          <p>
+            Przesuwaj suwaki i obserwuj, co dzieje się ze ścieżką od czarnego punktu startowego do zielonej gwiazdki w $(0, 0)$ (możesz też <strong>kliknąć na wykres</strong>, aby wybrać inny punkt startowy!). Spróbuj najpierw ustawić spłaszczenie $c = 1$ (okrągła miska), potem $c = 12$ (wąski wąwóz), a następnie przekrocz granicę stabilności $\eta > 2/c$, aby zobaczyć eksplozję na własne oczy!
+          </p>
+          <div class="widget-controls">
+            <label>
+              Krok $\eta$ (learning rate): <span id="gd-eta-val">0.18</span>
+              <input id="gd-eta" type="range" min="0.02" max="1.60" step="0.01" value="0.18" />
+            </label>
+            <label>
+              Spłaszczenie doliny $c$ ($\kappa$): <span id="gd-c-val">9</span>
+              <input id="gd-c" type="range" min="1" max="15" step="1" value="9" />
+            </label>
+            <label>
+              Liczba kroków: <span id="gd-steps-val">20</span>
+              <input id="gd-steps" type="range" min="1" max="40" step="1" value="20" />
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="gd-canvas" width="700" height="360" style="cursor:crosshair;"></canvas>
+          </div>
+          <div class="widget-readout" id="gd-readout">Przesuń dowolny suwak, aby zaktualizować symulację.</div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 5: SGD, mini-batche, epoki, Newton i BFGS -->
+      <section class="lesson-section" id="sgd-newton-bfgs">
+        <h2>5. SGD, mini-batche, epoki oraz „dopalacze” (Newton i BFGS)</h2>
+
+        <h3>SGD (Stochastic Gradient Descent), mini-batche i epoki</h3>
+        <p>
+          W pełnym Gradient Descent gradient straty to średnia z gradientów <strong>wszystkich</strong> przykładów w zbiorze uczącym:
+        </p>
+        <div class="formula-display">
+          $$\nabla L(\boldsymbol{w}) = \frac{1}{N} \sum_{n=1}^{N} \nabla \ell_n(\boldsymbol{w})$$
+        </div>
+        <p>
+          Gdy $N = 442$ (jak w <code>load_diabetes</code>), policzenie tej sumy trwa ułamek milisekundy. Ale gdy trenujesz nowoczesny model AI na <strong>milionie zdjęć albo miliardzie zdań</strong>, policzenie pełnego gradientu przed jednym jedynym kroczkiem wag jest absurdalnie powolne!
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: ankieta wśród 100&nbsp;000 klientów</div>
+          <p>
+            Prowadzisz wielką sieć pizzerii ze <strong>100&nbsp;000 klientów</strong> i chcesz ulepszyć przepis na sos. Masz dwa sposoby:
+          </p>
+          <ul>
+            <li><strong>Pełny GD:</strong> zanim dosypiesz szczyptę bazylii, dzwonisz do wszystkich 100&nbsp;000 klientów i zbierasz ich opinie. Decyzja jest idealnie dokładna, ale jedną drobną zmianę przepisu robisz raz na miesiąc!</li>
+            <li><strong>SGD (mini-batch):</strong> losujesz <strong>32 klientów</strong> (to jest <strong>mini-batch</strong>!), pytasz ich o zdanie i <em>od razu</em> poprawiasz przepis. Następnego dnia losujesz kolejną grupkę 32 osób i znów poprawiasz! Każda pojedyncza decyzja jest lekko „zaszumiona” (idziesz troszkę <em>pijanym zygzakiem</em>), ale robisz tysiące ulepszeń w tym samym czasie i docierasz do świetnego przepisu błyskawicznie!</li>
+          </ul>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzór SGD oraz słownik: mini-batch i epoka</div>
+          <div class="formula-display">
+            $$\boldsymbol{w}_{t+1} = \boldsymbol{w}_t - \eta \, \boldsymbol{g}_{\mathcal{B}_t}(\boldsymbol{w}_t), \qquad \boldsymbol{g}_{\mathcal{B}}(\boldsymbol{w}) = \frac{1}{b} \sum_{n \in \mathcal{B}} \nabla \ell_n(\boldsymbol{w})$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Zamiast liczyć średnią ze wszystkich $N$ przykładów, losujemy małą paczkę $\mathcal{B}$ o rozmiarze $b$ (np. $b = 16$ lub $32$) i idziemy w dół według tej małej próbki. Średnio trafiamy w ten sam kierunek co pełny gradient, a losowy rozrzut (szum) maleje jak $1/\sqrt{b}$ (4 razy większy mini-batch = 2 razy mniejszy szum!).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>Mini-batch $\mathcal{B}$</strong> — losowa paczka $b$ przykładów użyta do jednego kroku aktualizacji wag</div>
+            <div class="symbol-chip"><strong>Epoka (epoch)</strong> — pełne przejście przez cały zbiór danych (przetasowany na nowo w każdej epoce!): dla $N = 442$ i $b = 16$ jedna epoka to $28$ kroków SGD!</div>
+            <div class="symbol-chip"><strong>Zmniejszanie kroku (<code>decay</code> / <code>lr_scheduler</code>)</strong> — gdy SGD dotrze blisko dna, zmniejszamy $\eta$, żeby przestał „skakać” w chmurce szumu wokół minimum</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s14_wykres_wawoz_standaryzacja_sgd.png" alt="Po lewej: zygzakowanie GD w wąskim wąwozie vs prosta droga po standaryzacji; po prawej: gładka ścieżka pełnego GD vs szybki zaszumiony zygzak SGD" />
+          <figcaption>
+            <strong>Wykres 2:</strong> <strong>Po lewej:</strong> jak standaryzacja cech zamienia zdradliwy wąwóz ($\kappa = 25$, góra) w przyjazną okrągłą miskę ($\kappa = 1$, dół), skracając drogę z setek kroków do kilku! <strong>Po prawej:</strong> porównanie gładkiej ścieżki pełnego GD z szybką, ale lekko zaszumioną ścieżką SGD — w pobliżu dna SGD krąży w fioletowej chmurce, bo pojedyncze przykłady wciąż „ciągną” w lekko różne strony.
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dlaczego w SGD norma gradientu z mini-batcha nigdy nie spada do zera?</div>
+          <p>
+            Nawet gdy stoisz dokładnie w idealnym minimum $\boldsymbol{w}^*$ (gdzie średni gradient ze wszystkich danych wynosi $0$), to przez szum w danych każdy pojedynczy przykład ma lekko niezerowy błąd! Dlatego losowa grupka 16 przykładów niemal zawsze daje niezerowy gradient (w <code>lab05</code> B5 ma on normę ok. $37$ nawet w samym minimum!). W konsekwencji w SGD <strong>nie używamy $\|\boldsymbol{g}_{\mathcal{B}}\| < \text{tol}$ jako warunku stopu</strong> — zamiast tego trenujemy zadaną liczbę epok (lub stosujemy <em>early stopping</em> na zbiorze walidacyjnym) i stopniowo zmniejszamy krok $\eta$ (<code>lr / (1 + decay * epoch)</code>).
+          </p>
+        </div>
+
+        <h3>„Dopalacze” korzystające z krzywizny: Metoda Newtona i BFGS</h3>
+        <p>
+          Skoro wiemy już, że zwykły Gradient Descent męczy się w wąskim wąwozie (bo patrzy tylko na nachylenie, ignorując krzywiznę), naturalnie rodzi się pytanie: <strong>a gdyby tak użyć Hesjanu $\boldsymbol{H}$ bezpośrednio w kroku optymalizacji?</strong>
+        </p>
+        <p>
+          Dokładnie to robi <strong>wielowymiarowa metoda Newtona</strong>! W każdym punkcie $\boldsymbol{w}_t$ dopasowuje ona do terenu przybliżenie kwadratowe (miskę Taylora 2. rzędu z Sekcji 2) i <strong>jednym skokiem</strong> ląduje dokładnie na dnie tej miski:
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Krok metody Newtona (i jak liczymy go w Pythonie)</div>
+          <div class="formula-display">
+            $$\boldsymbol{w}_{t+1} = \boldsymbol{w}_t - \boldsymbol{H}(\boldsymbol{w}_t)^{-1}\nabla f(\boldsymbol{w}_t) \qquad \Longleftrightarrow \qquad \text{rozwiąż } \boldsymbol{H}(\boldsymbol{w}_t)\,\boldsymbol{\delta} = -\nabla f(\boldsymbol{w}_t), \quad \boldsymbol{w}_{t+1} = \boldsymbol{w}_t + \boldsymbol{\delta}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Zamiast mnożyć gradient przez jedną liczbę $\eta$, mnożymy go przez odwrotność macierzy krzywizn $\boldsymbol{H}^{-1}$! W stromych kierunkach (duże $\lambda$) krok jest automatycznie skracany, a w płaskich kierunkach (małe $\lambda$) wydłużany — wąski wąwóz dla metody Newtona wygląda jak idealna okrągła miska! Dla funkcji kwadratowej (jak MSE) Newton trafia w minimum w <strong>jednym jedynym kroku</strong>, a w pobliżu minimum liczba poprawnych cyfr <strong>podwaja się w każdym kroku</strong>!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong><code>np.linalg.solve(H, -grad)</code></strong> — w kodzie rozwiązujemy układ równań (jak w Sesji 7), nigdy nie liczymy jawnie <code>inv(H)</code>!</div>
+            <div class="symbol-chip"><strong>Bariera skali:</strong> Hesjan ma $n^2$ liczb, a rozwiązanie układu kosztuje $\sim n^3$ operacji — dla miliona wag to ponad $10^{12}$ liczb w pamięci (niewykonalne!).</div>
+          </div>
+        </div>
+
+        <p>
+          <strong>Genialny kompromis: metody quasi-newtonowskie (BFGS i L-BFGS) w <code>scipy.optimize.minimize</code>!</strong><br />
+          Co jeśli mamy średni model (kilkanaście, kilkaset albo kilka tysięcy wag — jak regresja logistyczna czy strata Hubera) i chcemy szybkości zbliżonej do Newtona, ale bez mozolnego liczenia i odwracania Hesjanu? Wtedy wchodzi <strong>BFGS</strong> (od nazwisk: <em>Broyden, Fletcher, Goldfarb, Shanno</em>):
+        </p>
+        <ul>
+          <li><strong>Nie wymaga Hesjanu:</strong> sama przybliża $\boldsymbol{H}^{-1}$ „w locie”, obserwując, jak zmienia się gradient między kolejnymi krokami!</li>
+          <li><strong>Nie wymaga ręcznego zgadywania $\eta$:</strong> w każdej iteracji sama dobiera dobrą długość kroku (tzw. <em>line search</em> — sprawdza parę punktów wzdłuż wyznaczonego kierunku).</li>
+          <li><strong>Wersja L-BFGS</strong> (<em>Limited-memory BFGS</em>) nie trzyma nawet macierzy $n \times n$, tylko pamięta kilka ostatnich par wektorów — to domyślny silnik w <code>LogisticRegression(solver="lbfgs")</code> w scikit-learn!</li>
+        </ul>
+
+        <table class="glossary" aria-label="Porównanie czterech metod optymalizacji">
+          <thead>
+            <tr>
+              <th>Metoda</th>
+              <th>Czego używa?</th>
+              <th>Główna zaleta</th>
+              <th>Główne ograniczenie / kiedy używać</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Pełny GD</strong></td>
+              <td>Pełny gradient $\nabla L$</td>
+              <td>Prosty, gładki spadek, mała pamięć $O(n)$</td>
+              <td>Wolny w wąwozach ($\sim \kappa/2$ kroków), drogi przy ogromnym $N$; wymaga standaryzacji i doboru $\eta$</td>
+            </tr>
+            <tr>
+              <td><strong>SGD (mini-batch)</strong></td>
+              <td>Gradient na paczce $b$ danych</td>
+              <td>Tani krok, skaluje się na miliony danych i wag!</td>
+              <td>Szum przy dnie (wymaga zmniejszania $\eta$); podstawa treningu <strong>sieci neuronowych</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Metoda Newtona</strong></td>
+              <td>Gradient + pełny Hesjan $\boldsymbol{H}$</td>
+              <td>1 krok dla miski kwadratowej, błyskawiczna precyzja</td>
+              <td>Koszt $O(n^2)$ pamięci i $O(n^3)$ czasu; daleko od minimum może nawet zwiększyć stratę!</td>
+            </tr>
+            <tr>
+              <td><strong>BFGS / L-BFGS</strong></td>
+              <td>Gradient + przybliżenie $\boldsymbol{H}^{-1}$ z historii</td>
+              <td>Szybka jak prawie-Newton, bez Hesjanu i bez strojenia $\eta$</td>
+              <td>Wymaga dokładnego gradientu (nie lubi szumu mini-batcha); idealna dla <code>scipy.optimize.minimize</code> i regresji logistycznej</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Jak to wygląda w Twoich laboratoriach (<code>lab05</code> B1–B6)?</div>
+          <p>
+            W <code>lab05</code> poznajesz cały arsenał praktyka:
+          </p>
+          <ul>
+            <li><strong>NumPy / PyTorch SGD:</strong> <code>DataLoader(TensorDataset(X, y), batch_size=16, shuffle=True)</code> tasuje przykłady w każdej epoce, a <code>torch.optim.SGD</code> + <code>optimizer.zero_grad()</code> + <code>loss.backward()</code> + <code>optimizer.step()</code> wykonuje pętlę uczącą.</li>
+            <li><strong><code>scipy.optimize.minimize(loss, w0, jac=grad, method="BFGS")</code>:</strong> na danych <code>load_diabetes</code> (nawet nieustandaryzowanych z $\kappa = 5 \cdot 10^7$!) BFGS znajduje dokładne minimum w zaledwie <strong>26–33 wywołania gradientu</strong>, podczas gdy zwykły GD potrzebował tysięcy kroków!</li>
+            <li><strong>Dwie złote zasady użycia <code>minimize</code>:</strong> (1) Zawsze podawaj analityczny gradient w <code>jac=...</code> (bez niego SciPy liczy różnice skończone $D+1$ razy na krok i traci dokładność) oraz sprawdzaj go funkcją <code>scipy.optimize.check_grad</code>; (2) Zawsze sprawdzaj pole <code>res.success</code> i <code>res.message</code> zanim zaufasz wynikowi <code>res.x</code>!</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 6: 5 interaktywnych sprawdzeń wiedzy -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz</h2>
+        <p>Pięć krótkich pytań (3 wyboru + 2 otwarte), które natychmiast utrwalą wszystkie najważniejsze pułapki z tej sesji.</p>
+
+        <!-- Pytanie 1 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Znalazłeś punkt $\boldsymbol{x}_0$, w którym gradient wynosi dokładnie zero ($\nabla f(\boldsymbol{x}_0) = \boldsymbol{0}$). Policzyłeś wartości własne Hesjanu w tym punkcie i wyszło $\lambda_1 = +4$ oraz $\lambda_2 = -2$. Co to za punkt?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Żeby mieć minimum (dno miski), WSZYSTKIE wartości własne muszą być dodatnie. Tu druga wartość własna wynosi −2, więc wzdłuż jej kierunku funkcja spada w dół!">A) Minimum lokalne — bo suma wartości własnych ($4 - 2 = 2$) jest dodatnia.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Jedna wartość własna dodatnia (+4 → wygięcie w górę) i jedna ujemna (−2 → spadek w dół) oznaczają punkt siodłowy, czyli kształt chipsa Pringles / górskiej przełęczy.">B) Punkt siodłowy (chips Pringles) — w jednym kierunku idzie w górę, a w drugim spada w dół.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Maksimum lokalne (kopuła) wymaga, żeby WSZYSTKIE wartości własne były ujemne. Tutaj λ₁ = +4 idzie pod górę.">C) Maksimum lokalne — bo jedna wartość własna jest ujemna.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 2 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Trenujesz regresję liniową metodą Gradient Descent. Największa wartość własna Hesjanu straty wynosi $\lambda_{\max} = 8$. Ustawiłeś długość kroku $\eta = 0.30$. Co się stanie podczas uczenia?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Sprawdź granicę stabilności: 2 / λ_max = 2 / 8 = 0.25! Krok η = 0.30 przekracza tę granicę, więc czynnik 1 − η·λ_max = 1 − 2.4 = −1.4 ma wartość bezwzględną większą od 1.">A) Model zbiegnie bardzo szybko i bez problemu osiągnie minimum.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie — przy zbyt małym kroku (np. η = 0.001) model pełza jak ślimak. Tutaj η = 0.30 jest POWYŻEJ granicy 2/λ_max = 0.25, więc krok jest za duży!">B) Model będzie się uczył bezpiecznie, ale bardzo wolno (jak ślimak).</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Celny strzał! Granica zbieżności to 2 / λ_max = 2 / 8 = 0.25. Przy η = 0.30 czynnik (1 − η·λ_max) = −1.4 sprawia, że w każdym kroku przeskakujesz dolinę o 40% wyżej — strata eksploduje do inf / nan (bez rzucenia wyjątku!).">C) Metoda będzie rozbieżna — wagi zaczną przeskakiwać dolinę coraz wyżej, aż strata eksploduje do <code>inf</code> / <code>nan</code>.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 3 • Pomyśl chwilkę</span>
+          <p class="check-question">
+            Dlaczego przed uruchomieniem Gradient Descent prawie zawsze robimy <strong>standaryzację cech</strong> ($\mu = 0, \sigma = 1$), a mimo to w zbiorze <code>load_diabetes</code> wskaźnik uwarunkowania $\kappa$ po standaryzacji nie spadł do $1$, lecz do $470$?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-s14-3" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-s14-3" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-s14-3">
+            Przypomnij sobie wzór na przekątną Hesjanu MSE: $2(\mu_j^2 + \sigma_j^2)$ — co usuwa standaryzacja, a jakiej relacji <em>między dwoma różnymi kolumnami</em> (np. <code>s1</code> i <code>s2</code>) nie potrafi usunąć?
+          </div>
+          <div class="reveal-panel" id="ans-s14-3">
+            <strong>Odpowiedź:</strong> Gdy cechy mają różne jednostki albo średnie daleko od zera (np. cholesterol $\approx 189$ vs płeć $1$–$2$), poziomice straty tworzą ekstremalnie wąski wąwóz ($\kappa \approx 5 \cdot 10^7$), w którym GD zygzakuje i pełza. <strong>Standaryzacja</strong> wyrównuje średnie do $0$ i rozrzuty do $1$, zamieniając wąwóz w o wiele bardziej okrągłą miskę. Nie usuwa jednak <strong>silnej korelacji (prawie liniowej zależności) między cechami</strong> — np. pomiary krwi <code>s1</code> i <code>s2</code> mają korelację $0.90$, więc pewien płaski kierunek w przestrzeni wag (małe $\lambda_{\min}$) wciąż pozostaje i daje $\kappa = 470$.
+          </div>
+        </div>
+
+        <!-- Pytanie 4 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 4 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            W metodzie <strong>SGD (mini-batch)</strong> ze stałą długością kroku $\eta$ strata spada w pierwszych epokach dużo szybciej niż w pełnym GD, ale potem przestaje spadać i zaczyna podskakiwać powyżej minimum. Dlaczego tak się dzieje i jak to naprawić?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Nawet w samym minimum gradient pojedynczego mini-batcha nie jest zerowy (przez szum w danych różne przykłady ciągną w lekko inne strony), więc stały krok η wypycha wagi z dna. Zmniejszanie η w kolejnych epokach (decay / lr_scheduler) kurczy ten obszar krążenia i pozwala osiąść przy minimum.">A) Nawet w minimum gradient z losowego mini-batcha jest niezerowy, więc wagi krążą w chmurce wokół dna; pomaga zmniejszanie kroku $\eta$ w kolejnych epokach.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Zwiększenie η w pobliżu minimum tylko POWIĘKSZY obszar losowych skoków (a nawet może spowodować eksplozję!). Aby wagi uspokoiły się na dnie, krok trzeba zmniejszać.">B) Trzeba zwiększyć długość kroku $\eta$ w końcowych epokach, aby wagi mogły „przebić się” do minimum.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie ma tu błędu w kodzie — to naturalna własność losowej próbki (mini-batcha). Nawet dla perfekcyjnie napisanego SGD na danych z szumem gradient mini-batcha w minimum jest niezerowy.">C) To zawsze oznacza błąd w kodzie — dobrze napisany SGD przy stałym $\eta$ zawsze zatrzymuje się z zerowym gradientem w minimum.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę</span>
+          <p class="check-question">
+            Skoro <strong>metoda Newtona</strong> potrafi trafić w dno miski kwadratowej w <em>jednym</em> kroku (ignorując nawet ogromny wskaźnik uwarunkowania $\kappa$), to dlaczego nie trenujemy nią dużych sieci neuronowych — i co zamiast niej świetnie działa w <code>scipy.optimize.minimize</code> dla mniejszych modeli?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-s14-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-s14-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-s14-5">
+            Policz, ile liczb ma macierz Hesjanu $n \times n$, gdy sieć ma $n = 1\,000\,000$ wag, i przypomnij sobie nazwę domyślnej metody w <code>scipy.optimize.minimize</code>.
+          </div>
+          <div class="reveal-panel" id="ans-s14-5">
+            <strong>Odpowiedź:</strong> Dla $n$ wag Hesjan ma $n^2$ liczb (dla miliona wag to $10^{12}$ liczb — terabajty pamięci!), a rozwiązanie układu $\boldsymbol{H}\boldsymbol{\delta} = -\nabla f$ kosztuje aż rzędu $n^3$ operacji. Dodatkowo w sieciach neuronowych daleko od minimum Hesjan bywa nieokreślony (siodła!), więc krok Newtona może nawet zwiększyć stratę, a szum z mini-batchy psuje oszacowanie drugich pochodnych. Dla średnich modeli (z dokładnym gradientem) genialnym kompromisem jest <strong>BFGS / L-BFGS</strong> w <code>scipy.optimize.minimize(..., jac=..., method="BFGS")</code>, który przybliża odwrotność Hesjanu wyłącznie ze zmian gradientu i sam dobiera długość kroku!
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 7: Słowniczek i ściągawka -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Macierz Hessego (Hesjan)</strong></td>
+              <td>Wielowymiarowa druga pochodna: symetryczna tabelka $n \times n$ opisująca, jak mocno i w którą stronę zakrzywia się powierzchnia.</td>
+              <td>$H_{ij} = \frac{\partial^2 f}{\partial x_i \partial x_j}$</td>
+            </tr>
+            <tr>
+              <td><strong>Druga pochodna kierunkowa</strong></td>
+              <td>Krzywizna powierzchni, gdy idziesz w konkretnym kierunku $\boldsymbol{u}$; zawsze leży między $\lambda_{\min}$ a $\lambda_{\max}$ Hesjanu.</td>
+              <td>$\boldsymbol{u}^\top \boldsymbol{H} \boldsymbol{u} \in [\lambda_{\min}, \lambda_{\max}]$</td>
+            </tr>
+            <tr>
+              <td><strong>Wzór Taylora 2. rzędu</strong></td>
+              <td>Przybliżenie skomplikowanego terenu gładką miską (lub siodłem) zbudowaną z wysokości, gradientu i Hesjanu.</td>
+              <td>$f(\boldsymbol{x}) + \nabla f^\top \boldsymbol{h} + \tfrac{1}{2}\boldsymbol{h}^\top \boldsymbol{H} \boldsymbol{h}$</td>
+            </tr>
+            <tr>
+              <td><strong>Punkt stacjonarny</strong></td>
+              <td>Płaskie miejsce, gdzie gradient jest zerowy (może być dnem miski, szczytem kopuły albo siodłem!).</td>
+              <td>$\nabla f(\boldsymbol{x}) = \boldsymbol{0}$</td>
+            </tr>
+            <tr>
+              <td><strong>Punkt siodłowy</strong></td>
+              <td>Kształt chipsa Pringles lub przełęczy górskiej: w jedną stronę pod górę ($\lambda > 0$), w drugą w dół ($\lambda < 0$).</td>
+              <td>$x_1^2 - x_2^2$ w $(0,0)$</td>
+            </tr>
+            <tr>
+              <td><strong>Funkcja wypukła (convex)</strong></td>
+              <td>Jedna wielka miska bez pułapek ($\lambda_i \ge 0$ wszędzie) — każde minimum lokalne jest od razu globalnym!</td>
+              <td>MSE, entropia krzyżowa</td>
+            </tr>
+            <tr>
+              <td><strong>Gradient Descent (GD)</strong></td>
+              <td>Schodzenie z góry we mgle krokami w stronę przeciwną do gradientu.</td>
+              <td>$\boldsymbol{w}_{t+1} = \boldsymbol{w}_t - \eta \nabla L(\boldsymbol{w}_t)$</td>
+            </tr>
+            <tr>
+              <td><strong>Learning rate (długość kroku)</strong></td>
+              <td>Jak długi krok robisz w każdej iteracji; za duży ($\eta > 2/\lambda_{\max}$) powoduje eksplozję straty!</td>
+              <td>$\eta$ (w kodzie <code>lr</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>Wskaźnik uwarunkowania $\kappa$</strong></td>
+              <td>Jak bardzo „wąski” jest wąwóz straty (iloraz najstromszej i najpłastszej krzywizny); duże $\kappa$ = zygzakowanie GD.</td>
+              <td>$\kappa = \lambda_{\max} / \lambda_{\min}$</td>
+            </tr>
+            <tr>
+              <td><strong>Standaryzacja cech</strong></td>
+              <td>Przeskalowanie każdej cechy do $\mu = 0, \sigma = 1$ — zamienia wąski wąwóz w okrągłą miskę!</td>
+              <td><code>StandardScaler</code></td>
+            </tr>
+            <tr>
+              <td><strong>Kryterium zatrzymania</strong></td>
+              <td>Warunek wyjścia z pętli: mała norma gradientu ($\|\nabla L\| < \text{tol}$) lub limit kroków <code>max_steps</code>.</td>
+              <td><code>tol</code>, <code>max_steps</code>, <code>converged</code></td>
+            </tr>
+            <tr>
+              <td><strong>SGD, mini-batch i epoka</strong></td>
+              <td>Liczenie gradientu na małej losowej paczce $b$ przykładów; <strong>epoka</strong> to obejrzenie całego zbioru danych raz.</td>
+              <td><code>DataLoader(batch_size=16, shuffle=True)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Metoda Newtona</strong></td>
+              <td>Skok prosto na dno lokalnej miski Taylora z użyciem pełnego Hesjanu; bardzo szybka, ale za droga dla milionów wag.</td>
+              <td>$\boldsymbol{H}\boldsymbol{\delta} = -\nabla f$, <code>np.linalg.solve</code></td>
+            </tr>
+            <tr>
+              <td><strong>BFGS / L-BFGS</strong></td>
+              <td>Sprytna metoda quasi-newtonowska: przybliża $\boldsymbol{H}^{-1}$ z samych gradientów i sama dobiera krok $\eta$.</td>
+              <td><code>scipy.optimize.minimize(..., method="BFGS")</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 14!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli coś wciąż jest mętne — zapytaj mnie w czacie, wytłumaczę inaczej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_13.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 13: Góry i mapy poziomic: pochodne cząstkowe, gradient i Jacobian</strong>
+        </a>
+        <a class="nav-next" href="sesja_15.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 15: Gradient straty, regresja logistyczna i Softmax</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("gd-canvas");
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext("2d");
+
+      var etaSlider = document.getElementById("gd-eta");
+      var cSlider = document.getElementById("gd-c");
+      var stepsSlider = document.getElementById("gd-steps");
+      var etaVal = document.getElementById("gd-eta-val");
+      var cVal = document.getElementById("gd-c-val");
+      var stepsVal = document.getElementById("gd-steps-val");
+      var readout = document.getElementById("gd-readout");
+      var sgdBtn = document.getElementById("gd-sgd-btn");
+      var reseedBtn = document.getElementById("gd-reseed-btn");
+      var optBtn = document.getElementById("gd-opt-btn");
+
+      var sgdMode = false;
+      var seed = 17;
+      var startPt = { x: -2.8, y: 1.25 };
+
+      // Zakres współrzędnych świata (zachowanie proporcji 1:1 na 700x360)
+      var X_MIN = -3.8, X_MAX = 3.8;
+      var Y_MIN = -1.95, Y_MAX = 1.95;
+
+      function toCanvas(wx, wy) {
+        var px = ((wx - X_MIN) / (X_MAX - X_MIN)) * canvas.width;
+        var py = ((Y_MAX - wy) / (Y_MAX - Y_MIN)) * canvas.height;
+        return { x: px, y: py };
+      }
+
+      function toWorld(px, py) {
+        var wx = X_MIN + (px / canvas.width) * (X_MAX - X_MIN);
+        var wy = Y_MAX - (py / canvas.height) * (Y_MAX - Y_MIN);
+        return { x: wx, y: wy };
+      }
+
+      // Deterministyczny generator pseudolosowy (Mulberry32) dla powtarzalnego szumu SGD
+      function makeRng(s) {
+        var a = s >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          var t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function randNormal(rng) {
+        var u1 = Math.max(1e-7, rng());
+        var u2 = rng();
+        return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+      }
+
+      function drawContours(c) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Delikatna siatka współrzędnych
+        ctx.strokeStyle = "#f1f5f9";
+        ctx.lineWidth = 1;
+        for (var gx = -3; gx <= 3; gx++) {
+          var pTop = toCanvas(gx, Y_MAX);
+          var pBot = toCanvas(gx, Y_MIN);
+          ctx.beginPath();
+          ctx.moveTo(pTop.x, pTop.y);
+          ctx.lineTo(pBot.x, pBot.y);
+          ctx.stroke();
+        }
+        for (var gy = -1.5; gy <= 1.5; gy += 0.5) {
+          var pL = toCanvas(X_MIN, gy);
+          var pR = toCanvas(X_MAX, gy);
+          ctx.beginPath();
+          ctx.moveTo(pL.x, pL.y);
+          ctx.lineTo(pR.x, pR.y);
+          ctx.stroke();
+        }
+
+        // Poziomice elipsy: 0.5*(x^2 + c*y^2) = level => (x/a)^2 + (y/b)^2 = 1, a=sqrt(2L), b=sqrt(2L/c)
+        var levels = [0.18, 0.55, 1.2, 2.2, 3.6, 5.4, 7.8, 10.8, 14.5];
+        var origin = toCanvas(0, 0);
+        var scaleX = canvas.width / (X_MAX - X_MIN);
+        var scaleY = canvas.height / (Y_MAX - Y_MIN);
+
+        for (var i = levels.length - 1; i >= 0; i--) {
+          var L = levels[i];
+          var rx = Math.sqrt(2 * L) * scaleX;
+          var ry = Math.sqrt((2 * L) / c) * scaleY;
+          ctx.beginPath();
+          ctx.ellipse(origin.x, origin.y, rx, ry, 0, 0, 2 * Math.PI);
+          ctx.fillStyle = c >= 8 ? "rgba(254, 243, 199, 0.24)" : "rgba(219, 234, 254, 0.26)";
+          ctx.fill();
+          ctx.strokeStyle = c >= 8 ? "rgba(217, 119, 6, 0.45)" : "rgba(37, 99, 235, 0.38)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+
+        // Osie x i y
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, origin.y);
+        ctx.lineTo(canvas.width, origin.y);
+        ctx.moveTo(origin.x, 0);
+        ctx.lineTo(origin.x, canvas.height);
+        ctx.stroke();
+
+        // Etykiety osi
+        ctx.fillStyle = "#64748b";
+        ctx.font = "600 12px system-ui, sans-serif";
+        ctx.fillText("x (płaski kierunek, λ₁ = 1)", canvas.width - 158, origin.y - 8);
+        ctx.fillText("y (stromy kierunek, λ₂ = " + c + ")", origin.x + 8, 18);
+
+        // Strefa szumu SGD (gdy włączona)
+        if (sgdMode) {
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(origin.x, origin.y, 0.35 * scaleX, 0, 2 * Math.PI);
+          ctx.fillStyle = "rgba(124, 58, 237, 0.08)";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(124, 58, 237, 0.55)";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawStar(cx, cy, outerR, innerR, color) {
+        ctx.beginPath();
+        for (var i = 0; i < 10; i++) {
+          var r = i % 2 === 0 ? outerR : innerR;
+          var ang = (i * Math.PI) / 5 - Math.PI / 2;
+          var sx = cx + r * Math.cos(ang);
+          var sy = cy + r * Math.sin(ang);
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      function render() {
+        var eta = parseFloat(etaSlider.value);
+        var c = parseInt(cSlider.value, 10);
+        var nSteps = parseInt(stepsSlider.value, 10);
+
+        etaVal.textContent = eta.toFixed(2);
+        cVal.textContent = String(c);
+        stepsVal.textContent = String(nSteps);
+
+        drawContours(c);
+
+        var rng = makeRng(seed);
+        var pts = [{ x: startPt.x, y: startPt.y }];
+        var exploded = false;
+        var signFlipsY = 0;
+
+        for (var k = 0; k < nSteps; k++) {
+          var cur = pts[pts.length - 1];
+          var gx = cur.x;
+          var gy = c * cur.y;
+          if (sgdMode) {
+            gx += randNormal(rng) * 0.75;
+            gy += randNormal(rng) * (0.75 * Math.sqrt(c));
+          }
+          var nx = cur.x - eta * gx;
+          var ny = cur.y - eta * gy;
+          if (cur.y * ny < 0 && Math.abs(ny) > 0.03) {
+            signFlipsY += 1;
+          }
+          pts.push({ x: nx, y: ny });
+          if (!isFinite(nx) || !isFinite(ny) || Math.abs(nx) > 50 || Math.abs(ny) > 50) {
+            exploded = true;
+            break;
+          }
+        }
+
+        var etaLimit = 2.0 / c;
+        var etaOpt = 2.0 / (1.0 + c);
+        var isUnstable = eta > etaLimit + 1e-9;
+        var last = pts[pts.length - 1];
+        var fStart = 0.5 * (startPt.x * startPt.x + c * startPt.y * startPt.y);
+        var fEnd = 0.5 * (last.x * last.x + c * last.y * last.y);
+        var distEnd = Math.sqrt(last.x * last.x + last.y * last.y);
+
+        // Kolor trajektorii zależny od zachowania
+        var lineColor = "#2563eb";
+        if (isUnstable || exploded) {
+          lineColor = "#dc2626";
+        } else if (sgdMode) {
+          lineColor = "#7c3aed";
+        } else if (signFlipsY >= 4) {
+          lineColor = "#d97706";
+        } else if (distEnd < 0.25) {
+          lineColor = "#16a34a";
+        }
+
+        // Rysowanie trajektorii
+        ctx.save();
+        ctx.strokeStyle = lineColor;
+        ctx.lineWidth = 2.4;
+        if (isUnstable || exploded) {
+          ctx.setLineDash([7, 4]);
+        }
+        ctx.beginPath();
+        for (var i = 0; i < pts.length; i++) {
+          var cp = toCanvas(pts[i].x, pts[i].y);
+          if (i === 0) ctx.moveTo(cp.x, cp.y);
+          else ctx.lineTo(cp.x, cp.y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Kropki kolejnych kroków
+        for (var j = 1; j < pts.length; j++) {
+          var ptC = toCanvas(pts[j].x, pts[j].y);
+          if (ptC.x < -10 || ptC.x > canvas.width + 10 || ptC.y < -10 || ptC.y > canvas.height + 10) {
+            continue;
+          }
+          ctx.beginPath();
+          ctx.arc(ptC.x, ptC.y, j === pts.length - 1 ? 5.5 : 3.6, 0, 2 * Math.PI);
+          ctx.fillStyle = j === pts.length - 1 ? lineColor : "#ffffff";
+          ctx.fill();
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // Punkt startowy (czarna kropka) i minimum (zielona gwiazdka)
+        var p0 = toCanvas(startPt.x, startPt.y);
+        ctx.beginPath();
+        ctx.arc(p0.x, p0.y, 6.5, 0, 2 * Math.PI);
+        ctx.fillStyle = "#1e293b";
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#1e293b";
+        ctx.font = "700 12px system-ui, sans-serif";
+        ctx.fillText("Start", p0.x + 10, p0.y - 8);
+
+        var pMin = toCanvas(0, 0);
+        drawStar(pMin.x, pMin.y, 10, 4.8, "#16a34a");
+
+        // Żywa diagnoza po polsku
+        var verdict = "";
+        if (isUnstable || exploded) {
+          verdict =
+            "<strong style='color:var(--err);'>💥 EKSPLOZJA!</strong> Krok η = " + eta.toFixed(2) +
+            " przekracza granicę stabilności <strong>2 / λ<sub>max</sub> = " + etaLimit.toFixed(3) +
+            "</strong>! W stromym kierunku y czynnik (1 − η·c) = " + (1 - eta * c).toFixed(2) +
+            " ma moduł &gt; 1, więc każdy skok wyrzuca Cię coraz wyżej poza wąwóz!";
+        } else if (sgdMode) {
+          verdict =
+            "<strong style='color:var(--accent-analogy);'>🎲 Tryb SGD (mini-batch):</strong> " +
+            "Ścieżka schodzi z losowym szumem (lekkim zygzakiem) i krąży w okolicy dna. " +
+            "Spróbuj zmniejszyć krok η, aby zobaczyć, jak chmurka wokół celu się kurczy!";
+        } else if (signFlipsY >= 4 && distEnd >= 0.3) {
+          verdict =
+            "<strong style='color:var(--accent-trap);'>🔀 Zygzakowanie w wąwozie!</strong> " +
+            "Spłaszczenie κ = " + c + " wymusza mały krok (granica 2/c = " + etaLimit.toFixed(3) +
+            "), przez co odbijasz się od stromych ścian y, a wzdłuż dna x pełzasz wolno.";
+        } else if (distEnd < 0.25) {
+          verdict =
+            "<strong style='color:var(--ok);'>✅ Pięknie zbiega do dna!</strong> " +
+            "Po " + nSteps + " krokach jesteś tuż przy minimum (odległość " + distEnd.toFixed(3) +
+            "). Zauważ, że dla okrągłej miski (c = 1) droga jest idealnie prosta!";
+        } else if (eta < 0.35 * etaOpt) {
+          verdict =
+            "<strong style='color:var(--primary);'>🐢 Za mały krok (ślimak):</strong> " +
+            "Idziesz bezpiecznie i bez zygzakowania, ale bardzo wolno — po " + nSteps +
+            " krokach strata spadła dopiero z " + fStart.toFixed(2) + " do " + fEnd.toFixed(2) +
+            ". Zwiększ η bliżej optymalnego η* = " + etaOpt.toFixed(2) + "!";
+        } else {
+          verdict =
+            "<strong style='color:var(--primary);'>↘️ Stabilne schodzenie:</strong> " +
+            "Krok jest poniżej granicy 2/λ<sub>max</sub> = " + etaLimit.toFixed(3) +
+            ". Zwiększ liczbę kroków albo zmniejsz spłaszczenie c (jak standaryzacja!), aby dotrzeć do samego dna.";
+        }
+
+        var fEndTxt = (!isFinite(fEnd) || fEnd > 9999) ? "&gt; 9999 (eksplozja!)" : fEnd.toFixed(3);
+        readout.innerHTML =
+          verdict +
+          "<br><span style='color:var(--text-muted);font-size:0.86rem;'>" +
+          "Hesjan: λ<sub>min</sub> = 1, λ<sub>max</sub> = " + c +
+          " (κ = " + c + ") • Granica eksplozji: <strong>2/λ<sub>max</sub> = " + etaLimit.toFixed(3) + "</strong>" +
+          " • Najlepszy stały krok: <strong>η* = " + etaOpt.toFixed(3) + "</strong>" +
+          " • Strata: " + fStart.toFixed(2) + " → <strong>" + fEndTxt + "</strong>" +
+          "</span>";
+      }
+
+      etaSlider.addEventListener("input", render);
+      cSlider.addEventListener("input", render);
+      stepsSlider.addEventListener("input", render);
+
+      sgdBtn.addEventListener("click", function () {
+        sgdMode = !sgdMode;
+        sgdBtn.textContent = sgdMode ? "🎲 Szum SGD: WŁĄCZONY" : "🎲 Szum SGD: WYŁĄCZONY";
+        sgdBtn.classList.toggle("btn-primary", sgdMode);
+        render();
+      });
+
+      reseedBtn.addEventListener("click", function () {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        if (!sgdMode) {
+          sgdMode = true;
+          sgdBtn.textContent = "🎲 Szum SGD: WŁĄCZONY";
+          sgdBtn.classList.add("btn-primary");
+        }
+        render();
+      });
+
+      optBtn.addEventListener("click", function () {
+        var c = parseInt(cSlider.value, 10);
+        var opt = 2.0 / (1.0 + c);
+        etaSlider.value = opt.toFixed(2);
+        render();
+      });
+
+      canvas.addEventListener("click", function (ev) {
+        var rect = canvas.getBoundingClientRect();
+        var scaleX = canvas.width / rect.width;
+        var scaleY = canvas.height / rect.height;
+        var px = (ev.clientX - rect.left) * scaleX;
+        var py = (ev.clientY - rect.top) * scaleY;
+        var w = toWorld(px, py);
+        startPt = {
+          x: Math.max(-3.5, Math.min(3.5, w.x)),
+          y: Math.max(-1.75, Math.min(1.75, w.y))
+        };
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

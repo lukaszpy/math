@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 04: Jak komputer liczy (float) i różniczkowanie numeryczne — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_04">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#float-drabina">1. Liczby float, ε i granice pamięci</a></li>
+        <li><a href="#znoszenie-uwarunkowanie">2. Znoszenie cyfr i uwarunkowanie (κ)</a></li>
+        <li><a href="#schematy-roznicowe">3. Schemat w przód vs centralny</a></li>
+        <li><a href="#litera-v">4. Wykres litery „V” i krok optymalny</a></li>
+        <li><a href="#plac-zabaw">5. Plac zabaw: przetestuj literę „V”</a></li>
+        <li><a href="#trzy-metody">6. Trzy sposoby liczenia pochodnej</a></li>
+        <li><a href="#quiz">7. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">8. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M1</span>
+          <span>Sesja 04</span>
+          <span>•</span>
+          <span>Zakres: M1-D1–D4, M1-E1–E3</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 18 min</span>
+        </div>
+        <h1>Jak komputer liczy (<code>float</code>) i różniczkowanie numeryczne</h1>
+        <p class="lesson-lead">
+          Dlaczego w Pythonie <code>0.1 + 0.2</code> nie daje dokładnie <code>0.3</code>, czemu zbyt mały krok $h$
+          psuje pochodną zamiast ją poprawić i w jaki sposób sztuczna inteligencja omija ten problem dzięki liczbom <code>Dual</code>.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>dlaczego liczby <code>float</code> przypominają drabinę o coraz rzadszych szczeblach i czym jest precyzja maszynowa $\varepsilon$,</li>
+            <li>na czym polega „ważenie kapitana razem ze statkiem” (katastrofalne znoszenie cyfr) i co mierzy wskaźnik uwarunkowania $\kappa$,</li>
+            <li>dlaczego schemat centralny $O(h^2)$ jest jak waga szalkowa i wygrywa ze schematem w przód $O(h)$,</li>
+            <li>skąd się bierze słynny wykres litery „V”, dlaczego $h = 10^{-10}$ bywa gorsze niż $h = 10^{-5}$ oraz jak działają 3 metody liczenia pochodnej.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 1: Liczby float, machine epsilon, overflow/underflow      -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="float-drabina">
+        <h2>1. Jak komputer trzyma liczby? (<code>float</code>, $\varepsilon$, nadmiar i niedomiar)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Komputer nie ma nieskończonej kartki papieru — każdą liczbę z przecinkiem (<code>float</code>) musi
+            wcisnąć do pudełka o stałym rozmiarze (ok. <strong>16 cyfr znaczących</strong>), dlatego między sąsiednimi
+            liczbami istnieją „dziury”, które są tym większe, im większa jest sama liczba.
+          </p>
+        </div>
+
+        <p>
+          Na lekcjach matematyki zakładamy, że między $1$ a $2$ istnieje nieskończenie wiele liczb. Komputer tak nie potrafi —
+          w pamięci ma skończoną liczbę bitów (dla standardowego <code>float</code> w Pythonie i JavaScript dokładnie 64 bity).
+          Zamiast przechowywać wszystkie liczby, trzyma tylko ich skończoną siatkę, a wynik każdego dodawania czy mnożenia
+          <strong>zaokrągla do najbliższej dozwolonej kreski</strong>.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: linijka z rozciągającymi się kreskami (drabina)</div>
+          <p>
+            Wyobraź sobie dziwną linijkę, na której <strong>zawsze mieści się tyle samo kresek w każdym kolejnym przedziale</strong>
+            (między $1$ a $2$, między $2$ a $4$, między $4$ a $8$, itd.). Blisko zera kreski stoją mikroskopijnie gęsto —
+            zmierzysz grubość włosa. Ale daleko od zera (przy milionach i biliardach) ten sam komplet kresek jest rozciągnięty
+            na gigantycznym odcinku, więc szczeble drabiny są oddalone od siebie o całe jednostki!
+          </p>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (mini-kalkulator na 4 cyfry)</div>
+          <p>
+            Wyobraź sobie stary kalkulator, który pamięta zawsze tylko <strong>4 cyfry</strong> plus przesunięcie przecinka:
+          </p>
+          <ul>
+            <li>Gdy zapisujesz małą liczbę, np. <code>1,234</code>, następna liczba na wyświetlaczu to <code>1,235</code> — przeskok to zaledwie <code>0,001</code>.</li>
+            <li>Gdy zapisujesz wielką liczbę, np. <code>1 234 000</code> (czyli $1{,}234 \cdot 10^6$), następna możliwa to dopiero <code>1 235 000</code> — przeskok to aż <strong>tysiąc</strong>!</li>
+            <li>Co się stanie, gdy na takim kalkulatorze policzysz <code>1 234 000 + 1</code>? Wynik <code>1 234 001</code> wpada w „dziurę” bliżej <code>1 234 000</code>, więc kalkulator zwraca bez mrugnięcia <code>1 234 000</code>!</li>
+          </ul>
+          <p>
+            Dokładnie to samo robi Python w <code>float64</code>, tylko na ~16 cyfrach zamiast 4:
+          </p>
+          <pre><code>import sys, math
+eps = sys.float_info.epsilon   # 2**-52 ≈ 2.220446049250313e-16
+1.0 + eps > 1.0                # True  (to najmniejszy krok od 1.0 w górę)
+1.0 + eps / 2 == 1.0           # True! (połowa kroku zaokrągla się z powrotem do 1.0)
+math.ulp(1e16)                 # 2.0   (przy 10^16 sąsiednie liczby dzieli aż 2,0!)
+1e16 + 1.0 == 1e16             # True! (jedynka zniknęła w dziurze!)</code></pre>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki (standard IEEE 754, <code>float64</code>)</div>
+          <div class="formula-display">$$x = \pm\,(1.b_1 b_2 \dots b_{52})_2 \cdot 2^{e}, \qquad \varepsilon = 2^{-52} \approx 2{,}22 \cdot 10^{-16}$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Każdą liczbę w komputerze zapisujemy jak w notacji naukowej,
+            tylko w systemie dwójkowym — mamy znak ($\pm$), 53 bity „cyfr znaczących” (ok. 16 cyfr dziesiętnych) oraz
+            wykładnik $e$, który przesuwa przecinek w lewo lub w prawo.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$1.b_1\dots b_{52}$</strong> — mantysa (cyfry znaczące liczby, 52 bity po przecinku)</div>
+            <div class="symbol-chip"><strong>$2^e$</strong> — rząd wielkości liczby ($e$ od $-1022$ do $1023$)</div>
+            <div class="symbol-chip"><strong>$\varepsilon = 2^{-52}$</strong> — <em>machine epsilon</em>: odległość od $1{,}0$ do następnej liczby <code>float</code></div>
+            <div class="symbol-chip"><strong><code>ulp(x)</code></strong> — odstęp między liczbą $x$ a jej sąsiadem (zawsze między $\frac{\varepsilon}{2}|x|$ a $\varepsilon|x|$)</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s04_wykres_float_skoki.png" alt="Wykres nierównomiernych odstępów liczb zmiennoprzecinkowych float i wzrostu ulp(x)" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Góra — uproszczona „drabina” liczb <code>float</code>: przy każdej kolejnej potędze dwójki
+            odstęp między szczeblami podwaja się. Dół — prawdziwy <code>float64</code> w Pythonie: przy $x=1$ odstęp to
+            $\varepsilon \approx 2{,}2 \cdot 10^{-16}$, a przy $x=10^{16}$ aż $2{,}0$, dlatego <code>1e16 + 1.0 == 1e16</code>.
+          </figcaption>
+        </figure>
+
+        <h3>Sufit i podłoga komputera: nadmiar (<em>overflow</em>) i niedomiar (<em>underflow</em>)</h3>
+        <p>
+          Wykładnik $e$ też nie może rosnąć w nieskończoność. Liczby <code>float64</code> mają swój twardy sufit i twardą podłogę:
+        </p>
+        <ul>
+          <li>
+            <strong>Nadmiar (<em>overflow</em>)</strong> — gdy wynik przekroczy największą liczbę <code>float</code>
+            (ok. $1{,}8 \cdot 10^{308}$). Wyobraź sobie licznik w aucie, który kończy się na <code>999 999</code>.
+            W Pythonie <code>math.exp(710.0)</code> rzuca błąd <code>OverflowError</code>, a w NumPy pojawia się <code>inf</code> (nieskończoność),
+            która zaraża dalsze obliczenia (np. <code>inf / inf = nan</code>).
+          </li>
+          <li>
+            <strong>Niedomiar (<em>underflow</em>)</strong> — gdy wynik dodatni jest tak mikroskopijnie bliski zeru
+            (mniejszy niż ok. $2{,}5 \cdot 10^{-324}$), że komputer macha ręką i zapisuje po prostu <code>0.0</code>.
+            Jak ziarenko piasku na wadze łazienkowej: waży więcej niż zero, ale ekran pokazuje <code>0,0 kg</code>.
+            Np. <code>math.exp(-746.0)</code> daje <code>0.0</code>!
+          </li>
+        </ul>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Jak to się ratuje w AI? Trik z logarytmem (<code>log_sigmoid</code> i <code>BCEWithLogitsLoss</code>)</div>
+          <p>
+            W sieciach neuronowych (np. w <code>lab05</code> i <code>lab09</code>) często liczymy logarytm funkcji sigmoidalnej:
+            $\ln\left(\frac{1}{1 + e^{-x}}\right)$. Jeśli włożysz $x = -1000$, to $e^{-(-1000)} = e^{1000}$ wybucha
+            (<code>OverflowError</code>!), mimo że poprawny wynik to spokojne i zupełnie normalne <strong>$-1000$</strong>!
+          </p>
+          <p>
+            Zamiast liczyć $e^{1000}$, przekształcamy wzór tak, by wykładnik nigdy nie był dodatni:
+            dla $x \ge 0$ liczymy $-\ln(1 + e^{-x})$, a dla $x &lt; 0$ liczymy $x - \ln(1 + e^{x})$ (używając dokładnej funkcji <code>math.log1p</code>).
+            Dlatego w PyTorch funkcja straty nazywa się <code>BCEWithLogitsLoss</code> — dostaje surowe „logity” $x$ i sama robi ten bezpieczny trik!
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Pułapka na start: dlaczego <code>0.1 + 0.2 != 0.3</code>?</div>
+          <p>
+            Tak jak w systemie dziesiętnym ułamek $\frac{1}{3} = 0{,}3333\dots$ nie ma końca, tak w komputerowym systemie
+            dwójkowym zwykłe $0{,}1$ jest nieskończonym ułamkiem okresowym! Komputer zaokrągla <code>0.1</code> i <code>0.2</code>
+            na 16. cyfrze, przez co <code>0.1 + 0.2</code> daje <code>0.30000000000000004</code>.
+            <strong>Zasada złota:</strong> liczb <code>float</code> nigdy nie porównuj przez <code>==</code> — używaj <code>math.isclose(a, b)</code> lub <code>pytest.approx</code>!
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 2: Katastrofalne znoszenie cyfr i uwarunkowanie           -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="znoszenie-uwarunkowanie">
+        <h2>2. Katastrofalne znoszenie cyfr i uwarunkowanie zadania ($\kappa$)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Gdy odejmujesz od siebie dwie bardzo bliskie liczby, które mają malutki błąd na końcu, ich poprawne
+            początkowe cyfry znoszą się do zera — a w wyniku zostają niemal same śmieci z zaokrągleń!
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: ważenie kapitana razem z całym statkiem</div>
+          <p>
+            Wyobraź sobie, że chcesz poznać dokładną wagę kapitana statku (ok. $80\text{ kg}$), ale masz tylko gigantyczną
+            wagę portową, która waży całe statki z dokładnością do $1$ tony ($1000\text{ kg}$).
+          </p>
+          <ol>
+            <li>Ważysz wielki kontenerowiec <strong>z kapitanem na pokładzie</strong> — waga pokazuje <code>50 000</code> ton.</li>
+            <li>Kapitan schodzi na ląd, ważysz <strong>sam statek</strong> — waga znów pokazuje <code>50 000</code> ton (albo przez podmuch wiatru <code>49 999</code> ton).</li>
+            <li>Odejmujesz dwa pomiary: wychodzi, że kapitan waży albo <strong>$0\text{ kg}$</strong>, albo <strong>$1000\text{ kg}$</strong>!</li>
+          </ol>
+          <p>
+            Waga była świetna dla statku (błąd tylko $0{,}002\%$), ale przy odejmowaniu dwóch prawie równych olbrzymów
+            cała przydatna informacja wyparowała. W informatyce nazywa się to <strong>katastrofalnym znoszeniem cyfr</strong>
+            (<em>catastrophic cancellation</em>).
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s04_analogia_statek_waga.png" alt="Ilustracja metafory ważenia wielkiego statku z malutkim kapitanem i bez kapitana na tej samej wadze portowej" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Metafora katastrofalnego znoszenia cyfr. Po lewej: gigantyczny statek z malutkim
+            kapitanem na pokładzie — wskazówka wagi jest prawie na maksimum. Po prawej: ten sam statek bez kapitana —
+            wskazówka wygląda identycznie! Gdy odejmiesz oba odczyty, nie zmierzysz kapitana, lecz sam szum wagi.
+          </figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Zobacz to na liczbach (4-cyfrowy kalkulator i prawdziwy Python)</div>
+          <p>
+            Załóżmy, że mamy dwie liczby znane tylko do 4 cyfr znaczących (5. cyfra to błąd zaokrąglenia):
+            $a = 1{,}234\color{#dc2626}{5}$ i $b = 1{,}234\color{#dc2626}{1}$, przy czym kalkulator widzi tylko 4 cyfry:
+            $\tilde{a} = 1{,}235$ i $\tilde{b} = 1{,}234$. Prawdziwa różnica to $0{,}0004$, a kalkulator daje
+            $1{,}235 - 1{,}234 = 0{,}0010$ — czyli <strong>błąd aż 150%!</strong> Z czterech dobrych cyfr została zero!
+          </p>
+          <p>
+            <strong>Dwa słynne przykłady z Twojego kursu PySI:</strong>
+          </p>
+          <ul>
+            <li>
+              <strong>$1 - \cos(x)$ dla małego $x = 10^{-8}$:</strong> ponieważ $\cos(10^{-8}) \approx 0{,}99999999999999995$,
+              komputer zaokrągla go do dokładnie <code>1.0</code>. W efekcie <code>1 - math.cos(1e-8)</code> daje <strong><code>0.0</code></strong>
+              (100% błędu!), mimo że prawdziwy wynik to $5 \cdot 10^{-17}$.
+              <br /><em>Ratunek (przepisanie wzoru bez odejmowania):</em> z trygonometrii $1 - \cos x = 2\sin^2(x/2)$ —
+              w Pythonie <code>2 * math.sin(x / 2)**2</code> daje wszystkie 16 cyfr poprawnych!
+            </li>
+            <li>
+              <strong>Szereg Taylora dla $e^{-20}$ (<code>lab02</code>):</strong> szereg $1 - 20 + \frac{20^2}{2!} - \frac{20^3}{3!} + \dots$
+              dodaje i odejmuje olbrzymie wyrazy rzędu $\pm 10^8$, żeby na końcu wyszła malutka liczba $2{,}06 \cdot 10^{-9}$.
+              Błąd z wielkich wyrazów zostaje i niszczy wynik!
+              <br /><em>Ratunek:</em> policz $e^{20}$ (same plusy, zero odejmowania!) i weź odwrotność: $e^{-20} = \frac{1}{e^{20}}$.
+            </li>
+          </ul>
+        </div>
+
+        <h3>Uwarunkowanie zadania ($\kappa$) — kiedy winne jest samo pytanie, a nie Twój kod?</h3>
+        <p>
+          Czasem nawet najlepszy programista na świecie nic nie poradzi na niedokładny wynik, jeśli <strong>samo zadanie
+          matematyczne jest „nerwowe”</strong> — czyli mikroskopijne drgnięcie danych wejściowych powoduje wielki skok wyniku.
+          Tę „nerwowość” mierzy jedna liczba: <strong>wskaźnik uwarunkowania $\kappa$</strong> (czytaj: <em>kappa</em>).
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na wskaźnik uwarunkowania $\kappa$</div>
+          <div class="formula-display">$$\frac{\lvert f(x + \Delta x) - f(x)\rvert}{\lvert f(x)\rvert} \;\approx\; \kappa_f(x)\,\frac{\lvert \Delta x\rvert}{\lvert x\rvert}, \qquad \kappa_f(x) = \left\lvert \frac{x\,f'(x)}{f(x)} \right\rvert$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Wskaźnik $\kappa_f(x)$ mówi po prostu,
+            <strong>ile razy większy będzie procentowy błąd wyniku niż procentowy błąd danych na wejściu</strong>.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\frac{|\Delta x|}{|x|}$</strong> — błąd względny (procentowy) na wejściu</div>
+            <div class="symbol-chip"><strong>$\frac{|f(x+\Delta x)-f(x)|}{|f(x)|}$</strong> — błąd względny (procentowy) na wyjściu</div>
+            <div class="symbol-chip"><strong>$\kappa_f(x) \le 1$</strong> — zadanie <em>dobrze uwarunkowane</em> (spokojne, nie powiększa błędów)</div>
+            <div class="symbol-chip"><strong>$\kappa_f(x) \gg 1$</strong> — zadanie <em>źle uwarunkowane</em> (nerwowe, mocno wzmacnia szum!)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Trzy szybkie przykłady uwarunkowania</div>
+          <ul>
+            <li><strong>Pierwiastek $f(x) = \sqrt{x}$:</strong> tutaj $\kappa = \frac{1}{2}$ — super spokojne! Jeśli wejście ma błąd $2\%$, wynik ma błąd tylko $1\%$.</li>
+            <li><strong>Funkcja $f(x) = e^x$:</strong> tutaj $\kappa = |x|$ — przy $x = 10$ wzmacnia błąd względny $10$ razy.</li>
+            <li><strong>Logarytm $f(x) = \ln(x)$ blisko $x = 1$:</strong> tutaj $\kappa = \frac{1}{|\ln x|}$. Dla $x = 1{,}001$ mamy $\kappa \approx 1000$! Błąd wejścia $10^{-12}$ zamienia się w błąd wyniku aż $10^{-9}$!</li>
+            <li><strong>Odejmowanie $a - b$:</strong> ma $\kappa = \frac{|a|+|b|}{|a-b|}$ — gdy $a \approx b$, mianownik jest bliski zeru, więc $\kappa$ rośnie do kosmosu! To matematyczne wyjaśnienie naszej analogii ze statkiem!</li>
+          </ul>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Zapamiętaj różnicę: uwarunkowanie vs stabilność algorytmu</div>
+          <p>
+            <strong>Uwarunkowanie ($\kappa$) to cecha samego pytania</strong>, a nie Twojego kodu.
+            Jeśli wejście $x$ jest już zaokrąglone do <code>float</code> (błąd $\approx \varepsilon/2$), to <em>żaden</em>
+            algorytm na świecie nie zagwarantuje błędu mniejszego niż około $\kappa \cdot \varepsilon/2$.
+            Dobry algorytm (stabilny numerycznie) po prostu nie dokłada własnego znoszenia cyfr tam, gdzie da się go uniknąć!
+          </p>
+        </div>
+
+        <!-- Mini-sprawdzenie 1 (z 5) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 z 5 • Szybkie sprawdzenie</span>
+          <p class="check-question">
+            Chcesz w Pythonie dokładnie obliczyć $1 - \cos(x)$ dla bardzo małego kąta $x = 10^{-9}$.
+            Który zapis da poprawny wynik bez utraty cyfr znaczących?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Dla x = 10⁻⁹ funkcja math.cos(x) zaokrągla się w float64 do dokładnie 1.0, więc 1.0 - 1.0 da 0.0 (100% błędu — klasyczne ważenie kapitana na statku!).">
+              A) Zwykłe <code>1.0 - math.cos(x)</code>, bo Python ma 16 cyfr precyzji.
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Przepisanie 1 − cos(x) na 2·sin²(x/2) całkowicie usuwa odejmowanie dwóch prawie równych liczb, więc zachowujemy wszystkie ~16 cyfr znaczących.">
+              B) Przepisany wzór <code>2.0 * math.sin(x / 2.0) ** 2</code>, bo usuwa odejmowanie bliskich liczb.
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Zamiana kolejności albo dodanie nawiasów nie pomaga, bo problemem jest samo odejmowanie liczby bliskiej 1 od jedynki.">
+              C) <code>-(math.cos(x) - 1.0)</code>, bo zmiana kolejności eliminuje błąd.
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 3: Schemat różnicowy w przód vs centralny                 -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="schematy-roznicowe">
+        <h2>3. Schemat w przód $O(h)$ vs schemat centralny $O(h^2)$ — magia wagi szalkowej</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Kiedy komputer przybliża nachylenie krzywej bez znajomości wzoru na pochodną, może zrobić krok $h$ tylko w prawo
+            (<strong>schemat w przód</strong>) albo symetrycznie w lewo i w prawo (<strong>schemat centralny</strong>) —
+            i ten symetryczny „kasuje” główny błąd krzywizny jak idealnie wyważona waga szalkowa!
+          </p>
+        </div>
+
+        <p>
+          W Sesji 1 widzieliśmy, że pochodna $f'(x)$ to granica ilorazu różnicowego, gdy krok $h \to 0$.
+          Komputer nie umie podstawić nieskończenie małego $h$, więc wstawia małą, konkretną liczbę (np. $h = 0{,}01$) i liczy
+          nachylenie prostej przecinającej wykres (siecznej). Okazuje się, że sposób wyboru dwóch punktów ma kolosalne znaczenie!
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: waga szalkowa na wygiętym zboczu</div>
+          <p>
+            Wyobraź sobie, że stoisz na zboczu miski (paraboli wygiętej w górę) i chcesz zmierzyć, jak stromo jest dokładnie pod Twoimi stopami:
+          </p>
+          <ul>
+            <li><strong>Schemat w przód (patrzysz tylko w prawo):</strong> mierzysz wysokość pod sobą $x$ i krok dalej w prawo $x+h$. Ponieważ miska zagina się w górę, punkt po prawej jest „za wysoko” — zawyżasz stromość!</li>
+            <li><strong>Schemat centralny (waga szalkowa — patrzysz w lewo i w prawo):</strong> mierzysz punkt $x-h$ i punkt $x+h$. Krzywizna miski podnosi <strong>oba końce o dokładnie tyle samo</strong> (jak dwa równe odważniki położone na obu szalkach wagi)! Gdy je od siebie odejmujesz, ten równy błąd po prostu znika, a linia między $x-h$ i $x+h$ jest niemal idealnie równoległa do prawdziwej stycznej!</li>
+          </ul>
+        </div>
+
+        <!-- Mały kolorowy schemat SVG porównujący sieczną w przód i centralną -->
+        <figure class="figure">
+          <svg viewBox="0 0 720 265" role="img" aria-label="Porównanie schematu różnicowego w przód i centralnego na wygiętej krzywej">
+            <rect width="720" height="265" rx="12" fill="#ffffff" />
+
+            <!-- Lewa połowa: Schemat w przód -->
+            <rect x="16" y="16" width="332" height="233" rx="10" fill="#f8fafc" stroke="#bfdbfe" stroke-width="1.5" />
+            <text x="182" y="42" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#1d4ed8">Schemat w przód: O(h)</text>
+            <text x="182" y="60" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#475569">Patrzy tylko w prawo: od x do x + h</text>
+
+            <!-- Osie i krzywa (lewa) -->
+            <line x1="42" y1="215" x2="322" y2="215" stroke="#94a3b8" stroke-width="1.4" />
+            <path d="M 55 202 Q 175 186 305 88" fill="none" stroke="#1e293b" stroke-width="2.5" />
+            <!-- Styczna w x=175 (zielona przerywana) -->
+            <line x1="75" y1="206" x2="295" y2="112" stroke="#16a34a" stroke-width="2.2" stroke-dasharray="6,4" />
+            <!-- Sieczna w przód (niebieska) przez x=175 (y=163) i x+h=275 (y=114) -->
+            <line x1="145" y1="178" x2="305" y2="99" stroke="#2563eb" stroke-width="2.6" />
+            <circle cx="175" cy="163" r="5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5" />
+            <circle cx="275" cy="114" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5" />
+            <line x1="175" y1="163" x2="175" y2="215" stroke="#94a3b8" stroke-dasharray="3,3" />
+            <line x1="275" y1="114" x2="275" y2="215" stroke="#94a3b8" stroke-dasharray="3,3" />
+            <text x="175" y="232" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#1e293b">x</text>
+            <text x="275" y="232" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#2563eb">x + h</text>
+            <text x="112" y="114" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#dc2626">Duży rozjazd!</text>
+            <text x="112" y="129" font-family="system-ui, sans-serif" font-size="10.5" fill="#dc2626">Sieczna za stroma</text>
+            <text x="72" y="185" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#16a34a">styczna</text>
+
+            <!-- Prawa połowa: Schemat centralny -->
+            <rect x="372" y="16" width="332" height="233" rx="10" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.5" />
+            <text x="538" y="42" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#6d28d9">Schemat centralny: O(h²)</text>
+            <text x="538" y="60" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#475569">Symetrycznie jak waga: od x − h do x + h</text>
+
+            <!-- Osie i krzywa (prawa) -->
+            <line x1="398" y1="215" x2="678" y2="215" stroke="#94a3b8" stroke-width="1.4" />
+            <path d="M 411 202 Q 531 186 661 88" fill="none" stroke="#1e293b" stroke-width="2.5" />
+            <!-- Styczna w x=531 (zielona przerywana) -->
+            <line x1="431" y1="206" x2="651" y2="112" stroke="#16a34a" stroke-width="2.2" stroke-dasharray="6,4" />
+            <!-- Sieczna centralna (fioletowa) przez x-h=446 (y=191) i x+h=616 (y=118) — prawie idealnie równoległa! -->
+            <line x1="426" y1="199" x2="646" y2="105" stroke="#7c3aed" stroke-width="2.6" />
+            <circle cx="531" cy="163" r="4.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5" />
+            <circle cx="446" cy="191" r="5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.5" />
+            <circle cx="616" cy="118" r="5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.5" />
+            <line x1="446" y1="191" x2="446" y2="215" stroke="#94a3b8" stroke-dasharray="3,3" />
+            <line x1="531" y1="163" x2="531" y2="215" stroke="#94a3b8" stroke-dasharray="3,3" />
+            <line x1="616" y1="118" x2="616" y2="215" stroke="#94a3b8" stroke-dasharray="3,3" />
+            <text x="446" y="232" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#7c3aed">x − h</text>
+            <text x="531" y="232" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#1e293b">x</text>
+            <text x="616" y="232" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#7c3aed">x + h</text>
+            <text x="498" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#16a34a">Prawie równoległa!</text>
+            <text x="498" y="121" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#6d28d9">Błąd krzywizny zniósł się</text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Na tej samej wygiętej krzywej sieczna w przód (niebieska) ma wyraźnie złe nachylenie,
+            natomiast sieczna centralna (fioletowa) jest prawie idealnie równoległa do zielonej stycznej!
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Dlaczego centralny kasuje błąd? (Wzór Taylora z Sesji 3 w akcji!)</div>
+          <p>Zapiszmy rozwinięcie Taylora w przód ($+h$) i w tył ($-h$):</p>
+          <div class="formula-display">
+            $$f(x + h) = f(x) + h f'(x) + \color{#dc2626}{\frac{h^2}{2} f''(x)} + \frac{h^3}{6} f'''(x) + \dots$$
+            $$f(x - h) = f(x) - h f'(x) + \color{#dc2626}{\frac{h^2}{2} f''(x)} - \frac{h^3}{6} f'''(x) + \dots$$
+          </div>
+          <p>
+            Spójrz na czerwony wyraz z krzywizną $\frac{h^2}{2} f''(x)$: w obu wzorach ma <strong>ten sam znak plus</strong>!
+            Gdy odejmiesz dolny wiersz od górnego i podzielisz przez $2h$, czerwone wyrazy znoszą się co do grosza:
+          </p>
+          <div class="formula-display">
+            $$\text{W przód (rząd } p=1\text{):} \quad \frac{f(x+h) - f(x)}{h} = f'(x) + \underbrace{\frac{h}{2}f''(x) + \dots}_{\text{błąd obcięcia } O(h)}$$
+            $$\text{Centralny (rząd } p=2\text{):} \quad \frac{f(x+h) - f(x-h)}{2h} = f'(x) + \underbrace{\frac{h^2}{6}f'''(x) + \dots}_{\text{błąd obcięcia } O(h^2)}$$
+          </div>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>Rząd $p = 1$ — $O(h)$</strong> — zmniejszasz $h$ 10 razy → błąd maleje <strong>10 razy</strong></div>
+            <div class="symbol-chip"><strong>Rząd $p = 2$ — $O(h^2)$</strong> — zmniejszasz $h$ 10 razy → błąd maleje aż <strong>100 razy</strong>!</div>
+            <div class="symbol-chip"><strong>Błąd obcięcia</strong> — to, co „obcięliśmy” z nieskończonego wzoru Taylora</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: $f(x) = x^3$ w punkcie $x = 2$ (krok $h = 0{,}5$)</div>
+          <p>
+            Prawdziwa pochodna $f'(x) = 3x^2$, więc w $x = 2$ wynosi dokładnie <strong>$12$</strong>.
+            Sprawdźmy obie metody dla sporego kroku $h = 0{,}5$ (wtedy $2^3 = 8$, $2{,}5^3 = 15{,}625$, $1{,}5^3 = 3{,}375$):
+          </p>
+          <ul>
+            <li><strong>Schemat w przód:</strong> $\dfrac{15{,}625 - 8}{0{,}5} = \dfrac{7{,}625}{0{,}5} = \mathbf{15{,}25}$ → błąd aż <strong>$3{,}25$</strong>!</li>
+            <li><strong>Schemat centralny:</strong> $\dfrac{15{,}625 - 3{,}375}{2 \cdot 0{,}5} = \dfrac{12{,}25}{1} = \mathbf{12{,}25}$ → błąd tylko <strong>$0{,}25$</strong> (13 razy dokładniej przy tym samym $h$!).</li>
+          </ul>
+          <p><em>Ciekawostka:</em> dla zwykłej paraboli $f(x) = x^2$ jej trzecia pochodna $f'''(x) = 0$, więc schemat centralny daje wynik <strong>idealnie dokładny nawet dla ogromnego kroku $h = 100$</strong>!</p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 4: Wykres litery "V" i krok optymalny h_opt               -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="litera-v">
+        <h2>4. Zderzenie dwóch błędów: słynny wykres litery „V” i krok optymalny $h_{\text{opt}}$</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            W różniczkowaniu numerycznym walczą dwie siły: <strong>za duże $h$</strong> psuje wynik przez wygięcie krzywej
+            (błąd obcięcia), a <strong>za małe $h$</strong> psuje wynik przez „ważenie kapitana na statku” (błąd zaokrągleń) —
+            najlepszy wynik leży dokładnie w dolinie między nimi, u dołu litery <strong>V</strong>!
+          </p>
+        </div>
+
+        <p>
+          Na zdrowy rozum mogłoby się wydawać: <em>„Skoro błąd spada jak $h^2$, to wstawię $h = 10^{-15}$ i dostanę miliard
+          cyfr po przecinku!”</em>. Niestety — w prawdziwym komputerze stanie się dokładnie odwrotnie.
+          Gdy $h$ robi się mikroskopijne, dzieją się dwie złe rzeczy naraz:
+        </p>
+        <ol>
+          <li>$f(x + h)$ i $f(x)$ stają się prawie identyczne (jak statek z kapitanem i bez kapitana!), więc przy ich odejmowaniu zostaje sam szum zaokrągleń rzędu $\varepsilon |f(x)|$.</li>
+          <li>Następnie <strong>dzielisz ten szum przez maleńkie $h$</strong> — np. dzielenie przez $10^{-12}$ powiększa ten szum aż <strong>bilion razy</strong>! Stąd błąd zaokrągleń rośnie jak $\dfrac{\varepsilon |f(x)|}{h}$.</li>
+        </ol>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Model błędu całkowitego i wzór na złoty środek ($h_{\text{opt}}$)</div>
+          <div class="formula-display">
+            $$E(h) \;\approx\; \underbrace{C\,h^p}_{\text{błąd obcięcia (spada)}} \;+\; \underbrace{\frac{\varepsilon\,\lvert f(x)\rvert}{h}}_{\text{błąd zaokrągleń (rośnie!)}}$$
+            $$h_{\text{opt}} \;\sim\; \varepsilon^{1/(p+1)}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Najlepszy krok $h_{\text{opt}}$ to miejsce, gdzie oba błędy są
+            z grubsza równe (wystarczy przyrównać pochodną $E'(h) = 0$). Ponieważ w <code>float64</code> mamy
+            $\varepsilon \approx 2{,}2 \cdot 10^{-16}$, dostajemy dwie złote liczby, które warto zapamiętać na całe studia:
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>W przód ($p=1$):</strong> $h_{\text{opt}} \approx \varepsilon^{1/2} = \sqrt{\varepsilon} \approx \mathbf{10^{-8}}$ → najlepszy błąd ok. $10^{-8}$ (~8 dobrych cyfr)</div>
+            <div class="symbol-chip"><strong>Centralny ($p=2$):</strong> $h_{\text{opt}} \approx \varepsilon^{1/3} = \sqrt[3]{\varepsilon} \approx \mathbf{10^{-5}}$ → najlepszy błąd ok. $10^{-11}$ (~11 dobrych cyfr!)</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s04_wykres_litera_v_hopt.png" alt="Wykres log-log litery V przedstawiający błąd schematu w przód i centralnego w funkcji kroku h od 10^-16 do 1" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Słynny wykres litery „V” dla pochodnej $\sin(1)$ w prawdziwym <code>float64</code>.
+            Idąc od prawej do lewej (zmniejszając $h$), błąd najpierw spada po prostej (obcięcie), osiąga dno w punkcie
+            $h_{\text{opt}}$, a potem znowu rośnie w górę (zaokrąglenia i znoszenie cyfr). Schemat centralny schodzi
+            <strong>1000 razy niżej</strong> niż schemat w przód — i to przy większym kroku ($10^{-5}$ zamiast $10^{-8}$)!
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Najczęstsza pułapka z quizów i labów!</div>
+          <p>
+            Czy w schemacie centralnym krok $h = 10^{-10}$ jest „dokładniejszy” niż $h = 10^{-5}$?
+            <strong>NIE!</strong> W schemacie centralnym dno litery V leży przy $h \approx 10^{-5}$.
+            Zejście do $h = 10^{-10}$ wrzuca Cię na lewą ścianę litery V, gdzie błąd rośnie z $10^{-11}$ aż do $10^{-6}$
+            (czyli wynik jest <strong>100 000 razy gorszy</strong>!). A przy $h = 10^{-16}$ komputer widzi <code>1.0 + 1e-16 == 1.0</code>,
+            więc dostajesz zero (100% błędu).
+          </p>
+        </div>
+
+        <!-- Mini-sprawdzenie 2 (z 5) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 z 5 • Pułapka z wykresu litery „V”</span>
+          <p class="check-question">
+            Kolega liczy pochodną $\sin(1)$ w Pythonie <strong>schematem centralnym</strong> i mówi:
+            „Ustawiłem $h = 10^{-12}$ zamiast $10^{-5}$, żeby było milion razy dokładniej!”. Co się naprawdę stanie?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Błąd obcięcia rzeczywiście zmaleje, ale przy h = 10⁻¹² rządzi już błąd zaokrągleń ε/h, który całkowicie zniszczy wynik!">
+              A) Wynik faktycznie będzie dokładniejszy, bo $h^2$ jest znacznie mniejsze.
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Dla schematu centralnego optymalny krok to ok. ε^(1/3) ≈ 10⁻⁵. Przy h = 10⁻¹² jesteśmy głęboko w strefie znoszenia cyfr — błąd skoczy z ~10⁻¹¹ aż do ~10⁻⁴!">
+              B) Wynik będzie dramatycznie GORSZY (o ok. 6–7 rzędów wielkości!), bo zdominuje go błąd zaokrągleń $\varepsilon/h$.
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Overflow (nadmiar) wymaga przekroczenia 10³⁰⁸ — tutaj liczby są rzędu 1, więc nie ma nadmiaru, lecz utrata cyfr znaczących.">
+              C) Python rzuci wyjątek <code>OverflowError</code>.
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 5: Interaktywny plac zabaw (JS + Canvas w float64)        -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Pobaw się suwakiem — zobacz literę „V” w prawdziwym <code>float64</code></h2>
+
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Laboratorium kroku $h = 10^{-k}$ dla pochodnej $\sin(1)$</span>
+          </div>
+          <p>
+            Twoja przeglądarka liczy w dokładnie tym samym standardzie <code>float64</code> (IEEE 754), co Python!
+            Przesuwaj suwak wykładnika $k$ od $1$ do $15$ (albo kliknij gotowy punkt) i obserwuj, jak na żywo zmienia się błąd
+            schematu w przód (niebieski) i centralnego (fioletowy) — oraz która siła akurat psuje wynik.
+          </p>
+
+          <div class="widget-controls">
+            <label style="flex:1; min-width:240px;">
+              Wykładnik kroku: <span>$k =$ <strong id="v-k-val">5.0</strong> &nbsp;→&nbsp; $h = 10^{-k} =$ <code id="v-h-val">1.0e-5</code></span>
+              <input id="v-slider" type="range" min="1" max="15" step="0.5" value="5" />
+            </label>
+            <div style="display:flex; flex-wrap:wrap; gap:0.4rem;">
+              <button class="btn btn-sm" type="button" data-preset="1">Duży $10^{-1}$</button>
+              <button class="btn btn-sm" type="button" data-preset="5">Opt. centralny $10^{-5}$</button>
+              <button class="btn btn-sm" type="button" data-preset="8">Opt. w przód $10^{-8}$</button>
+              <button class="btn btn-sm" type="button" data-preset="12">Znoszenie $10^{-12}$</button>
+              <button class="btn btn-sm" type="button" data-preset="15">Skraj $10^{-15}$</button>
+            </div>
+          </div>
+
+          <div class="widget-canvas-wrap">
+            <canvas id="v-canvas" width="720" height="360"></canvas>
+          </div>
+
+          <div class="widget-readout" id="v-readout">
+            Przesuń suwak, aby sprawdzić błąd obu metod.
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 6: Trzy sposoby liczenia pochodnej (SVG + Dual)           -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="trzy-metody">
+        <h2>6. Trzy sposoby liczenia pochodnej: Symboliczna vs Numeryczna vs Automatyczna (<code>Dual</code>)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Różniczkowanie numeryczne (ze schematem centralnym) nigdy nie da pełnych 16 cyfr dokładności — dlatego
+            współczesna sztuczna inteligencja korzysta z <strong>różniczkowania automatycznego</strong> (liczby <code>Dual</code>),
+            które liczy pochodną wprost z kodu programu z pełną precyzją komputera i bez żadnego kroku $h$!
+          </p>
+        </div>
+
+        <p>
+          W programowaniu i uczeniu maszynowym istnieją dokładnie <strong>trzy zupełnie różne podejścia</strong> do obliczenia
+          pochodnej funkcji $g(x)$. Zobacz je obok siebie:
+        </p>
+
+        <!-- Kolorowy schemat SVG inline porównujący 3 metody -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 335" role="img" aria-label="Porównanie trzech metod obliczania pochodnej: symbolicznej, numerycznej i automatycznej Dual">
+            <rect width="760" height="335" rx="12" fill="#ffffff" />
+
+            <!-- Nagłówek -->
+            <text x="380" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#1e293b">
+              Trzy sposoby obliczenia pochodnej f'(x) — co wybrać?
+            </text>
+
+            <!-- KARTA 1: Symboliczna -->
+            <rect x="18" y="48" width="230" height="270" rx="12" fill="#f0f9ff" stroke="#38bdf8" stroke-width="2" />
+            <rect x="18" y="48" width="230" height="44" rx="12" fill="#0284c7" />
+            <rect x="18" y="76" width="230" height="16" fill="#0284c7" />
+            <text x="133" y="75" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#ffffff">1. Symboliczna (analityczna)</text>
+
+            <text x="32" y="114" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#0369a1">JAK DZIAŁA?</text>
+            <text x="32" y="132" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">Wyprowadzasz gotowy wzór</text>
+            <text x="32" y="148" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">na kartce lub w SymPy:</text>
+            <rect x="32" y="158" width="202" height="26" rx="6" fill="#ffffff" stroke="#bae6fd" />
+            <text x="133" y="175" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#0369a1">(sin x · e⁻ˣ)' = (cos x − sin x)e⁻ˣ</text>
+
+            <text x="32" y="206" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#0369a1">DOKŁADNOŚĆ</text>
+            <text x="32" y="224" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#16a34a">Pełna (~10⁻¹⁶, brak błędu h)</text>
+
+            <text x="32" y="252" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#0369a1">KIEDY UŻYWAĆ?</text>
+            <text x="32" y="270" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">Proste wzory, dowody. Słaba</text>
+            <text x="32" y="286" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">przy wielkim kodzie z pętlami</text>
+            <text x="32" y="302" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">(wzory rosną gigantycznie!).</text>
+
+            <!-- KARTA 2: Numeryczna -->
+            <rect x="265" y="48" width="230" height="270" rx="12" fill="#fffbeb" stroke="#fbbf24" stroke-width="2" />
+            <rect x="265" y="48" width="230" height="44" rx="12" fill="#d97706" />
+            <rect x="265" y="76" width="230" height="16" fill="#d97706" />
+            <text x="380" y="75" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#ffffff">2. Numeryczna (różnice)</text>
+
+            <text x="279" y="114" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#b45309">JAK DZIAŁA?</text>
+            <text x="279" y="132" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">Wywołujesz funkcję 2 razy</text>
+            <text x="279" y="148" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">z małym krokiem h (np. 10⁻⁵):</text>
+            <rect x="279" y="158" width="202" height="26" rx="6" fill="#ffffff" stroke="#fde68a" />
+            <text x="380" y="175" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#b45309">(g(x + h) − g(x − h)) / (2h)</text>
+
+            <text x="279" y="206" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#b45309">DOKŁADNOŚĆ</text>
+            <text x="279" y="224" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#d97706">Ograniczona (~10⁻¹¹, litera V!)</text>
+
+            <text x="279" y="252" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#b45309">KIEDY UŻYWAĆ?</text>
+            <text x="279" y="270" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">Gdy funkcja to „czarna skrzynka”</text>
+            <text x="279" y="286" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">albo do szybkiego testowania</text>
+            <text x="279" y="302" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">własnych pochodnych (gradcheck).</text>
+
+            <!-- KARTA 3: Automatyczna (Dual / Autograd) -->
+            <rect x="512" y="48" width="230" height="270" rx="12" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="2" />
+            <rect x="512" y="48" width="230" height="44" rx="12" fill="#7c3aed" />
+            <rect x="512" y="76" width="230" height="16" fill="#7c3aed" />
+            <text x="627" y="75" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#ffffff">3. Automatyczna (Dual)</text>
+
+            <text x="526" y="114" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#6d28d9">JAK DZIAŁA?</text>
+            <text x="526" y="132" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">Każda liczba niesie parę:</text>
+            <text x="526" y="148" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">(wartość, pochodna) krok po kroku:</text>
+            <rect x="526" y="158" width="202" height="26" rx="6" fill="#ffffff" stroke="#ddd6fe" />
+            <text x="627" y="175" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#6d28d9">g(Dual(x, 1.0)).deriv</text>
+
+            <text x="526" y="206" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#6d28d9">DOKŁADNOŚĆ</text>
+            <text x="526" y="224" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#16a34a">Pełna (~10⁻¹⁶, brak błędu h!)</text>
+
+            <text x="526" y="252" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#6d28d9">KIEDY UŻYWAĆ?</text>
+            <text x="526" y="270" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">Król w AI! Wystarczy kod funkcji</text>
+            <text x="526" y="286" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">(nawet z pętlami i if-ami).</text>
+            <text x="526" y="302" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">Podstawa PyTorch (autograd)!</text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 2:</strong> Zestawienie trzech metod liczenia pochodnej. W kursie PySI (<code>lab02 ex04</code>)
+            dla $g(x) = \sin(x) \cdot e^{-x}$ w $x = 1{,}5$ schemat centralny daje błąd $3{,}9 \cdot 10^{-12}$, a klasa
+            <code>Dual</code> aż $2{,}8 \cdot 10^{-17}$ — czyli dokładnie tyle samo, co wzór analityczny z kartki!
+          </figcaption>
+        </figure>
+
+        <h3>Jak działa magia liczb <code>Dual</code>? Zobacz na malutkich liczbach!</h3>
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: plecak z dwiema przegródkami</div>
+          <p>
+            Zamiast wysyłać przez kod funkcji samą liczbę $x$, wysyłasz mały <strong>plecak z dwiema przegródkami</strong>:
+            <code>Dual(wartość, pochodna)</code>. Na starcie wkładasz zmienną $x$ jako <code>Dual(x, 1)</code> (bo pochodna $x$ po $x$ to $1$),
+            a każdą zwykłą stałą $c$ jako <code>Dual(c, 0)</code> (bo stała się nie zmienia, jej pochodna to $0$).
+            Każde dodawanie, mnożenie czy <code>sin</code> po drodze aktualizuje obie przegródki naraz według zwykłych reguł z Sesji 2!
+          </p>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: $f(x) = (x + 2)(x + 1)$ w punkcie $x = 3$</div>
+          <p>
+            Nie wyprowadzamy żadnego wzoru na $f'(x)$! Wkładamy po prostu <code>Dual(3, 1)</code> do zwykłego kodu funkcji:
+          </p>
+          <ol>
+            <li>Pierwszy nawias: <code>x + 2</code> = <code>Dual(3, 1) + Dual(2, 0)</code> = <strong><code>Dual(5, 1)</code></strong> (wartość $5$, pochodna $1 + 0 = 1$).</li>
+            <li>Drugi nawias: <code>x + 1</code> = <code>Dual(3, 1) + Dual(1, 0)</code> = <strong><code>Dual(4, 1)</code></strong> (wartość $4$, pochodna $1 + 0 = 1$).</li>
+            <li>Mnożenie (reguła iloczynu: $(u \cdot v)' = u \cdot v' + u' \cdot v$):
+              <ul>
+                <li>wartość: $5 \cdot 4 = \mathbf{20}$,</li>
+                <li>pochodna: $5 \cdot 1 + 1 \cdot 4 = \mathbf{9}$!</li>
+              </ul>
+            </li>
+          </ol>
+          <p>
+            Sprawdź ręcznie: $f(x) = x^2 + 3x + 2 \implies f'(x) = 2x + 3$, dla $x = 3$: $f(3) = 20$ i $f'(3) = 9$.
+            <strong>Idealnie dokładnie, bez kroku $h$, bez błędu obcięcia i bez ręcznego rozpisywania wzoru!</strong>
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Co z tego używa PyTorch w prawdziwych sieciach neuronowych?</div>
+          <p>
+            Klasa <code>Dual</code> z Twojego <code>lab02 ex04</code> to tzw. <strong>tryb w przód</strong> (<em>forward-mode</em>)
+            różniczkowania automatycznego — świetny, gdy mamy mało zmiennych wejściowych (np. jedno $x$).
+            Prawdziwa sieć neuronowa ma jednak miliony wag i tylko jedną liczbę na końcu (błąd/stratę), dlatego
+            <code>torch.autograd</code> w PyTorch (<code>lab05</code>) używa sprytnego kuzyna — <strong>trybu wstecznego</strong>
+            (<em>reverse-mode / backpropagation</em>), który za jednym przebiegiem liczy dokładne pochodne po wszystkich milionach wag naraz!
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 7: Interaktywne sprawdzenia wiedzy (pytania 3, 4, 5 z 5)  -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="quiz">
+        <h2>7. Sprawdź, czy już to czujesz (kolejne 3 pytania)</h2>
+
+        <!-- Pytanie 3 z 5 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 z 5 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Dlaczego w Pythonie wyrażenie <code>1e16 + 1.0 == 1e16</code> zwraca <code>True</code>?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie — limit maksymalnej liczby float64 to dopiero ok. 1,8 · 10³⁰⁸ (overflow). Tutaj liczba 10¹⁶ jest zupełnie bezpieczna i ma jeszcze gigantyczny zapas!">
+              A) Ponieważ nastąpił nadmiar (<em>overflow</em>) — $10^{16}$ to największa liczba <code>float</code>.
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Strzał w dziesiątkę! Przy x = 10¹⁶ kolejne „szczeble drabiny” float64 stoją w odległości ulp(1e16) = 2,0. Dodanie 1,0 trafia dokładnie w połowę dziury między 10¹⁶ a 10¹⁶ + 2 i zaokrągla się z powrotem do parzystego 10¹⁶.">
+              B) Ponieważ przy tak dużej liczbie odstęp między sąsiednimi liczbami <code>float64</code> wynosi aż $2{,}0$, więc $+1{,}0$ wpada w „dziurę” i zaokrągla się z powrotem do $10^{16}$.
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Python obsługuje dodawanie float + float bez problemu — winna jest skończona liczba 53 bitów znaczących w IEEE 754.">
+              C) Ponieważ Python ignoruje dodawanie jedynki do liczb w notacji wykładniczej <code>1e16</code>.
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 z 5 (Otwarte z podpowiedzią i odpowiedzią) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 4 z 5 • Pomyśl chwilkę</span>
+          <p class="check-question">
+            Zmniejszasz krok $h$ dokładnie <strong>10 razy</strong> (np. z $10^{-2}$ na $10^{-3}$), znajdując się jeszcze
+            po prawej stronie litery „V” (w strefie błędu obcięcia). Około ile razy zmaleje błąd w schemacie w przód,
+            a ile razy w schemacie centralnym?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-4">
+            Spójrz na rząd obu metod: schemat w przód ma błąd $O(h^1)$, a schemat centralny $O(h^2)$.
+            Podstaw $\frac{h}{10}$ w miejsce $h$ do obu wyrażeń!
+          </div>
+          <div class="reveal-panel" id="ans-4">
+            <strong>Odpowiedź:</strong>
+            <ul>
+              <li>W schemacie <strong>w przód</strong> ($O(h)$): błąd zmaleje ok. <strong>10 razy</strong> (bo $(1/10)^1 = 1/10$).</li>
+              <li>W schemacie <strong>centralnym</strong> ($O(h^2)$): błąd zmaleje aż ok. <strong>100 razy</strong> (bo $(1/10)^2 = 1/100$)!</li>
+            </ul>
+            Właśnie dlatego na wykresie log-log prawa gałąź schematu centralnego jest dwukrotnie bardziej stroma (nachylenie $2$ zamiast $1$).
+          </div>
+        </div>
+
+        <!-- Pytanie 5 z 5 (Otwarte z podpowiedzią i odpowiedzią) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 z 5 • Złap intuicję <code>Dual</code></span>
+          <p class="check-question">
+            Masz funkcję $f(x) = x \cdot x + 5$ i chcesz policzyć jej wartość oraz pochodną w punkcie $x = 4$ za pomocą
+            różniczkowania automatycznego (<code>Dual</code>). Jaką parę włożysz na wejście i jaką parę <code>Dual(wartość, pochodna)</code> dostaniesz na wyjściu?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-5">
+            Zmienna $x$ startuje jako <code>Dual(4, 1)</code>, a stała $5$ to <code>Dual(5, 0)</code>.
+            Przypomnij sobie regułę iloczynu: <code>Dual(a, a') * Dual(b, b') = Dual(a·b, a·b' + a'·b)</code>.
+          </div>
+          <div class="reveal-panel" id="ans-5">
+            <strong>Odpowiedź:</strong>
+            <ol>
+              <li>Wejście: <code>Dual(4, 1)</code>.</li>
+              <li>Mnożenie <code>Dual(4, 1) * Dual(4, 1)</code> = <code>Dual(4·4, 4·1 + 1·4)</code> = <code>Dual(16, 8)</code>.</li>
+              <li>Dodanie stałej <code>+ Dual(5, 0)</code> daje wynik końcowy: <strong><code>Dual(21, 8)</code></strong>!</li>
+            </ol>
+            Sprawdzenie: $f(4) = 4^2 + 5 = 21$ oraz $f'(x) = 2x \implies f'(4) = 8$. Pełna dokładność bez kroku $h$!
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 8: Słowniczek „z matematycznego na polski”                -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>8. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Arytmetyka <code>float</code> (IEEE 754)</strong></td>
+              <td>Komputerowy sposób zapisu liczb z przecinkiem o skończonej liczbie ~16 cyfr znaczących — gęsty przy zerze, coraz rzadszy dla dużych liczb.</td>
+              <td><code>float64</code> (53 bity znaczące)</td>
+            </tr>
+            <tr>
+              <td><strong>Precyzja maszynowa (<em>machine epsilon</em>)</strong></td>
+              <td>Odstęp od $1{,}0$ do najbliższej kolejnej liczby <code>float</code>; wyznacza rząd względnego błędu zaokrąglenia.</td>
+              <td>$\varepsilon = 2^{-52} \approx 2{,}22 \cdot 10^{-16}$</td>
+            </tr>
+            <tr>
+              <td><strong><code>ulp(x)</code> (<em>unit in the last place</em>)</strong></td>
+              <td>Wielkość „dziury” między liczbą $x$ a jej najbliższym sąsiadem w pamięci komputera.</td>
+              <td><code>ulp(1)</code> $\approx 2{,}2\cdot 10^{-16}$, <code>ulp(1e16)</code> $= 2{,}0$</td>
+            </tr>
+            <tr>
+              <td><strong>Nadmiar (<em>overflow</em>) / niedomiar (<em>underflow</em>)</strong></td>
+              <td>Przebicie sufitu pamięci (za duża liczba → <code>OverflowError</code>/<code>inf</code>) lub spadek pod podłogę (za mała → znika do <code>0.0</code>).</td>
+              <td><code>exp(710)</code> / <code>exp(-746)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Katastrofalne znoszenie cyfr</strong></td>
+              <td>„Ważenie kapitana na wielkim statku” — odejmowanie dwóch prawie równych, lekko niedokładnych liczb zostawia niemal sam szum.</td>
+              <td><code>1 - cos(1e-8) == 0.0</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wskaźnik uwarunkowania</strong></td>
+              <td>„Nerwowość” samego pytania: ile razy większy będzie błąd względny wyniku niż błąd względny danych wejściowych.</td>
+              <td>$\kappa_f(x) = \left|\frac{x f'(x)}{f(x)}\right|$</td>
+            </tr>
+            <tr>
+              <td><strong>Schemat w przód vs centralny</strong></td>
+              <td>Przybliżanie pochodnej krokiem w prawo (rząd $1$, $O(h)$) albo symetrycznie w lewo i prawo jak waga szalkowa (rząd $2$, $O(h^2)$).</td>
+              <td>$\frac{f(x+h)-f(x)}{h}$ vs $\frac{f(x+h)-f(x-h)}{2h}$</td>
+            </tr>
+            <tr>
+              <td><strong>Błąd obcięcia vs błąd zaokrągleń</strong></td>
+              <td>Dwie walczące siły z litery „V”: za duże $h$ nie widzi krzywizny ($C h^p$), a za małe $h$ wzmacnia znoszenie cyfr ($\varepsilon|f|/h$).</td>
+              <td>$E(h) \approx C h^p + \frac{\varepsilon|f(x)|}{h}$</td>
+            </tr>
+            <tr>
+              <td><strong>Krok optymalny ($h_{\text{opt}}$)</strong></td>
+              <td>Złoty środek u dołu litery „V”, dający najmniejszy możliwy błąd w różniczkowaniu numerycznym.</td>
+              <td>W przód: $\sqrt{\varepsilon} \approx 10^{-8}$; Centralny: $\sqrt[3]{\varepsilon} \approx 10^{-5}$</td>
+            </tr>
+            <tr>
+              <td><strong>Różniczkowanie automatyczne (<code>Dual</code>)</strong></td>
+              <td>Liczenie dokładnej pochodnej prosto z kodu przez noszenie par <code>(wartość, pochodna)</code> — bez kroku $h$ i bez błędu obcięcia!</td>
+              <td><code>Dual(x, 1.0)</code>, <code>torch.autograd</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 04!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli coś wciąż jest mętne — zapytaj mnie w czacie, wytłumaczę jeszcze prościej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_03.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 03: Wzór Taylora, notacja O(h^p) i metoda Newtona</strong>
+        </a>
+        <a class="nav-next" href="sesja_05.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 05: Wektory, kąty, normy i klasyfikator kNN</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    /* =====================================================================
+       Interaktywny widget Sesji 04:
+       Prawdziwy eksperyment float64 — wykres litery "V" dla pochodnej sin(1)
+       ===================================================================== */
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("v-canvas");
+      var slider = document.getElementById("v-slider");
+      var kValEl = document.getElementById("v-k-val");
+      var hValEl = document.getElementById("v-h-val");
+      var readoutEl = document.getElementById("v-readout");
+      if (!canvas || !slider) return;
+
+      var ctx = canvas.getContext("2d");
+      var W = canvas.width;
+      var H = canvas.height;
+      var x0 = 1.0;
+      var exact = Math.cos(x0);
+      var EPS = Number.EPSILON; // 2^-52 ≈ 2.220446049250313e-16
+
+      // Prekalkulacja krzywej tła dla k od 1 do 15 (co 0.25)
+      var bgPoints = [];
+      for (var kk = 1.0; kk <= 15.001; kk += 0.25) {
+        var hh = Math.pow(10, -kk);
+        var fFwd = (Math.sin(x0 + hh) - Math.sin(x0)) / hh;
+        var fCtr = (Math.sin(x0 + hh) - Math.sin(x0 - hh)) / (2.0 * hh);
+        var eFwd = Math.max(Math.abs(fFwd - exact), 1e-15);
+        var eCtr = Math.max(Math.abs(fCtr - exact), 1e-15);
+        bgPoints.push({ k: kk, h: hh, eFwd: eFwd, eCtr: eCtr });
+      }
+
+      // Zakresy wykresu (oś X: log10(h) = -k od -15 do -1; oś Y: log10(err) od -13 do 0)
+      var pad = { left: 68, right: 24, top: 34, bottom: 48 };
+      var plotW = W - pad.left - pad.right;
+      var plotH = H - pad.top - pad.bottom;
+
+      function xFromLogH(logH) {
+        // logH in [-15, -1]
+        return pad.left + ((logH - (-15)) / (-1 - (-15))) * plotW;
+      }
+
+      function yFromLogE(logE) {
+        // logE in [-13, 0]
+        var clamped = Math.max(-13, Math.min(0, logE));
+        return pad.top + ((0 - clamped) / (0 - (-13))) * plotH;
+      }
+
+      function fmtSci(val) {
+        if (val === 0) return "0 (dokładne!)";
+        return val.toExponential(2);
+      }
+
+      function goodDigits(err) {
+        if (err <= 0) return 16;
+        if (err >= 1) return 0;
+        return Math.max(0, Math.min(16, Math.floor(-Math.log10(err))));
+      }
+
+      function draw(kSelected) {
+        var h = Math.pow(10, -kSelected);
+        var fwd = (Math.sin(x0 + h) - Math.sin(x0)) / h;
+        var ctr = (Math.sin(x0 + h) - Math.sin(x0 - h)) / (2.0 * h);
+        var errFwd = Math.abs(fwd - exact);
+        var errCtr = Math.abs(ctr - exact);
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Kolorowe strefy tła
+        var xM8 = xFromLogH(-8);
+        var xM5 = xFromLogH(-5);
+        ctx.fillStyle = "rgba(254, 226, 226, 0.45)";
+        ctx.fillRect(pad.left, pad.top, xM8 - pad.left, plotH);
+        ctx.fillStyle = "rgba(220, 252, 231, 0.45)";
+        ctx.fillRect(xM8, pad.top, xM5 - xM8, plotH);
+        ctx.fillStyle = "rgba(219, 234, 254, 0.42)";
+        ctx.fillRect(xM5, pad.top, pad.left + plotW - xM5, plotH);
+
+        // Siatka pionowa (k = 1, 3, 5, 7, 9, 11, 13, 15)
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = "#475569";
+        ctx.textAlign = "center";
+        for (var logH = -15; logH <= -1; logH += 2) {
+          var gx = xFromLogH(logH);
+          ctx.beginPath();
+          ctx.moveTo(gx, pad.top);
+          ctx.lineTo(gx, pad.top + plotH);
+          ctx.stroke();
+          ctx.fillText("10^" + logH, gx, pad.top + plotH + 17);
+        }
+
+        // Siatka pozioma (logE = 0, -2, -4, ..., -12)
+        ctx.textAlign = "right";
+        for (var logE = 0; logE >= -12; logE -= 2) {
+          var gy = yFromLogE(logE);
+          ctx.beginPath();
+          ctx.moveTo(pad.left, gy);
+          ctx.lineTo(pad.left + plotW, gy);
+          ctx.stroke();
+          ctx.fillText("10^" + logE, pad.left - 8, gy + 4);
+        }
+
+        // Etykiety stref u góry
+        ctx.font = "bold 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#dc2626";
+        ctx.fillText("Błąd zaokrągleń (za małe h)", (pad.left + xM8) / 2, pad.top + 16);
+        ctx.fillStyle = "#15803d";
+        ctx.fillText("Optimum", (xM8 + xM5) / 2, pad.top + 16);
+        ctx.fillStyle = "#1d4ed8";
+        ctx.fillText("Błąd obcięcia (za duże h)", (xM5 + pad.left + plotW) / 2, pad.top + 16);
+
+        // Osie główne
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, pad.top);
+        ctx.lineTo(pad.left, pad.top + plotH);
+        ctx.lineTo(pad.left + plotW, pad.top + plotH);
+        ctx.stroke();
+
+        // Podpisy osi
+        ctx.fillStyle = "#1e293b";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Krok h (w lewo = coraz mniejszy krok)", pad.left + plotW / 2, H - 10);
+
+        ctx.save();
+        ctx.translate(16, pad.top + plotH / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText("Błąd bezwzględny (skala log)", 0, 0);
+        ctx.restore();
+
+        // Krzywa tła: w przód (niebieska)
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        bgPoints.forEach(function (pt, idx) {
+          var px = xFromLogH(-pt.k);
+          var py = yFromLogE(Math.log10(pt.eFwd));
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        // Krzywa tła: centralny (fioletowa)
+        ctx.strokeStyle = "#7c3aed";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        bgPoints.forEach(function (pt, idx) {
+          var px = xFromLogH(-pt.k);
+          var py = yFromLogE(Math.log10(pt.eCtr));
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        // Pionowa linia wybranego kroku h
+        var curX = xFromLogH(-kSelected);
+        ctx.save();
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(curX, pad.top);
+        ctx.lineTo(curX, pad.top + plotH);
+        ctx.stroke();
+        ctx.restore();
+
+        // Punkty aktualnego wyboru
+        var yFwd = yFromLogE(Math.log10(Math.max(errFwd, 1e-13)));
+        var yCtr = yFromLogE(Math.log10(Math.max(errCtr, 1e-13)));
+
+        // Kropka w przód
+        ctx.fillStyle = "#2563eb";
+        ctx.beginPath();
+        ctx.arc(curX, yFwd, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Kropka centralny
+        ctx.fillStyle = "#7c3aed";
+        ctx.beginPath();
+        ctx.arc(curX, yCtr, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Mini legenda w prawym górnym rogu
+        ctx.font = "bold 11.5px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#2563eb";
+        ctx.fillText("● W przód O(h)", pad.left + 10, pad.top - 12);
+        ctx.fillStyle = "#7c3aed";
+        ctx.fillText("● Centralny O(h²)", pad.left + 125, pad.top - 12);
+
+        // Aktualizacja etykiet i opisu po polsku
+        kValEl.textContent = kSelected.toFixed(1).replace(".0", "");
+        hValEl.textContent = h.toExponential(1);
+
+        var verdict = "";
+        if (kSelected <= 3.5) {
+          verdict = "<strong style='color:#2563eb'>🔵 Rządzi błąd obcięcia (krok za duży):</strong> krzywa sin(x) mocno się wygina na odcinku h. Schemat centralny już jest znacznie lepszy od schematu w przód, bo kasuje krzywiznę!";
+        } else if (kSelected > 3.5 && kSelected <= 6.0) {
+          verdict = "<strong style='color:#16a34a'>🟢 Złoty środek schematu centralnego (h ≈ 10⁻⁵):</strong> schemat centralny osiąga swoje dno (~11 dobrych cyfr!). Schemat w przód wciąż ma jeszcze spory błąd obcięcia.";
+        } else if (kSelected > 6.0 && kSelected <= 9.0) {
+          verdict = "<strong style='color:#0284c7'>🟡 Strefa przejściowa (opt. w przód ≈ 10⁻⁸):</strong> schemat w przód osiąga tu swoje najlepsze ~8 cyfr, ale schemat centralny JUŻ wspina się po lewej ścianie litery V — zaokrąglenia zaczynają mu szkodzić!";
+        } else if (kSelected > 9.0 && kSelected <= 13.5) {
+          verdict = "<strong style='color:#dc2626'>🔴 Rządzi błąd zaokrągleń (znoszenie cyfr!):</strong> sin(1+h) i sin(1) są prawie równe jak statek z kapitanem i bez niego! Odejmowanie zjada dobre cyfry, a dzielenie przez mikroskopijne h powiększa szum.";
+        } else {
+          verdict = "<strong style='color:#dc2626'>💥 Skrajna katastrofa precyzji!</strong> h jest już bliskie ε ≈ 2,2·10⁻¹⁶ — prawie wszystkie cyfry znaczące wyparowały, oba schematy dają bezużyteczny szum!";
+        }
+
+        readoutEl.innerHTML =
+          "<div style='margin-bottom:0.45rem;'>" +
+            "Dokładna pochodna <code>cos(1)</code> = <strong>" + exact.toFixed(14) + "</strong>" +
+          "</div>" +
+          "<div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:0.5rem; margin-bottom:0.6rem;'>" +
+            "<div style='padding:0.45rem 0.65rem; border-radius:7px; border:1px solid #bfdbfe; background:rgba(37,99,235,0.06);'>" +
+              "<strong style='color:#2563eb'>W przód:</strong> <code>" + fwd.toFixed(12) + "</code><br/>" +
+              "Błąd: <strong>" + fmtSci(errFwd) + "</strong> (ok. " + goodDigits(errFwd) + " dobrych cyfr)" +
+            "</div>" +
+            "<div style='padding:0.45rem 0.65rem; border-radius:7px; border:1px solid #ddd6fe; background:rgba(124,58,237,0.06);'>" +
+              "<strong style='color:#7c3aed'>Centralny:</strong> <code>" + ctr.toFixed(12) + "</code><br/>" +
+              "Błąd: <strong>" + fmtSci(errCtr) + "</strong> (ok. " + goodDigits(errCtr) + " dobrych cyfr)" +
+            "</div>" +
+          "</div>" +
+          "<div>" + verdict + "</div>";
+      }
+
+      slider.addEventListener("input", function () {
+        draw(parseFloat(slider.value));
+      });
+
+      document.querySelectorAll("[data-preset]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var val = parseFloat(btn.getAttribute("data-preset"));
+          slider.value = String(val);
+          draw(val);
+        });
+      });
+
+      draw(parseFloat(slider.value));
+    })();
+  </script>
+</body>
+</html>

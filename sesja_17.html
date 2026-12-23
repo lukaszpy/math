@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 17: Prawdopodobieństwo od zera — rozkłady, gęstość, dystrybuanta i dzwon Gaussa — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <style>
+    .code-block {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 0.95rem 1.15rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.87rem;
+      line-height: 1.55;
+      margin: 0.9rem 0;
+      border: 1px solid #334155;
+    }
+    .code-block .cm { color: #94a3b8; }
+    .code-block .kw { color: #93c5fd; font-weight: 600; }
+    .code-block .fn { color: #c4b5fd; }
+    .code-block .num { color: #86efac; }
+    .code-block .warn { color: #fca5a5; font-weight: 700; }
+    .mode-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0.6rem 0 0.85rem;
+      align-items: center;
+    }
+    .mode-btn {
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .mode-btn.is-active { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.85rem;
+      margin: 1rem 0;
+    }
+    .compare-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+    }
+    .compare-card h4 { margin: 0 0 0.4rem; font-size: 0.98rem; }
+    .compare-card p { margin: 0; font-size: 0.9rem; color: var(--text-muted); }
+  </style>
+</head>
+<body data-session-id="sesja_17">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Po co AI rachunek prawdopodobieństwa?</a></li>
+        <li><a href="#zmienna-i-pmf">2. Zmienna losowa i słupki szans (PMF)</a></li>
+        <li><a href="#pdf-cdf-kwantyl">3. Gęstość (PDF), dystrybuanta (CDF) i kwantyl</a></li>
+        <li><a href="#gauss-i-mieszanina">4. Dzwon Gaussa, histogram i mieszaniny</a></li>
+        <li><a href="#plac-zabaw">5. Pobaw się suwakiem: Dzwon Gaussa na żywo</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M4 + SI</span>
+          <span>Sesja 17</span>
+          <span>•</span>
+          <span>Zakres: M4-A1..A6, SI-11 • lab06</span>
+        </div>
+        <h1>Prawdopodobieństwo od zera: rozkłady, gęstość, dystrybuanta i dzwon Gaussa</h1>
+        <p class="lesson-lead">
+          Świat nie jest czarno-biały — model AI nigdy nie wie ze 100% pewnością, czy mail to spam ani ile milisekund zajmie odpowiedź serwera. Ta sesja tłumaczy od zera, jak matematyka pakuje niepewność i losowość w proste liczby, wykresy i obiekty <code>scipy.stats</code>.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>Czym jest <strong>zmienna losowa</strong> i jaka jest przepaść między słupkami <strong>PMF</strong> (dyskretne wyniki) a polem pod <strong>PDF</strong> (ciągłe pomiary — i dlaczego gęstość może przekraczać 1!).</li>
+            <li>Jak działa licznik <strong>dystrybuanty CDF</strong> ($F(x) = P(X \le x)$) oraz jak czytając go „na wspak” dostajemy <strong>kwantyl</strong> (np. czas odpowiedzi <code>p99</code> serwera).</li>
+            <li>Jak działa słynny <strong>dzwon Gaussa $\mathcal{N}(\mu, \sigma^2)$</strong> (reguła 68–95–99,7%), czym różni się <strong>mieszanina rozkładów</strong> od sumy oraz jakie pułapki czają się w <code>scipy.stats</code>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 1 -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Po co AI rachunek prawdopodobieństwa?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Prawdopodobieństwo</strong> to po prostu matematyczny licznik pewności (od 0 = niemożliwe do 1 = pewne), a <strong>rozkład</strong> to mapa, która mówi, które wyniki zdarzają się często, a które niemal nigdy.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: deska Galtona i miarka wzrostu</div>
+          <p>
+            Wyobraź sobie dwa różne rodzaje losowości, które znasz z życia:
+          </p>
+          <ol>
+            <li><strong>Rzut kostką (wyniki policzalne, skokowe):</strong> może wypaść <code>1, 2, 3, 4, 5</code> albo <code>6</code>. Nigdy nie wypadnie <code>3,47</code>. Każda konkretna ścianka ma swój „kawałek tortu” szansy — dokładnie $1/6$.</li>
+            <li><strong>Wzrost losowego przechodnia albo czas odpowiedzi serwera AI (wyniki ciągłe):</strong> ktoś może mieć <code>170,2 cm</code>, <code>170,24 cm</code> albo <code>170,2419 cm</code>. Możliwych liczb jest nieskończenie wiele! A jednak gdy zbierzemy tysiące kulek spadających przez kołki (tzw. <em>deska Galtona</em>) albo zmierzymy tysiąc osób, wyniki układają się w piękny, przewidywalny <strong>kształt dzwonu</strong>: najwięcej osób jest w okolicach średniej, a olbrzymy i bardzo niskie osoby są rzadkością.</li>
+          </ol>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s17_analogia_deszcz_dzwon.png" alt="Ilustracja analogii: kostki do gry, miarka wzrostu i deska Galtona z kulkami układającymi się w kształt dzwonu" />
+          <figcaption><strong>Rysunek 1:</strong> Losowość przybiera dwie główne twarze: policzalną (kostki — rozkład dyskretny) oraz ciągłą (wzrost, szum, kulki układające się w kształt dzwonu — rozkład ciągły).</figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Trzy święte zasady prawdopodobieństwa (aksjomaty)</div>
+          <div class="formula-display">$$P(A) \ge 0, \qquad P(\Omega) = 1, \qquad P(A \cup B) = P(A) + P(B) \text{ (gdy } A \text{ i } B \text{ się wykluczają)}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Szansa nigdy nie jest ujemna; coś z pełnej listy możliwości $\Omega$ musi się wydarzyć na 100% (= 1); a jeśli dwa wyniki nie mogą zajść jednocześnie (np. wyrzucenie <code>2</code> i <code>5</code> na jednej kostce), to szansę na „jedno LUB drugie” po prostu dodajemy.</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\Omega$ (omega)</strong> — zbiór wszystkich możliwych wyników (np. 36 par na dwóch kostkach)</div>
+            <div class="symbol-chip"><strong>$A \subseteq \Omega$</strong> — zdarzenie, czyli zbiór wyników, które nas interesują (np. „suma oczek = 8”)</div>
+            <div class="symbol-chip"><strong>$P(A)$</strong> — prawdopodobieństwo zdarzenia $A$, zawsze między $0$ a $1$</div>
+            <div class="symbol-chip"><strong>$P(A \mid B)$</strong> — szansa na $A$, gdy <em>już wiemy</em>, że zaszło $B$: $P(A \cap B) / P(B)$</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: dwie kostki i zawężenie świata</div>
+          <p>
+            Rzucamy dwiema uczciwymi kostkami. Wszystkich par $(i, j)$ jest dokładnie $6 \times 6 = 36$.
+          </p>
+          <ul>
+            <li><strong>Zdarzenie $A$ (suma = 8):</strong> pasują 5 par: $(2,6), (3,5), (4,4), (5,3), (6,2)$. Zatem $P(A) = 5/36 \approx 0{,}139$.</li>
+            <li><strong>Zdarzenie $B$ (na pierwszej kostce wypadła 6):</strong> pasuje 6 par: $(6,1), \dots, (6,6)$, więc $P(B) = 6/36 = 1/6$.</li>
+            <li><strong>Warunek $P(A \mid B)$ („jaka szansa na sumę 8, skoro pierwsza kostka pokazała 6?”):</strong> nasz świat kurczy się z 36 par do <strong>tylko 6 par</strong> zaczynających się od szóstki! Wśród nich tylko jedna para $(6,2)$ daje sumę 8. Więc $P(A \mid B) = 1/6 \approx 0{,}167$.</li>
+            <li>Ponieważ wiedza o $B$ zmieniła szansę na $A$ ($0{,}167 \neq 0{,}139$), zdarzenia $A$ i $B$ są <strong>zależne</strong>. Natomiast dla sumy 7 ($C$) w każdej kolumnie jest dokładnie jedna pasująca para, więc $P(C \mid B) = 1/6 = P(C)$ — zdarzenia $C$ i $B$ są <strong>niezależne</strong>!</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 2 -->
+      <section class="lesson-section" id="zmienna-i-pmf">
+        <h2>2. Zmienna losowa i słupki szans (PMF)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            <strong>Zmienna losowa $X$</strong> to tłumacz, który zamienia wynik losowania (np. „wypadł orzeł”, „klient kliknął reklamę”, „dwie kostki”) na <strong>zwykłą liczbę</strong>. Gdy możliwych liczb jest skończenie wiele (albo da się je ponumerować), rysujemy nad każdą z nich słupek szans — to jest <strong>PMF</strong> (funkcja prawdopodobieństwa).
+          </p>
+        </div>
+
+        <p>
+          W kursie PySI używamy <strong>wielkiej litery $X$</strong> na samą zmienną losową (czyli „przepis na wylosowanie liczby”), a <strong>małej litery $x$</strong> na konkretną liczbę, która już wypadła. Dla rozkładu dyskretnego zapis $p(x)$ oznacza po prostu $P(X = x)$ — wysokość słupka nad liczbą $x$. Wszystkie słupki razem muszą mieć łączną wysokość równą <strong>dokładnie $1$</strong> (100% tortu!).
+        </p>
+
+        <div class="compare-grid">
+          <div class="compare-card">
+            <h4>🪙 Rozkład Bernoulliego</h4>
+            <p><strong>Jedna próba Tak/Nie</strong> (np. jeden piksel zamalowany = 1 z szansą $\theta$, niezamalowany = 0 z szansą $1-\theta$).<br />W SciPy: <code>stats.bernoulli(theta)</code></p>
+          </div>
+          <div class="compare-card">
+            <h4>🎯 Rozkład dwumianowy (Binomial)</h4>
+            <p><strong>Liczba sukcesów w $n$ niezależnych rzutach</strong> (np. ile razy w 10 próbach z szansą $\theta=0{,}3$ trafiłeś w cel).<br />W SciPy: <code>stats.binom(n, theta)</code></p>
+          </div>
+          <div class="compare-card">
+            <h4>🏷️ Rozkład kategoryczny</h4>
+            <p><strong>Wybór 1 z $K$ etykiet</strong> (np. cyfra <code>0..9</code> z szansami $\theta_0, \dots, \theta_9$ sumującymi się do 1 — dokładnie to zwraca <em>Softmax</em> z Sesji 15!).<br />W NumPy: <code>rng.choice(K, p=theta)</code></p>
+          </div>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzór na rozkład dwumianowy (słupki PMF)</div>
+          <div class="formula-display">$$p(k) = P(X = k) = \binom{n}{k}\,\theta^k\,(1 - \theta)^{n - k}, \qquad k = 0, 1, \dots, n$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Szansa na dokładnie $k$ sukcesów w $n$ próbach to: <em>(ile jest sposobów ułożenia tych $k$ sukcesów w kolejce)</em> $\times$ <em>(szansa na $k$ sukcesów)</em> $\times$ <em>(szansa na $n-k$ porażek)</em>.</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\binom{n}{k}$</strong> — symbol Newtona („$n$ po $k$”): liczba sposobów wyboru $k$ miejsc spośród $n$</div>
+            <div class="symbol-chip"><strong>$\theta$</strong> — szansa sukcesu w jednej pojedynczej próbie (np. $0{,}3$)</div>
+            <div class="symbol-chip"><strong>$\theta^k$</strong> — szansa na $k$ sukcesów pod rząd (mnożymy, bo próby są niezależne)</div>
+            <div class="symbol-chip"><strong>$(1-\theta)^{n-k}$</strong> — szansa na pozostałe $n-k$ porażek</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: 3 rzuty monetą, jaka szansa na 2 orły?</div>
+          <p>
+            Mamy $n = 3$ rzuty uczciwą monetą ($\theta = 0{,}5$) i chcemy $k = 2$ orły:
+          </p>
+          <ul>
+            <li>Na ile sposobów mogą wypaść 2 orły w 3 rzutach? Na $\binom{3}{2} = 3$ sposoby: <code>(O,O,R)</code>, <code>(O,R,O)</code>, <code>(R,O,O)</code>.</li>
+            <li>Każda z tych sekwencji ma szansę $0{,}5^2 \cdot 0{,}5^1 = 0{,}125$.</li>
+            <li>Łącznie: $p(2) = 3 \cdot 0{,}125 = \mathbf{0{,}375}$ (czyli 37,5%).</li>
+          </ul>
+          <p>
+            A w kursowym przykładzie dla $n = 10, \theta = 0{,}3$: szansa na 3 sukcesy to $\binom{10}{3} \cdot 0{,}3^3 \cdot 0{,}7^7 = 120 \cdot 0{,}027 \cdot 0{,}08235 \approx \mathbf{0{,}267}$.
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Mały haczyk w rozkładach dyskretnych: $&lt;$ to NIE TO SAMO co $\le$!</div>
+          <p>
+            W rozkładzie dyskretnym (np. dwumianowym) pojedynczy punkt ma niezerowy słupek! Dlatego $P(X \le 3)$ wlicza słupek nad trójką ($0, 1, 2, 3$), a $P(X &lt; 3) = P(X \le 2)$ już go <strong>nie wlicza</strong>! Dla <code>stats.binom(10, 0.3)</code>: <code>cdf(3) = 0.650</code>, a <code>cdf(2) = 0.383</code> — różnica to dokładnie słupek <code>pmf(3) = 0.267</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- SEKCJA 3 -->
+      <section class="lesson-section" id="pdf-cdf-kwantyl">
+        <h2>3. Gęstość (PDF), dystrybuanta (CDF) i kwantyl</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            Dla wielkości ciągłych (wzrost, czas, temperatura) szansa trafienia w <em>dokładnie</em> jedną liczbę (np. równe <code>170,00000000... cm</code>) wynosi <strong>ZERO</strong>. Dlatego nie pytamy o pojedynczy punkt, tylko o <strong>przedział</strong> — a jego prawdopodobieństwo to <strong>POLE pod wykresem krzywej gęstości (PDF)</strong>.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: tarcza strzelecka i gęstość zaludnienia</div>
+          <p>
+            Wyobraź sobie mapę gęstości zaludnienia Polski. Jeśli zapytasz „ilu ludzi stoi w <em>dokładnie jednym matematycznym punkcie</em> o zerowej szerokości?”, odpowiedź brzmi 0. Ale gdy zaznaczysz na mapie kwadrat 10×10 km i pomnożysz jego powierzchnię przez gęstość zaludnienia, dostajesz liczbę mieszkańców! Dokładnie tak działa <strong>gęstość prawdopodobieństwa $p(x)$</strong>: mówi, jak ciasno „upakowana” jest szansa w okolicy $x$. Dopiero <strong>gęstość $\times$ szerokość przedziału = prawdopodobieństwo</strong>!
+          </p>
+        </div>
+
+        <!-- Schemat SVG: PMF vs PDF + ściągawka SciPy -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 285" role="img" aria-label="Porównanie PMF (słupki) i PDF (pole pod krzywą) oraz ściągawka metod scipy.stats">
+            <rect width="100%" height="100%" rx="12" fill="#ffffff" />
+            <text x="380" y="26" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#0f172a">Dyskretny (PMF) vs Ciągły (PDF) + 4 główne przyciski w scipy.stats</text>
+
+            <!-- Lewa karta: PMF -->
+            <rect x="20" y="42" width="348" height="145" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8" />
+            <text x="194" y="64" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#1e40af">Rozkład DYSKRETNY — funkcja PMF</text>
+            <!-- słupki -->
+            <line x1="55" y1="145" x2="330" y2="145" stroke="#475569" stroke-width="1.5" />
+            <rect x="75" y="122" width="28" height="23" rx="3" fill="#93c5fd" stroke="#2563eb" />
+            <rect x="120" y="95" width="28" height="50" rx="3" fill="#60a5fa" stroke="#2563eb" />
+            <rect x="165" y="80" width="28" height="65" rx="3" fill="#2563eb" />
+            <rect x="210" y="102" width="28" height="43" rx="3" fill="#60a5fa" stroke="#2563eb" />
+            <rect x="255" y="128" width="28" height="17" rx="3" fill="#93c5fd" stroke="#2563eb" />
+            <text x="194" y="165" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.2" font-weight="700" fill="#1e3a8a">Wysokość słupka = P(X = k) ∈ [0, 1]</text>
+            <text x="194" y="180" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">Suma wysokości wszystkich słupków = 1</text>
+
+            <!-- Prawa karta: PDF -->
+            <rect x="392" y="42" width="348" height="145" rx="10" fill="#faf5ff" stroke="#7c3aed" stroke-width="1.8" />
+            <text x="566" y="64" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#5b21b6">Rozkład CIĄGŁY — gęstość PDF</text>
+            <line x1="425" y1="145" x2="705" y2="145" stroke="#475569" stroke-width="1.5" />
+            <!-- pole pod dzwonem -->
+            <path d="M 525 145 L 525 102 C 545 84, 565 82, 585 95 L 585 145 Z" fill="#c4b5fd" opacity="0.7" />
+            <path d="M 435 144 C 480 143, 505 80, 560 80 C 615 80, 640 143, 695 144" fill="none" stroke="#7c3aed" stroke-width="2.6" />
+            <text x="555" y="129" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="800" fill="#4c1d95">POLE</text>
+            <text x="566" y="165" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.2" font-weight="700" fill="#5b21b6">POLE nad [a, b] = P(a &lt; X ≤ b) • p(x) może być &gt; 1!</text>
+            <text x="566" y="180" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">Całkowite pole pod krzywą = 1 • P(X = x) = 0</text>
+
+            <!-- Dolny pasek: 4 metody scipy.stats -->
+            <rect x="20" y="200" width="170" height="72" rx="9" fill="#f8fafc" stroke="#2563eb" stroke-width="1.5" />
+            <text x="105" y="220" text-anchor="middle" font-family="monospace" font-size="12.5" font-weight="800" fill="#1d4ed8">.pdf(x) / .pmf(k)</text>
+            <text x="105" y="239" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#334155">Wysokość krzywej gęstości</text>
+            <text x="105" y="255" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#334155">lub słupka szansy</text>
+
+            <rect x="204" y="200" width="170" height="72" rx="9" fill="#f8fafc" stroke="#7c3aed" stroke-width="1.5" />
+            <text x="289" y="220" text-anchor="middle" font-family="monospace" font-size="12.5" font-weight="800" fill="#6d28d9">.cdf(x)</text>
+            <text x="289" y="239" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#334155">Ile szansy uzbierało się</text>
+            <text x="289" y="255" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#334155">na lewo: P(X ≤ x)</text>
+
+            <rect x="388" y="200" width="170" height="72" rx="9" fill="#f8fafc" stroke="#16a34a" stroke-width="1.5" />
+            <text x="473" y="220" text-anchor="middle" font-family="monospace" font-size="12.5" font-weight="800" fill="#15803d">.ppf(alpha)</text>
+            <text x="473" y="239" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#334155">Kwantyl — odwrotność CDF:</text>
+            <text x="473" y="255" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#334155">próg dla np. 90% wyników</text>
+
+            <rect x="572" y="200" width="168" height="72" rx="9" fill="#f8fafc" stroke="#d97706" stroke-width="1.5" />
+            <text x="656" y="220" text-anchor="middle" font-family="monospace" font-size="12.5" font-weight="800" fill="#b45309">.rvs(size=N)</text>
+            <text x="656" y="239" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#334155">Wylosuj N przykładowych</text>
+            <text x="656" y="255" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#334155">liczb z tego rozkładu</text>
+          </svg>
+          <figcaption><strong>Schemat 1:</strong> Najważniejsze rozróżnienie w rachunku prawdopodobieństwa (PMF vs PDF) oraz 4 metody, których używasz w każdym zadaniu z <code>scipy.stats</code>.</figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Gęstość $p(x)$, Dystrybuanta $F(x)$ i Kwantyl $q_\alpha$</div>
+          <div class="formula-display">$$P(a &lt; X \le b) = \int_a^b p(x)\,dx = F(b) - F(a), \qquad F(x) = P(X \le x), \qquad q_\alpha = \min\{x : F(x) \ge \alpha\}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Dystrybuanta $F(x)$ to „licznik skumulowanej szansy od lewej” (rośnie od $0$ do $1$). Aby poznać szansę przedziału od $a$ do $b$, nie musisz liczyć całki ręcznie — wystarczy odjąć licznik w końcu od licznika na początku: $F(b) - F(a)$. A <strong>kwantyl $q_\alpha$</strong> zadaje pytanie na odwrót: <em>„jaki próg $x$ nie zostanie przekroczony w $\alpha$ przypadków?”</em> (np. dla $\alpha = 0{,}5$ to <strong>mediana</strong>, czyli dokładnie połowa wyników!). Ponadto pochodna dystrybuanty to gęstość: $F'(x) = p(x)$.</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$p(x)$ (PDF)</strong> — gęstość prawdopodobieństwa (w jednostkach $1/\text{jednostka } x$, np. $1/\text{cm}$)</div>
+            <div class="symbol-chip"><strong>$F(x)$ (CDF)</strong> — dystrybuanta: całkowite pole na lewo od $x$; zawsze rośnie od $0$ do $1$</div>
+            <div class="symbol-chip"><strong>$q_\alpha$ (<code>ppf</code>)</strong> — kwantyl rzędu $\alpha$ (dla ciągłych po prostu $F^{-1}(\alpha)$)</div>
+            <div class="symbol-chip"><strong><code>sf(x)</code></strong> — funkcja przeżycia $1 - F(x) = P(X &gt; x)$ („szansa przekroczenia progu”)</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s17_wykres_pmf_pdf_cdf.png" alt="Wykres gęstości PDF oraz dystrybuanty CDF z odczytem kwantyla dla rozkładu wykładniczego" />
+          <figcaption><strong>Wykres 1:</strong> Rozkład wykładniczy czasu oczekiwania (średnio 2 min, czyli $\lambda = 1/2$, w SciPy <code>stats.expon(scale=2.0)</code>). <strong>Lewo:</strong> pole pod gęstością między 1 a 2 minutą daje 23,9% szans. <strong>Prawo:</strong> ta sama liczba to różnica wysokości $F(2) - F(1)$ na dystrybuancie, a idąc poziomo od $0{,}9$ w prawo i w dół odczytujemy kwantyl $q_{0{,}9} \approx 4{,}61$ min.</figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ DWIE MEGA-PUŁAPKI, na których wykłada się połowa studentów!</div>
+          <ol>
+            <li><strong>„Gęstość nie może być większa od 1!” — FAŁSZ!</strong> Wyobraź sobie rozkład jednostajny na krótkim przedziale $[0, 0{,}25]$ (szerokość $1/4$). Skoro prostokąt pod wykresem musi mieć pole dokładnie $1$, to jego wysokość (gęstość!) musi wynosić $p(x) = 1 / 0{,}25 = \mathbf{4{,}0}$! Gęstość to NIE prawdopodobieństwo — ma nawet jednostkę (np. dla czasu w ms wynosi $0{,}0049\text{ ms}^{-1}$, a gdy zamienisz jednostki na sekundy, rośnie 1000 razy do $4{,}9\text{ s}^{-1}$!).</li>
+            <li><strong>Pułapka argumentów pozycyjnych w <code>scipy.stats</code>:</strong> W SciPy rozkłady mają parametry <code>loc</code> (przesunięcie) i <code>scale</code> (rozciągnięcie). Rozkład wykładniczy nie ma parametru kształtu, więc <code>stats.expon(2.0)</code> ustawia <code>loc=2.0</code> (przesuwa wykres w prawo o 2, dając średnią 3!), zamiast <code>scale=2.0</code>! <strong>Zawsze pisz nazwy parametrów jawnie:</strong> <code>stats.expon(scale=2.0)</code>, <code>stats.norm(loc=170, scale=8)</code>, <code>stats.gamma(a=2.0, scale=3.0)</code>!</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- SEKCJA 4 -->
+      <section class="lesson-section" id="gauss-i-mieszanina">
+        <h2>4. Dzwon Gaussa, histogram i mieszaniny rozkładów</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            <strong>Rozkład normalny (Gaussa) $\mathcal{N}(\mu, \sigma^2)$</strong> to król wszystkich rozkładów: symetryczny dzwon wyśrodkowany w $\mu$ o szerokości sterowanej przez $\sigma$. A gdy w danych masz <strong>kilka różnych grup naraz</strong> (np. dwa gatunki, dwie klasy w klasyfikatorze), łączysz kilka dzwonów w <strong>mieszaninę rozkładów</strong>.
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Anatomia dzwonu Gaussa $\mathcal{N}(\mu, \sigma^2)$ i standaryzacja</div>
+          <div class="formula-display">$$p(x) = \frac{1}{\sigma\sqrt{2\pi}} \exp\!\left(-\frac{(x - \mu)^2}{2\sigma^2}\right), \qquad Z = \frac{X - \mu}{\sigma} \sim \mathcal{N}(0, 1)$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Im dalej $x$ ucieka od środka $\mu$ (mierząc w jednostkach rozrzutu $\sigma$), tym kwadrat $(x-\mu)^2$ mocniej ciągnie wykładnik w dół i krzywa błyskawicznie opada ku zeru. Stała $\frac{1}{\sigma\sqrt{2\pi}}$ z przodu dba tylko o to, żeby całe pole pod dzwonem wynosiło równo $1$. Z kolei <strong>standaryzacja</strong> (odjęcie $\mu$ i podzielenie przez $\sigma$) sprowadza każdy dzwon do jednego uniwersalnego wzorca $\mathcal{N}(0, 1)$!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\mu$ (mi)</strong> — środek dzwonu (średnia i mediana zarazem), w SciPy: <code>loc</code></div>
+            <div class="symbol-chip"><strong>$\sigma$ (sigma)</strong> — odchylenie standardowe (szerokość dzwonu), w SciPy: <code>scale</code></div>
+            <div class="symbol-chip"><strong>$\sigma^2$</strong> — wariancja! <strong>Uwaga:</strong> w zapisie $\mathcal{N}(\mu, \sigma^2)$ jest kwadrat, a w Pythonie podajesz samo $\sigma$!</div>
+            <div class="symbol-chip"><strong>Reguła 68–95–99,7%</strong> — w $\mu \pm 1\sigma$ siedzi 68,3% wyników, w $\pm 2\sigma$: 95,4%, w $\pm 3\sigma$: 99,7%</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s17_wykres_gauss_mieszanina.png" alt="Dzwon Gaussa z regułą 68-95-99.7% oraz mieszanina dwóch rozkładów normalnych na tle histogramu" />
+          <figcaption><strong>Wykres 2:</strong> <strong>Lewo:</strong> Wzrost opisany rozkładem $\mathcal{N}(170, 8^2)$ — w pasie $170 \pm 8$ cm mieści się 68,3% populacji, a w $170 \pm 16$ cm już 95,4%. <strong>Prawo:</strong> Mieszanina $0{,}3\,\mathcal{N}(0, 1^2) + 0{,}7\,\mathcal{N}(5, 2^2)$ — z próby 5000 liczb rysujemy histogram (<code>density=True</code>, łączne pole = 1) i widać wyraźnie dwa szczyty!</figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Mieszanina rozkładów vs suma zmiennych — częste nieporozumienie!</div>
+          <p>
+            Jak wylosować liczbę z mieszaniny $0{,}3\,\mathcal{N}(0, 1^2) + 0{,}7\,\mathcal{N}(5, 2^2)$? W <strong>dwóch krokach</strong>:
+          </p>
+          <ol>
+            <li>Najpierw rzucasz „krzywą monetą”: z szansą 30% wybierasz grupę 0 (dzwon wokół <code>0</code>), a z szansą 70% grupę 1 (dzwon wokół <code>5</code>).</li>
+            <li>Dopiero potem losujesz liczbę z wybranego dzwonu.</li>
+          </ol>
+          <p>
+            Gęstość mieszaniny to suma ważona gęstości: $p(x) = 0{,}3\,p_0(x) + 0{,}7\,p_1(x)$ i ma <strong>dwa osobne szczyty</strong> (wariancja wynosi $8{,}35$). To <strong>zupełnie coś innego</strong> niż zmienna $0{,}3 X_0 + 0{,}7 X_1$, gdzie bierzesz po kawałku z obu naraz — ta druga ma tylko jeden wąski dzwon o wariancji $2{,}05$!
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoim lab06?</div>
+          <p>
+            W <code>lab06-workbook.ipynb</code> (<code>ex01</code>) modelujesz <strong>czas odpowiedzi serwera AI (latency)</strong> rozkładem logarytmicznie normalnym <code>stats.lognorm(s=0.8, scale=120.0)</code> i wyznaczasz SLA w rodzaju „99% żądań obsługujemy poniżej <code>latency.ppf(0.99)</code> ms”. Uważaj tam na 3 rzeczy:
+          </p>
+          <ul>
+            <li><strong>Zapis $\mathcal{N}(170, 8^2)$ a Python:</strong> w NumPy/SciPy/PyTorch jako drugi argument <code>scale</code> podajesz <code>8</code>, a NIE <code>64</code>! Jeśli napiszesz <code>stats.norm(170, 64)</code>, dostaniesz dzwon o szerokości 64 cm!</li>
+            <li><strong>Histogram a liczba słupków (<code>bins</code>):</strong> używaj <code>density=True</code>, by pole słupków sumowało się do 1 i dało się porównać z PDF. Za mało słupków (np. 5) zamazuje kształt krzywej, a za dużo (np. 200) sprawia, że w każdym słupku jest mało próbek $k$ i histogram jest poszarpany (względny szum $\approx 1/\sqrt{k}$). Dobrym punktem startowym jest <code>bins="auto"</code>.</li>
+            <li><strong>Mieszaniny w AI:</strong> <em>Gaussian Mixture Models</em> (<code>sklearn.mixture.GaussianMixture</code>) szukają ukrytych klastrów w danych, a w Zadaniu Domowym 4 mieszaniną opisuje się rozkład wyników decyzyjnych klasyfikatora dla dwóch klas.</li>
+          </ul>
+          <pre class="code-block"><span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">from</span> scipy <span class="kw">import</span> stats
+
+rng = np.random.<span class="fn">default_rng</span>(<span class="num">0</span>)                <span class="cm"># zawsze własny generator z ziarnem!</span>
+height = stats.<span class="fn">norm</span>(loc=<span class="num">170.0</span>, scale=<span class="num">8.0</span>)     <span class="cm"># N(170, 8^2) -> scale to sigma = 8!</span>
+p_mid = height.<span class="fn">cdf</span>(<span class="num">178</span>) - height.<span class="fn">cdf</span>(<span class="num">162</span>)     <span class="cm"># 0.6827 (przedział mu +- 1*sigma)</span>
+q_975 = height.<span class="fn">ppf</span>(<span class="num">0.975</span>)                     <span class="cm"># 185.68 cm (kwantyl 97.5%)</span>
+
+<span class="cm"># Mieszanina w 2 krokach bez pętli (lab06 A4):</span>
+comp = rng.<span class="fn">choice</span>(<span class="num">2</span>, size=<span class="num">5000</span>, p=[<span class="num">0.3</span>, <span class="num">0.7</span>])
+mix = rng.<span class="fn">normal</span>(np.<span class="fn">array</span>([<span class="num">0.0</span>, <span class="num">5.0</span>])[comp], np.<span class="fn">array</span>([<span class="num">1.0</span>, <span class="num">2.0</span>])[comp])</pre>
+        </div>
+      </section>
+
+      <!-- SEKCJA 5: WIDGET -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Pobaw się suwakiem — Dzwon Gaussa i pole szans na żywo</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Laboratorium Rozkładu Normalnego $\mathcal{N}(\mu, \sigma^2)$</span>
+          </div>
+          <p>
+            Zmieniaj środek dzwonu $\mu$, jego szerokość $\sigma$ oraz granice przedziału $[a, b]$. Zobacz na żywo, jak zmienia się <strong>pole pod krzywą (prawdopodobieństwo)</strong>, jak wysokość gęstości $p(\mu)$ może przekroczyć <code>1,0</code> (spróbuj zmniejszyć $\sigma$ poniżej $0{,}4$!) i co wypisze <code>scipy.stats</code>.
+          </p>
+          <div class="mode-bar">
+            <button class="mode-btn is-active" type="button" data-s17-preset="height">📏 Wzrost N(170, 8²)</button>
+            <button class="mode-btn" type="button" data-s17-preset="std">📐 Standardowy N(0, 1²)</button>
+            <button class="mode-btn" type="button" data-s17-preset="narrow">🚀 Wąski szczyt (gęstość &gt; 1!)</button>
+          </div>
+          <div class="widget-controls">
+            <label>
+              Środek $\mu$: <strong id="s17-val-mu">0.0</strong>
+              <input id="s17-mu" type="range" min="-3" max="3" step="0.1" value="0.0" />
+            </label>
+            <label>
+              Szerokość $\sigma$: <strong id="s17-val-sig">1.00</strong>
+              <input id="s17-sig" type="range" min="0.2" max="2.5" step="0.05" value="1.0" />
+            </label>
+            <label>
+              Lewy brzeg $a$: <strong id="s17-val-a">-1.0</strong>
+              <input id="s17-a" type="range" min="-5" max="5" step="0.1" value="-1.0" />
+            </label>
+            <label>
+              Prawy brzeg $b$: <strong id="s17-val-b">1.0</strong>
+              <input id="s17-b" type="range" min="-5" max="5" step="0.1" value="1.0" />
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="s17-canvas" width="680" height="310"></canvas>
+          </div>
+          <div class="widget-readout" id="s17-readout">Przesuń suwaki, aby zbadać gęstość PDF i pole prawdopodobieństwa.</div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 6: QUIZ -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz</h2>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Klasyczna pułapka</span>
+          <p class="check-question">Zmienna losowa $X$ ma rozkład jednostajny na krótkim przedziale $[0, 0{,}25]$. Ile wynosi jej gęstość $p(0{,}1)$ i czy to nie przeczy zasadzie, że prawdopodobieństwo nie przekracza 1?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie! Gęstość to NIE prawdopodobieństwo — gdyby na przedziale szerokości 0,25 wysokość wynosiła 0,25, pole pod wykresem wyniosłoby tylko 0,0625 zamiast 1.">A) $p(0{,}1) = 0{,}25$, bo gęstość nigdy nie może przekroczyć 1.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Pole prostokąta o podstawie 0,25 musi być równe 1, więc wysokość (gęstość) to 1 / 0,25 = 4. Nie łamie to aksjomatów, bo prawdopodobieństwem jest dopiero POLE (gęstość × szerokość przedziału), a nie sama wysokość.">B) $p(0{,}1) = 4$, i to w pełni poprawne — prawdopodobieństwem jest dopiero pole pod wykresem, a całe pole to $0{,}25 \cdot 4 = 1$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Prawdopodobieństwo P(X = 0,1) rzeczywiście wynosi 0 dla rozkładu ciągłego, ale gęstość p(0,1) jest tu wyraźnie dodatnia (równa 4)!">C) $p(0{,}1) = 0$, bo w rozkładzie ciągłym pojedynczy punkt ma zerową gęstość.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Pułapka z lab06 (SciPy)</span>
+          <p class="check-question">Chcesz utworzyć w SciPy rozkład normalny zapisany w notatkach wykładowych jako $\mathcal{N}(170, 64)$ (średnia 170 cm, wariancja 64 cm²). Które wywołanie jest poprawne?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Uwaga! W SciPy parametr scale to odchylenie standardowe σ, a nie wariancja σ². Wywołanie stats.norm(170, 64) stworzyłoby rozkład N(170, 64²), czyli o ogromnym rozrzucie ±64 cm!">A) <code>stats.norm(loc=170, scale=64)</code></button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! W zapisie matematycznym drugim parametrem jest wariancja σ² = 64 = 8², natomiast wszystkie biblioteki (SciPy, NumPy, PyTorch) przyjmują jako scale odchylenie standardowe σ = √64 = 8.">B) <code>stats.norm(loc=170, scale=8)</code></button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Pierwszy parametr w stats.norm to loc (średnia μ), a drugi to scale (odchylenie σ). Odwrotna kolejność dałaby średnią 8 i rozrzut 170!">C) <code>stats.norm(8, 170)</code></button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Pułapka z <code>stats.expon</code></span>
+          <p class="check-question">Napisałeś w Pythonie <code>wait = stats.expon(2.0)</code> z myślą o rozkładzie wykładniczym ze średnim czasem czekania 2 minuty. Co faktycznie dostałeś?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Niestety nie! Rozkład wykładniczy w SciPy nie ma parametru kształtu, więc pierwszy argument bez nazwy trafia do loc (przesunięcie), a scale zostaje domyślnie równe 1!">A) Rozkład wykładniczy o średniej 2 minuty — wszystko działa świetnie.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Strzał w dziesiątkę! Pierwszy argument pozycyjny trafił do loc=2.0 (wszystkie czasy ≥ 2 min) przy domyślnym scale=1.0, więc średnia to 2 + 1 = 3. Żeby mieć średnią 2 od zera, trzeba zawsze pisać z nazwą: stats.expon(scale=2.0).">B) Rozkład przesunięty w prawo o 2 (<code>loc=2.0, scale=1.0</code>), którego średnia wynosi 3 minuty!</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Niestety SciPy nie zgłasza żadnego błędu ani ostrzeżenia — po cichu liczy ze złym rozkładem! Dlatego zawsze warto podawać argumenty po nazwie.">C) Błąd <code>TypeError</code>, bo <code>stats.expon</code> wymaga nazwy parametru.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 4 • Mieszanina vs suma</span>
+          <p class="check-question">Mamy dwa dzwony: $X_0 \sim \mathcal{N}(0, 1^2)$ i $X_1 \sim \mathcal{N}(10, 1^2)$. Jak wygląda rozkład ich <strong>mieszaniny</strong> $0{,}5\,p_0(x) + 0{,}5\,p_1(x)$ w porównaniu do uśrednienia $0{,}5 X_0 + 0{,}5 X_1$?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Świetnie! W mieszaninie każda wylosowana liczba pochodzi w całości albo z okolic 0, albo z okolic 10 — dlatego powstają dwa wyraźne garby. Natomiast 0,5 X₀ + 0,5 X₁ bierze średnią z obu naraz i daje jeden wąski dzwon dokładnie pośrodku (wokół 5).">A) Mieszanina ma dwa osobne szczyty (przy 0 i przy 10), a suma $0{,}5 X_0 + 0{,}5 X_1$ ma jeden wąski szczyt pośrodku (przy 5).</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Mają tę samą średnią (5), ale zupełnie inne kształty i wariancje! Mieszanina losuje składową w kroku 1, a nie uśrednia wartości.">B) Oba rozkłady są identyczne, bo mają taką samą średnią równą 5.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Jest dokładnie na odwrót — to mieszanina zachowuje oba skupiska (w 0 i w 10), więc ma ogromną wariancję i dwa szczyty.">C) Mieszanina ma jeden szczyt przy 5, a suma ma dwa szczyty przy 0 i 10.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę (z lab06)</span>
+          <p class="check-question">Czas odpowiedzi serwisu AI opisuje rozkład <code>latency</code> z <code>scipy.stats</code>. Szef pyta Cię o dwie liczby: (1) jaki odsetek zapytań mieści się między 60 ms a 300 ms oraz (2) poniżej jakiego czasu w ms mieści się 99% wszystkich zapytań (tzw. <code>p99</code>). Jakich metod obiektu <code>latency</code> użyjesz?</p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="s17-hint-1" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="s17-ans-1" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="s17-hint-1">
+            Prawdopodobieństwo przedziału $(a, b]$ to różnica dystrybuant $F(b) - F(a)$. Pytanie o próg dla 99% wyników to pytanie o kwantyl rzędu $0{,}99$ (odwrotność dystrybuanty).
+          </div>
+          <div class="reveal-panel" id="s17-ans-1">
+            1) Odsetek w przedziale $(60, 300]$: <code>latency.cdf(300.0) - latency.cdf(60.0)</code>.<br />
+            2) Czas <code>p99</code> (kwantyl 99%): <code>latency.ppf(0.99)</code>.<br />
+            <em>Bonus:</em> gdy pytamy o odsetek przekraczający 500 ms (czyli $P(X &gt; 500)$), najdokładniej użyć <code>latency.sf(500.0)</code> (= $1 - F(500)$, bez utraty cyfr znaczących przy odejmowaniu od 1!).
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 7: SŁOWNICZEK -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład w Pythonie</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Zmienna losowa</strong><br />(<em>random variable</em>)</td>
+              <td>Tłumacz zamieniający wynik losowego zdarzenia na liczbę (np. sumę oczek na dwóch kostkach).</td>
+              <td>$X \colon \Omega \to \mathbb{R}$</td>
+            </tr>
+            <tr>
+              <td><strong>Funkcja prawdopodobieństwa (PMF)</strong></td>
+              <td>Wysokość słupków szans dla rozkładu dyskretnego (policzalnego). Suma wszystkich słupków = 1.</td>
+              <td>$p(k) = P(X=k)$, <code>.pmf(k)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Gęstość prawdopodobieństwa (PDF)</strong></td>
+              <td>Krzywa dla rozkładu ciągłego. Szansa to <strong>pole</strong> pod nią — sama wysokość może być $&gt; 1$!</td>
+              <td>$p(x) \ge 0$, $\int p(x)\,dx = 1$, <code>.pdf(x)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Dystrybuanta (CDF)</strong></td>
+              <td>Licznik „ile szansy uzbierało się od $-\infty$ do $x$”. Pozwala liczyć przedziały bez całek: $F(b)-F(a)$.</td>
+              <td>$F(x) = P(X \le x)$, <code>.cdf(x)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Kwantyl rzędu $\alpha$</strong><br />(<em>quantile</em>)</td>
+              <td>Próg, którego nie przekracza co najmniej $\alpha$ wyników (dla $\alpha=0{,}5$ to mediana).</td>
+              <td>$q_\alpha = F^{-1}(\alpha)$, <code>.ppf(alpha)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Rozkład normalny (Gaussa)</strong></td>
+              <td>Symetryczny dzwon o środku $\mu$ i szerokości $\sigma$ (reguła 68–95–99,7%).</td>
+              <td>$\mathcal{N}(\mu, \sigma^2)$, <code>stats.norm(loc=mu, scale=sigma)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Standaryzacja</strong></td>
+              <td>Przesunięcie środka do 0 i przeskalowanie szerokości do 1, żeby każdy dzwon zamienić w $\mathcal{N}(0, 1)$.</td>
+              <td>$Z = (X - \mu) / \sigma$</td>
+            </tr>
+            <tr>
+              <td><strong>Mieszanina rozkładów</strong><br />(<em>mixture distribution</em>)</td>
+              <td>Losowanie w 2 krokach: najpierw wybór grupy (z wagami $w_k$), potem wylosowanie z jej rozkładu.</td>
+              <td>$p(x) = \sum_k w_k p_k(x)$</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 17!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli coś z gęstości, dystrybuanty albo <code>scipy.stats</code> wciąż jest mętne — zapytaj w czacie, wytłumaczę inaczej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_16.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 16: Graf obliczeń, propagacja wsteczna i torch.autograd</strong>
+        </a>
+        <a class="nav-next" href="sesja_18.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 18: Całka jako pole, wzór trapezów, wartość oczekiwana, wariancja i korelacja</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    /* =========================================================================
+       Widget Sesji 17: Interaktywny Dzwon Gaussa N(mu, sigma^2) + Pole P(a < X <= b)
+       ========================================================================= */
+    (function () {
+      "use strict";
+      var canvas = document.getElementById("s17-canvas");
+      var readout = document.getElementById("s17-readout");
+      if (!canvas || !readout) return;
+      var ctx = canvas.getContext("2d");
+
+      var inMu = document.getElementById("s17-mu");
+      var inSig = document.getElementById("s17-sig");
+      var inA = document.getElementById("s17-a");
+      var inB = document.getElementById("s17-b");
+      var vMu = document.getElementById("s17-val-mu");
+      var vSig = document.getElementById("s17-val-sig");
+      var vA = document.getElementById("s17-val-a");
+      var vB = document.getElementById("s17-val-b");
+      var presetBtns = document.querySelectorAll("[data-s17-preset]");
+
+      // Przybliżenie funkcji błędu erf(x) (Abramowitz & Stegun 7.1.26, błąd < 1.5e-7)
+      function erf(x) {
+        var sign = x < 0 ? -1 : 1;
+        x = Math.abs(x);
+        var a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741;
+        var a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+        var t = 1.0 / (1.0 + p * x);
+        var y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
+        return sign * y;
+      }
+
+      function normPdf(x, mu, sig) {
+        var z = (x - mu) / sig;
+        return Math.exp(-0.5 * z * z) / (sig * Math.sqrt(2 * Math.PI));
+      }
+
+      function normCdf(x, mu, sig) {
+        return 0.5 * (1.0 + erf((x - mu) / (sig * Math.SQRT2)));
+      }
+
+      var scaleMode = "std"; // "std" (-5..5) lub "height" (140..200)
+
+      function applyPreset(name) {
+        presetBtns.forEach(function (btn) {
+          btn.classList.toggle("is-active", btn.getAttribute("data-s17-preset") === name);
+        });
+        if (name === "height") {
+          scaleMode = "height";
+          inMu.min = "155"; inMu.max = "185"; inMu.step = "1"; inMu.value = "170";
+          inSig.min = "3"; inSig.max = "15"; inSig.step = "0.5"; inSig.value = "8";
+          inA.min = "140"; inA.max = "200"; inA.step = "1"; inA.value = "162";
+          inB.min = "140"; inB.max = "200"; inB.step = "1"; inB.value = "178";
+        } else if (name === "narrow") {
+          scaleMode = "std";
+          inMu.min = "-3"; inMu.max = "3"; inMu.step = "0.1"; inMu.value = "0.0";
+          inSig.min = "0.2"; inSig.max = "2.5"; inSig.step = "0.05"; inSig.value = "0.25";
+          inA.min = "-5"; inA.max = "5"; inA.step = "0.1"; inA.value = "-0.3";
+          inB.min = "-5"; inB.max = "5"; inB.step = "0.1"; inB.value = "0.3";
+        } else {
+          scaleMode = "std";
+          inMu.min = "-3"; inMu.max = "3"; inMu.step = "0.1"; inMu.value = "0.0";
+          inSig.min = "0.2"; inSig.max = "2.5"; inSig.step = "0.05"; inSig.value = "1.0";
+          inA.min = "-5"; inA.max = "5"; inA.step = "0.1"; inA.value = "-1.0";
+          inB.min = "-5"; inB.max = "5"; inB.step = "0.1"; inB.value = "1.0";
+        }
+        draw();
+      }
+
+      function draw() {
+        var mu = parseFloat(inMu.value);
+        var sig = parseFloat(inSig.value);
+        var aRaw = parseFloat(inA.value);
+        var bRaw = parseFloat(inB.value);
+        var lo = Math.min(aRaw, bRaw);
+        var hi = Math.max(aRaw, bRaw);
+
+        vMu.textContent = scaleMode === "height" ? mu.toFixed(0) + " cm" : mu.toFixed(1);
+        vSig.textContent = scaleMode === "height" ? sig.toFixed(1) + " cm" : sig.toFixed(2);
+        vA.textContent = scaleMode === "height" ? lo.toFixed(0) : lo.toFixed(1);
+        vB.textContent = scaleMode === "height" ? hi.toFixed(0) : hi.toFixed(1);
+
+        var W = canvas.width, H = canvas.height;
+        var padL = 54, padR = 24, padT = 26, padB = 42;
+        var plotW = W - padL - padR;
+        var plotH = H - padT - padB;
+
+        var xMin = scaleMode === "height" ? 140 : -5.0;
+        var xMax = scaleMode === "height" ? 200 : 5.0;
+        var peakY = normPdf(mu, mu, sig);
+        var yMax = Math.max(peakY * 1.18, scaleMode === "height" ? 0.08 : 0.55);
+
+        function toX(x) { return padL + ((x - xMin) / (xMax - xMin)) * plotW; }
+        function toY(y) { return padT + plotH - (y / yMax) * plotH; }
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Siatka pozioma
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        var yTicks = 4;
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = "#64748b";
+        ctx.textAlign = "right";
+        for (var i = 0; i <= yTicks; i++) {
+          var yv = (yMax * i) / yTicks;
+          var py = toY(yv);
+          ctx.beginPath();
+          ctx.moveTo(padL, py);
+          ctx.lineTo(W - padR, py);
+          ctx.stroke();
+          ctx.fillText(yv.toFixed(scaleMode === "height" ? 3 : 2), padL - 7, py + 4);
+        }
+
+        // Linia referencyjna y = 1.0 jeśli gęstość przekracza 1!
+        if (yMax > 1.02) {
+          var py1 = toY(1.0);
+          ctx.save();
+          ctx.strokeStyle = "#dc2626";
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(padL, py1);
+          ctx.lineTo(W - padR, py1);
+          ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = "#dc2626";
+          ctx.textAlign = "left";
+          ctx.font = "bold 11px system-ui, sans-serif";
+          ctx.fillText("p(x) = 1,0 — gęstość powyżej tej linii jest zupełnie legalna!", padL + 8, py1 - 6);
+        }
+
+        // Zakolorowane pole P(lo < X <= hi)
+        ctx.fillStyle = "rgba(37, 99, 235, 0.28)";
+        ctx.beginPath();
+        ctx.moveTo(toX(lo), toY(0));
+        var steps = 160;
+        for (var s = 0; s <= steps; s++) {
+          var xs = lo + ((hi - lo) * s) / steps;
+          ctx.lineTo(toX(xs), toY(normPdf(xs, mu, sig)));
+        }
+        ctx.lineTo(toX(hi), toY(0));
+        ctx.closePath();
+        ctx.fill();
+
+        // Krzywa PDF
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        for (var k = 0; k <= 320; k++) {
+          var xk = xMin + ((xMax - xMin) * k) / 320;
+          var px = toX(xk), pyc = toY(normPdf(xk, mu, sig));
+          if (k === 0) ctx.moveTo(px, pyc); else ctx.lineTo(px, pyc);
+        }
+        ctx.stroke();
+
+        // Pionowe linie a, b i środek mu
+        ctx.save();
+        ctx.strokeStyle = "#94a3b8";
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(toX(mu), toY(0));
+        ctx.lineTo(toX(mu), toY(peakY));
+        ctx.stroke();
+        ctx.restore();
+
+        [lo, hi].forEach(function (edge) {
+          ctx.strokeStyle = "#1d4ed8";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(toX(edge), toY(0));
+          ctx.lineTo(toX(edge), toY(normPdf(edge, mu, sig)));
+          ctx.stroke();
+        });
+
+        // Osie
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(padL, padT);
+        ctx.lineTo(padL, padT + plotH);
+        ctx.lineTo(W - padR, padT + plotH);
+        ctx.stroke();
+
+        // Podpisy osi X
+        ctx.fillStyle = "#334155";
+        ctx.textAlign = "center";
+        ctx.font = "11px system-ui, sans-serif";
+        var xTicks = scaleMode === "height" ? [140, 150, 160, 170, 180, 190, 200] : [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
+        xTicks.forEach(function (xt) {
+          var px = toX(xt);
+          ctx.beginPath();
+          ctx.moveTo(px, padT + plotH);
+          ctx.lineTo(px, padT + plotH + 5);
+          ctx.stroke();
+          ctx.fillText(String(xt), px, padT + plotH + 19);
+        });
+
+        // Obliczenia CDF i opis po polsku
+        var fLo = normCdf(lo, mu, sig);
+        var fHi = normCdf(hi, mu, sig);
+        var prob = Math.max(0, fHi - fLo);
+        var zLo = (lo - mu) / sig;
+        var zHi = (hi - mu) / sig;
+
+        // Napis pola na środku przedziału
+        if (prob > 0.04) {
+          var midX = toX((lo + hi) / 2);
+          var midY = toY(normPdf((lo + hi) / 2, mu, sig) * 0.42);
+          ctx.fillStyle = "#1e3a8a";
+          ctx.font = "bold 13px system-ui, sans-serif";
+          ctx.fillText((prob * 100).toFixed(1) + "%", midX, Math.min(midY, toY(0) - 10));
+        }
+
+        var extra = peakY > 1.0
+          ? ' <strong style="color:#dc2626;">Zauważ: szczyt gęstości p(μ) = ' + peakY.toFixed(2) + ' &gt; 1, a pole nadal ≤ 1!</strong>'
+          : " Maksymalna gęstość w środku: p(μ) = " + peakY.toFixed(3) + ".";
+
+        readout.innerHTML =
+          "<strong>Szansa przedziału P(" + lo.toFixed(1) + " &lt; X ≤ " + hi.toFixed(1) + "):</strong> " +
+          "F(b) − F(a) = " + fHi.toFixed(4) + " − " + fLo.toFixed(4) + " = <strong>" + (prob * 100).toFixed(2) + "%</strong> " +
+          "(po standaryzacji to przedział z ∈ [" + zLo.toFixed(2) + ", " + zHi.toFixed(2) + "]).<br />" +
+          "W Pythonie: <code>d = stats.norm(loc=" + mu.toFixed(1) + ", scale=" + sig.toFixed(2) + ")</code> → " +
+          "<code>d.cdf(" + hi.toFixed(1) + ") - d.cdf(" + lo.toFixed(1) + ")</code>." + extra;
+      }
+
+      presetBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          applyPreset(btn.getAttribute("data-s17-preset"));
+        });
+      });
+      [inMu, inSig, inA, inB].forEach(function (el) {
+        el.addEventListener("input", draw);
+      });
+
+      applyPreset("height");
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 11: Modele liniowe w praktyce: QR, przeuczenie, Ridge i klasyfikacja — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_11">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Gdy idealny wzór zderza się z życiem</a></li>
+        <li><a href="#qr-standaryzacja">2. Rozkład QR i standaryzacja cech</a></li>
+        <li><a href="#przeuczenie">3. Wielomiany i przeuczenie (overfitting)</a></li>
+        <li><a href="#ridge">4. Regularyzacja Ridge — „smycz na wagi”</a></li>
+        <li><a href="#plac-zabaw">5. Plac zabaw: przeuczenie i Ridge na żywo</a></li>
+        <li><a href="#klasyfikacja">6. Klasyfikacja 1-z-n, wagi klas i macierz pomyłek</a></li>
+        <li><a href="#quiz">7. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">8. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M2 + SI</span>
+          <span>Sesja 11</span>
+          <span>•</span>
+          <span>Zakres: SI-04, SI-05, SI-06 (lab04 B3–B7)</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 22 min</span>
+        </div>
+        <h1>Modele liniowe w praktyce: QR, przeuczenie, Ridge i klasyfikacja</h1>
+        <p class="lesson-lead">
+          W Sesji 8 nauczyliśmy się dopasowywać prostą do punktów. W prawdziwym życiu to dopiero początek:
+          komputer potrafi zgubić cyfry, model lubi wkuwać szum na pamięć, a zamiast przewidywać liczby często
+          chcemy rozpoznawać klasy (np. cyfry albo koty i psy). Dziś oswoimy wszystkie te praktyczne pułapki od zera!
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>dlaczego równania normalne $X^\top X$ „podnoszą problem do kwadratu” i jak rozkład <strong>QR</strong> ratuje dokładność,</li>
+            <li>co dokładnie naprawia <strong>standaryzacja cech</strong>, a przed czym nie potrafi uchronić (współliniowość!),</li>
+            <li>czym jest <strong>przeuczenie (overfitting)</strong>, jak je wykryć krzywą błędu walidacyjnego i jak leczy je „smycz na wagi” — <strong>regularyzacja Ridge</strong>,</li>
+            <li>jak działa <strong>klasyfikator liniowy 1-z-$n$</strong>, po co są <strong>wagi klas</strong> przy niezbalansowanych danych i jak czytać <strong>macierz pomyłek</strong>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 1: Po co to w ogóle jest?
+           ================================================================= -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Gdy idealny wzór zderza się z prawdziwymi danymi</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w dwóch zdaniach)</div>
+          <p>
+            Samo dopasowanie modelu do danych treningowych nie wystarczy: w praktyce musimy pilnować, żeby
+            komputer nie zniszczył wyniku zaokrągleniami (tu pomaga <strong>rozkład QR</strong> i <strong>standaryzacja</strong>),
+            żeby model nie wkuł przypadkowego szumu na pamięć (tu pomaga <strong>walidacja</strong> i <strong>kara Ridge</strong>),
+            oraz żeby umieć rzetelnie ocenić pomyłki w klasyfikacji (tu wchodzi <strong>macierz pomyłek</strong>).
+          </p>
+        </div>
+
+        <p>
+          Pamiętasz z Sesji 8 elegancki wzór na metodę najmniejszych kwadratów? Wyglądał tak prosto, że chciałoby się
+          wpisać go w jednej linijce Pythona i zapomnieć o sprawie. Ale gdy wrzucisz do niego prawdziwe dane medyczne,
+          zdjęcia cyfr albo zakrzywione wykresy, szybko wyskakują cztery bardzo życiowe kłopoty:
+        </p>
+        <ol>
+          <li><strong>Kłopot z precyzją:</strong> mnożenie $X^\top X$ potrafi błyskawicznie „zjeść” dokładność liczb zmiennoprzecinkowych.</li>
+          <li><strong>Kłopot z jednostkami:</strong> gdy jedna kolumna jest w kilometrach, a druga w miligramach, liczby w macierzy rozjeżdżają się o miliony.</li>
+          <li><strong>Kłopot z nadgorliwością:</strong> zbyt giętki model przechodzi idealnie przez każdy punkt z szumem, ale poza nimi robi dzikie salta.</li>
+          <li><strong>Kłopot z kategoriami:</strong> jak liniowym wzorem rozpoznać, czy na zdjęciu jest cyfra <code>2</code> czy <code>8</code>, i jak uczciwie zmierzyć, co model myli?</li>
+        </ol>
+        <p>
+          Rozbierzemy każdy z tych czterech problemów po kolei — od prostej analogii aż po gotowe narzędzia z Twojego <code>lab04</code>.
+        </p>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 2: Równania normalne vs QR + standaryzacja
+           ================================================================= -->
+      <section class="lesson-section" id="qr-standaryzacja">
+        <h2>2. Równania normalne vs rozkład QR i standaryzacja cech</h2>
+
+        <h3>Dlaczego $X^\top X$ psuje dokładność? Kwadrat wskaźnika uwarunkowania</h3>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            Gdy zamiast pracować bezpośrednio na macierzy danych $X$ najpierw mnożysz ją przez siebie ($X^\top X$),
+            <strong>podnosisz jej „chwiejność” do kwadratu</strong>. Rozkład <strong>QR</strong> sprytnie omija to mnożenie
+            i dzięki temu zachowuje dwa razy więcej poprawnych cyfr wyniku!
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: zdjęcie zrobione rozmazanemu zdjęciu</div>
+          <p>
+            Wyobraź sobie, że masz lekko poruszone zdjęcie tablicy z numerem telefonu (chwiejność = $\kappa(X)$).
+            Z bliska jeszcze odczytasz cyfry. Ale jeśli ktoś zrobi temu zdjęciu <em>drugie</em> zdjęcie tym samym drżącym telefonem,
+            rozmazanie nakłada się na siebie i robi się z niego kompletna plama — wada urosła do kwadratu ($\kappa(X)^2$)!
+            Dokładnie to robisz komputerowi, kiedy budujesz macierz $X^\top X$.
+          </p>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Zobacz to na konkretnych liczbach z kursu</div>
+          <p>
+            W <code>lab04</code> bierzemy 100 punktów z przedziału $[0, 1]$ i budujemy macierz potęg wielomianu stopnia 9 (<code>X9</code>):
+          </p>
+          <ul>
+            <li>Wskaźnik uwarunkowania samej macierzy $X$: $\kappa(X) \approx 3{,}7 \cdot 10^6$ (tracimy ok. 6 cyfr z 16, czyli zostaje aż <strong>10 pewnych cyfr</strong>).</li>
+            <li>Wskaźnik uwarunkowania macierzy $X^\top X$: $\kappa(X^\top X) = \kappa(X)^2 \approx (3{,}7 \cdot 10^6)^2 \approx \mathbf{1{,}4 \cdot 10^{13}}$! Tracimy aż 13 z 16 cyfr — w wynikowych wagach zostają ledwie 2–3 sensowne cyfry, a dla stopnia 12 wagi z równań normalnych mylą się już o <strong>kilkadziesiąt procent</strong>!</li>
+          </ul>
+        </div>
+
+        <h3>Jak ratuje nas rozkład QR?</h3>
+        <p>
+          Zamiast mnożyć $X^\top X$, możemy rozłożyć macierz $X$ na iloczyn dwóch dużo wygodniejszych kawałków: $X = Q R$.
+          Wyobraź sobie, że kolumny $X$ to krzywe, prawie równoległe strzałki, które trudno od siebie odróżnić.
+          Rozkład <strong>QR</strong> „prostuje” ten układ w dwie części:
+        </p>
+        <ul>
+          <li><strong>$Q$</strong> — macierz o kolumnach <strong>ortonormalnych</strong> (czyli ustawionych dokładnie pod kątem prostym $90^\circ$ względem siebie i każda ma długość równą dokładnie $1$, skąd $Q^\top Q = I$). Mnożenie przez $Q^\top$ to czysty obrót — w ogóle nie psuje dokładności!</li>
+          <li><strong>$R$</strong> — macierz <strong>trójkątna górna</strong> (pod przekątną ma same zera). Układ z macierzą trójkątną rozwiązuje się błyskawicznie od ostatniego wiersza w górę (podstawianie wstecz).</li>
+        </ul>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór rozkładu QR na kawałki</div>
+          <div class="formula-display">$$X = Q R \quad\Longrightarrow\quad R w = Q^\top y$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Zamiast najpierw mnożyć dane przez siebie ($X^\top X$),
+            rozbij macierz $X$ na „idealnie prostopadłe osie” ($Q$) i „schodek trójkątny” ($R$), rzuć wyniki $y$ na te osie ($Q^\top y$),
+            a potem łatwo odczytaj wagi $w$ z układu trójkątnego $Rw = Q^\top y$.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$X$</strong> — macierz cech (np. $100 \times 10$)</div>
+            <div class="symbol-chip"><strong>$Q$</strong> — kolumny prostopadłe o długości $1$ ($Q^\top Q = I$)</div>
+            <div class="symbol-chip"><strong>$R$</strong> — mała macierz trójkątna górna (np. $10 \times 10$)</div>
+            <div class="symbol-chip"><strong>$\kappa(X^\top X) = \kappa(X)^2$</strong> — powód, dla którego unikamy $X^\top X$</div>
+          </div>
+        </div>
+
+        <p>
+          Dlaczego $X^\top X w = X^\top y$ zamienia się w $Rw = Q^\top y$? Podstawmy $X = QR$ na papierze (komputer tego nie mnoży, to tylko dowód!):
+          $$(QR)^\top (QR) w = (QR)^\top y \;\Longrightarrow\; R^\top \underbrace{Q^\top Q}_{I} R w = R^\top Q^\top y \;\Longrightarrow\; Rw = Q^\top y.$$
+          W NumPy <code>Q, R = np.linalg.qr(X)</code> i potem <code>np.linalg.solve(R, Q.T @ y)</code> daje wagi zgodne z referencyjnym <code>np.linalg.lstsq</code> (który używa rozkładu SVD z Sesji 10) aż do <strong>14 cyfr po przecinku</strong> — nawet tam, gdzie równania normalne mylą się o kilkadziesiąt procent!
+        </p>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Mały haczyk: mała reszta nie oznacza dokładnych wag!</div>
+          <p>
+            Dwie bardzo ważne rzeczy z <code>lab04</code> (B4): po pierwsze, przewaga QR nad równaniami normalnymi jest
+            największa wtedy, gdy reszta $y - X\hat{w}$ jest mała (gdy szum jest ogromny, każda metoda traci precyzję).
+            Po drugie, <strong>mały błąd predykcji nie gwarantuje, że wagi policzono dokładnie</strong> — wagi z równań normalnych
+            mogą mieć wielki błąd, a mimo to po przemnożeniu przez $X$ ich błędy mogą się przypadkiem znieść i dać niemal tę samą krzywą!
+          </p>
+        </div>
+
+        <h3>Standaryzacja cech: nie porównuj kilometrów z miligramami!</h3>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: wzrost w kilometrach i waga w miligramach</div>
+          <p>
+            Wyobraź sobie, że przewidujesz wynik testu sprawnościowego na podstawie dwóch liczb: wzrostu podanego w
+            <strong>kilometrach</strong> (np. $0{,}0018\text{ km}$) oraz masy ciała podanej w <strong>miligramach</strong>
+            (np. $75\,000\,000\text{ mg}$). Żeby wzrost w ogóle coś znaczył, jego waga musi być gigantyczna, a waga masy — mikroskopijna!
+            Gdy spojrzysz na gołe wagi, możesz pomyśleć, że wzrost jest miliard razy ważniejszy od masy — a to tylko efekt głupich jednostek!
+            Na dodatek tak rozstrzelone skale strasznie psują uwarunkowanie macierzy $X$.
+          </p>
+        </div>
+
+        <p>
+          Rozwiązanie jest banalnie proste i nazywa się <strong>standaryzacją cech</strong> (<em>standardization</em>):
+          każdą kolumnę danych ustawiamy na wspólną miarkę — <strong>ile odchyleń standardowych powyżej lub poniżej średniej jest ten pomiar</strong>.
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzór na standaryzację cechy</div>
+          <div class="formula-display">$$z = \frac{x - \mu}{\sigma}$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Odejmij od każdej liczby średnią tej kolumny (żeby środek wypadł na zerze)
+            i podziel przez typowy rozrzut tej kolumny (żeby typowy krok wynosił $1$).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$x$</strong> — stara wartość cechy (np. w cm albo mg)</div>
+            <div class="symbol-chip"><strong>$\mu$</strong> — średnia tej cechy w zbiorze uczącym</div>
+            <div class="symbol-chip"><strong>$\sigma$</strong> — odchylenie standardowe (typowy rozrzut wokół $\mu$)</div>
+            <div class="symbol-chip"><strong>$z$</strong> — nowa, bezwymiarowa cecha (średnia $0$, rozrzut $1$)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (3 osoby)</div>
+          <p>
+            Mamy wzrost trzech osób: <code>160 cm</code>, <code>170 cm</code>, <code>180 cm</code>.
+          </p>
+          <ul>
+            <li>Średnia: $\mu = (160 + 170 + 180) / 3 = \mathbf{170\text{ cm}}$.</li>
+            <li>Odchylenie standardowe: $\sigma = \sqrt{((-10)^2 + 0^2 + 10^2)/3} \approx \mathbf{8{,}16\text{ cm}}$.</li>
+            <li>Po standaryzacji dostajemy: <code>-1.22</code> (niższy od średniej), <code>0.00</code> (dokładnie średni), <code>+1.22</code> (wyższy od średniej). Nieważne, czy dane były w cm, metrach czy kilometrach — wynik <code>[-1.22, 0, +1.22]</code> będzie <strong>identyczny</strong>!</li>
+          </ul>
+          <p>
+            W zbiorze medycznym <code>load_diabetes</code> z <code>lab04</code> sama standaryzacja zbija wskaźnik uwarunkowania
+            macierzy cech z ok. <strong>7000</strong> do zaledwie <strong>21</strong>!
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Co standaryzacja naprawia, a czego NIE naprawia?</div>
+          <ul>
+            <li><strong>✅ Naprawia:</strong> różne jednostki i skale cech (oraz liczby daleko od zera, np. lata <code>2020, 2021, 2022</code>, które bez przesunięcia są prawie równoległe do kolumny jedynek!). Po standaryzacji waga cechy mówi wprost: o ile zmieni się wynik, gdy ta cecha wzrośnie o $1\sigma$. (Uwaga: same predykcje zwykłego modelu liniowego <em>z wyrazem wolnym</em> przed i po standaryzacji są identyczne!)</li>
+            <li><strong>❌ NIE naprawia współliniowości (silnej korelacji):</strong> jeśli dwie kolumny mówią prawie to samo — jak w <code>load_diabetes</code> cholesterol całkowity <code>s1</code> i cholesterol LDL <code>s2</code> (korelacja aż $0{,}90$!) — standaryzacja ich nie rozdzieli. Wagi takich cech mogą być na przemian bardzo dodatnie i ujemne i mocno skakać między podziałami danych (nie wolno ich interpretować w oderwaniu od siebie!).</li>
+            <li><strong>❌ Pułapka stałej cechy:</strong> jeśli jakaś kolumna jest stała (jak 3 zawsze czarne piksele w <code>load_digits</code>), to $\sigma = 0$ i dzielenie $0/0$ daje <code>NaN</code>! Takie kolumny trzeba usunąć albo zostawić bez dzielenia.</li>
+            <li><strong>❌ Pułapka wycieku danych:</strong> średnią $\mu$ i odchylenie $\sigma$ obliczamy <strong>wyłącznie na zbiorze uczącym</strong>, a potem tymi samymi liczbami skalujemy zbiór testowy (nie podglądamy egzaminu!).</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 3: Cechy wielomianowe i przeuczenie (overfitting)
+           ================================================================= -->
+      <section class="lesson-section" id="przeuczenie">
+        <h2>3. Cechy wielomianowe i przeuczenie (overfitting)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            Model liniowy potrafi rysować także zakrzywione linie — wystarczy podać mu jako dodatkowe kolumny potęgi cechy:
+            $x, x^2, x^3, \dots, x^d$. Ale uwaga: gdy dasz mu zbyt wysoki stopień $d$, model wpada w <strong>przeuczenie</strong> —
+            zamiast uchwycić ogólny kształt danych, wkuwa na pamięć każdy pojedynczy błąd pomiaru i na nowych danych popełnia komiczne pomyłki.
+          </p>
+        </div>
+
+        <p>
+          Na pierwszy rzut oka to brzmi jak sprzeczność: jak „model <em>liniowy</em>” może rysować falę albo parabolę?
+          Sekret kryje się w tym, <strong>względem czego</strong> model jest liniowy: względem <strong>wag $w$</strong>!
+          Gdy zbudujemy macierz cech z potęg tej samej liczby $x$ (matematycy nazywają ją <strong>macierzą Vandermonde’a</strong>, w NumPy: <code>np.vander(x, d + 1, increasing=True)</code>):
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Model wielomianowy to nadal zwykły model liniowy!</div>
+          <div class="formula-display">$$\hat{y} = w_0 \cdot 1 + w_1 \cdot x + w_2 \cdot x^2 + \dots + w_d \cdot x^d$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Traktujemy $x^2$, $x^3$, itd. po prostu jak gotowe dodatkowe kolumny
+            w tabelce danych. Wagi $w_0, w_1, \dots, w_d$ nadal stoją w pierwszej potędze, więc wyznaczamy je tą samą metodą najmniejszych kwadratów!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$d$</strong> — stopień wielomianu (ile „zakrętów” potrafi zrobić krzywa)</div>
+            <div class="symbol-chip"><strong>$1, x, x^2, \dots, x^d$</strong> — cechy wielomianowe (kolumny macierzy $X$)</div>
+            <div class="symbol-chip"><strong>$w_0$</strong> — wyraz wolny (przesunięcie góra–dół)</div>
+            <div class="symbol-chip"><strong>$w_1, \dots, w_d$</strong> — wagi decydujące o wygięciu krzywej</div>
+          </div>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: uczeń, który wkuł klucz odpowiedzi na pamięć</div>
+          <p>
+            Wyobraź sobie trzech uczniów przed sprawdzianem z fizyki:
+          </p>
+          <ul>
+            <li><strong>Uczeń A (niedouczenie, $d=1$):</strong> nauczył się tylko jednej prościutkiej regułki i na każde pytanie daje sztywną odpowiedź. Słabo wypada i na arkuszu próbnym, i na prawdziwym sprawdzianie.</li>
+            <li><strong>Uczeń B (dobre dopasowanie, $d=3$):</strong> zrozumiał ogólne prawa fizyki. Na próbnym arkuszu zrobi drobny błąd rachunkowy, ale na <strong>zupełnie nowym sprawdzianie</strong> radzi sobie świetnie!</li>
+            <li><strong>Uczeń C (przeuczenie / overfitting, $d=11$):</strong> zamiast zrozumieć temat, wykuł na blachę dokładny klucz odpowiedzi z próbnego arkusza (łącznie z literówkami w druku!). Na próbnym ma <strong>100% (błąd prawie zero)</strong>, ale gdy dostaje nowy arkusz z innymi liczbami — kompletna katastrofa!</li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s11_analogia_overfitting_smycz.png" alt="Analogia dobrego dopasowania na smyczy kontra dzikiego przeuczenia" />
+          <figcaption>
+            <strong>Rysunek 1 (analogia wizualna):</strong> Po lewej — elastyczna niebieska wstęga trzymana na delikatnej fioletowej smyczy.
+            Płynnie oddaje główny łuk kulek i spokojnie ignoruje drobne pyłki szumu. Po prawej — smycz pękła i czerwony drut wpada w panikę:
+            robi dzikie zakręty, żeby koniecznie dotknąć każdego pojedynczego punktu i pyłku. Między punktami lata w kosmos!
+          </figcaption>
+        </figure>
+
+        <p>
+          Zobacz, jak to wygląda na prawdziwych liczbach z <code>lab04</code> (15 punktów wylosowanych z fali $\sin(2\pi x)$ z domieszką losowego szumu):
+        </p>
+
+        <figure class="figure">
+          <img src="img/s11_wykres_overfitting_ridge.png" alt="Wykres niedouczenia, dobrego dopasowania, przeuczenia oraz uspokajania krzywych karą Ridge" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Po lewej widać trzy twarze wielomianu: za sztywna prosta ($d=1$), świetny kompromis ($d=3$)
+            oraz dziko skaczący wielomian $d=11$, który prawie idealnie trafia w 15 kropek, ale przy krawędziach ucieka w nieskończoność.
+            Po prawej — ten <em>sam</em> wielomian stopnia $d=11$, ale ułożony na smyczy regularyzacji Ridge (o której za chwilę!).
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dlaczego wagi przeuczonego modelu są gigantyczne?</div>
+          <p>
+            W przykładzie z <code>lab04</code> dla wielomianu $d=1$ długość wektora wag $\|w\|_2$ to ok. <code>1.3</code>, dla $d=3$ około <code>49</code>,
+            a dla $d=12$ rośnie do kosmicznego <strong>$2{,}6 \cdot 10^8$</strong> (260 milionów!).
+            Dlaczego? Żeby krzywa mogła zrobić 11 ostrych zakrętów na odcinku długości $1$, wielkie dodatnie składniki muszą się
+            prawie dokładnie znosić z wielkimi ujemnymi składnikami w punktach uczących — a milimetr obok przestają się znosić i wykres eksploduje!
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Trzy zestawy danych w uczeniu maszynowym: trening, walidacja, test</div>
+          <p>
+            Na danych uczących błąd <strong>zawsze</strong> maleje (albo stoi w miejscu), gdy podnosisz stopień $d$ — więc błąd treningowy
+            nigdy nie ostrzeże Cię przed przeuczeniem! Dlatego w AI dzielimy dane na trzy części:
+          </p>
+          <ul>
+            <li><strong>Zbiór uczący (train):</strong> na nim model dobiera swoje wagi $w$.</li>
+            <li><strong>Zbiór walidacyjny (validation):</strong> próbny egzamin, na którym wybieramy <strong>hiperparametry</strong> (czyli pokrętła ustawiane <em>przed</em> uczeniem: stopień wielomianu $d$ albo siłę kary $\alpha$). Tu pojawia się słynna <strong>krzywa w kształcie litery U</strong> (zobaczysz ją na Wykresie 2 poniżej).</li>
+            <li><strong>Zbiór testowy (test):</strong> zapieczętowana koperta egzaminacyjna, którą otwieramy <strong>tylko raz na sam koniec</strong>, żeby uczciwie zmierzyć, jak gotowy model radzi sobie na nieznanych danych. Jeśli dobierasz $\alpha$ na zbiorze testowym, to ściągasz z egzaminu!</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 4: Regularyzacja grzbietowa (Ridge)
+           ================================================================= -->
+      <section class="lesson-section" id="ridge">
+        <h2>4. Regularyzacja grzbietowa (Ridge) — „smycz na wagi”</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            Skoro przeuczenie objawia się tym, że wagi modelu dostają szału i rosną do milionów, to możemy wpisać do zadania
+            prostą zasadę: <em>„Dopasuj się do punktów, <strong>ale płacisz karę za zbyt duże wagi!</strong>”</em>.
+            Ten sprytny hamulec nazywa się <strong>regularyzacją grzbietową (Ridge)</strong>.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: spacer z bardzo energicznym psem</div>
+          <p>
+            Model o wysokim stopniu wielomianu (np. $d=11$) to pełen energii pies, który chce podbiec do każdego krzaczka i
+            każdego listka szumu po drodze. Jeśli puścisz go luzem ($\alpha = 0$), biega dzikim zygzakiem.
+            <strong>Regularyzacja Ridge</strong> to elastyczna <strong>smycz</strong>:
+          </p>
+          <ul>
+            <li><strong>Luźna / brak smyczy ($\alpha = 0$):</strong> pies biega po wszystkich chaszczach (przeuczenie!).</li>
+            <li><strong>Smycz w sam raz ($\alpha \approx 10^{-3}$):</strong> pies idzie gładko po chodniku blisko głównej ścieżki (świetne dopasowanie!).</li>
+            <li><strong>Smycz za krótka ($\alpha \to \infty$):</strong> pies nie może nawet zrobić kroku w bok i idzie po płaskiej prostej (niedouczenie!).</li>
+          </ul>
+        </div>
+
+        <!-- Kolorowy schemat SVG inline: Anatomia funkcji celu Ridge -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 330" role="img" aria-label="Anatomia funkcji celu regularyzacji grzbietowej Ridge" xmlns="http://www.w3.org/2000/svg">
+            <rect width="760" height="330" rx="14" fill="#ffffff" />
+
+            <!-- Nagłówek -->
+            <text x="380" y="34" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#1e293b">
+              Anatomia funkcji celu Ridge — przeciąganie liny między dopasowaniem a prostotą
+            </text>
+
+            <!-- Wzór główny: kolorowe klocki -->
+            <text x="108" y="102" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="800" fill="#475569">min</text>
+            <text x="108" y="120" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#64748b">w</text>
+
+            <!-- Klocek 1: Dopasowanie do danych -->
+            <rect x="150" y="64" width="215" height="68" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5" />
+            <text x="257" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="25" font-weight="800" fill="#1d4ed8">‖ Xw − y ‖²</text>
+
+            <!-- Plus -->
+            <text x="394" y="107" text-anchor="middle" font-family="system-ui, sans-serif" font-size="28" font-weight="800" fill="#475569">+</text>
+
+            <!-- Klocek 2: Kara Ridge -->
+            <rect x="424" y="64" width="215" height="68" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.5" />
+            <text x="531" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="25" font-weight="800" fill="#6d28d9">α · ‖ w ‖²</text>
+
+            <!-- Podpisy pod klockami -->
+            <line x1="257" y1="132" x2="257" y2="156" stroke="#2563eb" stroke-width="2.2" />
+            <polygon points="257,162 251,152 263,152" fill="#2563eb" />
+            <rect x="135" y="164" width="244" height="44" rx="8" fill="#dbeafe" />
+            <text x="257" y="183" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#1e3a8a">1. Błąd na danych uczących</text>
+            <text x="257" y="200" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e40af">„Trafiaj jak najbliżej kropek!”</text>
+
+            <line x1="531" y1="132" x2="531" y2="156" stroke="#7c3aed" stroke-width="2.2" />
+            <polygon points="531,162 525,152 537,152" fill="#7c3aed" />
+            <rect x="405" y="164" width="252" height="44" rx="8" fill="#ede9fe" />
+            <text x="531" y="183" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#4c1d95">2. Smycz na wagi (kara L2)</text>
+            <text x="531" y="200" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#5b21b6">„Nie pozwól wagom urosnąć do milionów!”</text>
+
+            <!-- 3 scenariusze na dole -->
+            <!-- Scenariusz A: alpha = 0 -->
+            <rect x="24" y="226" width="224" height="86" rx="10" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.8" />
+            <text x="136" y="249" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#b91c1c">α = 0 (brak smyczy)</text>
+            <text x="136" y="269" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#7f1d1d">Zwykłe najmniejsze kwadraty.</text>
+            <text x="136" y="286" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#7f1d1d">Grozi przeuczeniem i osobliwością</text>
+            <text x="136" y="302" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#7f1d1d">macierzy XᵀX!</text>
+
+            <!-- Scenariusz B: alpha w sam raz -->
+            <rect x="268" y="226" width="224" height="86" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="2.2" />
+            <text x="380" y="249" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#15803d">α w sam raz (złoty środek)</text>
+            <text x="380" y="269" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#14532d">Krzywa gładka, wagi rozsądne.</text>
+            <text x="380" y="286" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#14532d">Najniższy błąd na nowych danych</text>
+            <text x="380" y="302" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#14532d">i świetne uwarunkowanie układu!</text>
+
+            <!-- Scenariusz C: alpha -> inf -->
+            <rect x="512" y="226" width="224" height="86" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.8" />
+            <text x="624" y="249" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#b45309">α → ∞ (za krótka smycz)</text>
+            <text x="624" y="269" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#78350f">Kara przygniata dopasowanie.</text>
+            <text x="624" y="286" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#78350f">Wszystkie wagi kurczą się do 0,</text>
+            <text x="624" y="302" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#78350f">model robi się płaski (niedouczenie).</text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Funkcja celu Ridge to prosty kompromis między dokładnym dopasowaniem do danych (niebieski blok)
+            a utrzymaniem małych, spokojnych wag (fioletowy blok). Siłę smyczy reguluje liczba $\alpha \ge 0$.
+          </figcaption>
+        </figure>
+
+        <h3>Dwa grzyby w barszcz: jak Ridge leczy jednocześnie przeuczenie i osobliwość!</h3>
+        <p>
+          Gdy policzymy pochodną (gradient) funkcji celu Ridge i przyrównamy ją do zera, dostajemy zaskakująco prostą
+          modyfikację równań normalnych — na główną przekątną macierzy $X^\top X$ dokładamy liczbę $\alpha$:
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Układ równań regularyzacji grzbietowej (Ridge)</div>
+          <div class="formula-display">$$\min_w \; \|Xw - y\|^2 + \alpha \|w\|^2 \quad\Longleftrightarrow\quad (X^\top X + \alpha I)\, w = X^\top y$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Dodaj liczbę $\alpha$ do każdego elementu na głównej przekątnej macierzy $X^\top X$
+            (jak „grzbiet” biegnący wzdłuż przekątnej — stąd angielska nazwa <em>ridge</em>, czyli grzbiet górski!), a potem rozwiąż zwykły układ równań liniowych.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\alpha &gt; 0$</strong> — hiperparametr siły kary (wybierany na walidacji)</div>
+            <div class="symbol-chip"><strong>$I$</strong> — macierz jednostkowa (jedynki na przekątnej, zera poza nią)</div>
+            <div class="symbol-chip"><strong>$\|w\|^2 = \sum w_j^2$</strong> — suma kwadratów wag (im mniejsza, tym łagodniejszy model)</div>
+            <div class="symbol-chip"><strong>$X^\top X + \alpha I$</strong> — zawsze odwracalna dla każdego $\alpha &gt; 0$!</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Dlaczego dodanie $\alpha I$ ratuje zepsutą macierz? (przykład z <code>load_digits</code>)</div>
+          <p>
+            W zbiorze obrazków cyfr <code>load_digits</code> (64 piksele + 1 kolumna jedynek = 65 kolumn) aż trzy narożne piksele
+            (numery <code>0</code>, <code>32</code> i <code>39</code>) są <strong>zawsze równe 0</strong> na każdym obrazku!
+            Przez te puste kolumny macierz $X^\top X$ ma na przekątnej zera (jest <strong>osobliwa</strong>, jej rząd to 62 zamiast 65),
+            więc <code>np.linalg.solve(F.T @ F, F.T @ Y)</code> od razu wybucha błędem <code>LinAlgError: Singular matrix</code>!
+          </p>
+          <p>
+            A gdy dodasz choćby małe $\alpha I$ (w <code>lab04</code> np. $\alpha = 100$): każda wartość własna macierzy $X^\top X$
+            rośnie o $\alpha$ ($\lambda_i \mapsto \lambda_i + \alpha &gt; 0$). Zera znikają, a wskaźnik uwarunkowania gwałtownie spada!
+            Układ ma <strong>zawsze dokładnie jedno, stabilne rozwiązanie</strong>.
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dwie złote zasady używania Ridge w praktyce!</div>
+          <ol>
+            <li>
+              <strong>Nie karzemy wyrazu wolnego $w_0$!</strong> Dlaczego? Wyraz wolny $w_0$ to tylko „poziom startowy” modelu
+              (np. średnia cena mieszkania = 500 tys. zł). Gdyby kara $\alpha w_0^2$ obejmowała też $w_0$, to dla dużego $\alpha$
+              model ściągałby wszystkie prognozy do <strong>0 zł</strong>, zamiast bezpiecznie przewidywać <strong>średnią (500 tys. zł)</strong>!
+              W profesjonalnej klasie <code>Ridge</code> z <code>scikit-learn</code> wyraz wolny <strong>nie jest karany</strong>
+              (w macierzy kary wstawiamy $0$ na pozycji $[0, 0]$, a jedynki dla pozostałych wag $w_1, \dots, w_d$).
+              <em>Uwaga w <code>lab04</code> (B7):</em> uproszczona funkcja <code>fit_ridge</code> w notatniku z kursu dla zwięzłości dodaje pełne $\alpha I$ (karze też <code>W[0]</code>), więc warto pamiętać o tej różnicy na quizie!
+            </li>
+            <li>
+              <strong>Przed Ridge standaryzuj cechy o różnych jednostkach!</strong> Jeśli jedna cecha jest w kilometrach, a druga w metrach,
+              to ta pierwsza wymaga $1000\times$ większej wagi — a kara kwadratowa $\alpha w^2$ uderzy w nią <strong>milion razy mocniej</strong>!
+              Bez standaryzacji Ridge niesprawiedliwie faworyzuje cechy zapisane w drobnych jednostkach.
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 5: Interaktywny plac zabaw (JS + Canvas)
+           ================================================================= -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Pobaw się sam: przeuczenie i smycz Ridge na żywo</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Laboratorium wielomianu i kary Ridge</span>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <button class="btn btn-sm" type="button" id="btn-preset-under">Niedouczenie ($d=1$)</button>
+              <button class="btn btn-sm" type="button" id="btn-preset-over">Przeuczenie ($d=9, \alpha=0$)</button>
+              <button class="btn btn-sm btn-primary" type="button" id="btn-preset-good">Smycz w sam raz</button>
+              <button class="btn btn-sm" type="button" id="btn-preset-flat">Za krótka smycz</button>
+              <button class="btn btn-sm" type="button" id="btn-new-noise">🎲 Nowy szum</button>
+            </div>
+          </div>
+          <p style="margin-top:0;">
+            Masz <strong>10 zaszumionych punktów</strong> pochodzących z szarej, przerywanej sinusoidy $\sin(2\pi x)$.
+            Przesuwaj suwak <strong>stopnia wielomianu $d$</strong> (wypróbuj $d=9$ przy $\alpha=0$!), a potem stopniowo
+            dokładaj <strong>karę Ridge $\alpha$</strong> (wyraz wolny $w_0$ nie jest karany!) i obserwuj, co dzieje się z błędem na
+            <em>nowych danych</em> oraz z długością wag $\|w\|_2$.
+          </p>
+          <div class="widget-controls">
+            <label>
+              Stopień wielomianu $d$: <strong id="val-deg">9</strong>
+              <input id="slider-deg" type="range" min="1" max="9" step="1" value="9" />
+            </label>
+            <label style="min-width:230px;">
+              Kara Ridge $\alpha$: <strong id="val-alpha">0 (brak kary)</strong>
+              <input id="slider-alpha" type="range" min="0" max="33" step="1" value="0" />
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="ridge-canvas" width="700" height="330"></canvas>
+          </div>
+          <div class="widget-readout" id="ridge-readout">
+            Ładowanie wykresu...
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 6: Klasyfikator liniowy 1-z-n, wagi klas i macierz pomyłek
+           ================================================================= -->
+      <section class="lesson-section" id="klasyfikacja">
+        <h2>6. Klasyfikator liniowy 1-z-$n$, wagi klas i macierz pomyłek</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            Aby nauczyć model liniowy rozpoznawania kategorii (np. 10 cyfr albo „Kot / Pies / Lis”), zamieniamy etykiety na
+            wiersze z jedną jedynką i samymi zerami (<strong>kodowanie 1-z-$n$ / one-hot</strong>), uczymy po jednym zestawie wag dla każdej klasy,
+            a wygrywa klasa z najwyższym wynikiem. Jakość klasyfikatora sprawdzamy w <strong>macierzy pomyłek</strong>,
+            a przy rzadkich klasach pomagają <strong>wagi klas</strong>.
+          </p>
+        </div>
+
+        <h3>Dlaczego nie można po prostu wpisać numeru klasy jako liczby?</h3>
+        <p>
+          Załóżmy, że chcesz nauczyć komputer rozpoznawać zwierzęta i zakodujesz je liczbami: <code>Kot = 0</code>, <code>Pies = 1</code>, <code>Lis = 2</code>.
+          Dla modelu liniowego to pułapka! Komputer uzna wtedy, że <strong>Lis jest „dwa razy większy” od Psa</strong>, a Pies leży dokładnie w połowie drogi między Kotem a Lisem!
+          To nie ma żadnego sensu — kategorie nie tworzą osi liczbowej.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: rząd lampek kontrolnych (kodowanie 1-z-$n$)</div>
+          <p>
+            Zamiast jednej liczby dajemy modelowi <strong>osobną lampkę dla każdej kategorii</strong> (np. 3 lampki: Kot, Pies, Lis;
+            albo 10 lampek dla cyfr <code>0..9</code>). Gdy na zdjęciu jest Pies, zapalamy tylko lampkę Psa na <code>1</code>, a pozostałe gasimy na <code>0</code>:
+            <code>[0, 1, 0]</code>. Matematycy nazywają to <strong>kodowaniem 1-z-$n$</strong> (po angielsku <em>one-hot encoding</em> — bo dokładnie jedna lampka jest „gorąca”).
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Klasyfikator liniowy w jednym wzorze</div>
+          <div class="formula-display">$$\text{scores} = X A^\top + b, \qquad \hat{c} = \arg\max_k (\text{scores}_k)$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Dla każdego przykładu oblicz osobny wynik punktowy (<em>score</em>) dla każdej klasy
+            — dokładnie tak, jak w warstwie <code>nn.Linear(64, 10)</code> w PyTorch — i jako odpowiedź wybierz klasę, która zdobyła najwięcej punktów!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$Y$</strong> — macierz etykiet one-hot (wiersz = przykład, kolumna = klasa)</div>
+            <div class="symbol-chip"><strong>$A$</strong> — macierz wag klas (wiersz $c$ to wagi klasy $c$)</div>
+            <div class="symbol-chip"><strong>$b$</strong> — wektor wyrazów wolnych (<em>bias</em>) dla każdej klasy</div>
+            <div class="symbol-chip"><strong>$\arg\max$</strong> — „podaj numer klasy o najwyższym wyniku”</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Przykład na palcach: zdjęcie i 3 lampki</div>
+          <p>
+            Wrzucamy nowe zdjęcie do naszego klasyfikatora 3 klas (Kot, Pies, Lis).
+            Dla każdej klasy model mnoży cechy obrazka przez jej wagi i dodaje wyraz wolny. Dostaje trzy wyniki (<em>scores</em>):
+          </p>
+          <p style="text-align:center;font-weight:700;font-size:1.05rem;">
+            <code>Kot: 0.12</code> &nbsp;|&nbsp; <code style="border-color:var(--ok);color:var(--ok);">Pies: 0.78</code> &nbsp;|&nbsp; <code>Lis: 0.15</code>
+          </p>
+          <p>
+            Najwyższy wynik zdobyła kolumna nr 1 (<code>0.78</code>), więc $\arg\max$ zwraca odpowiedź: <strong>Pies</strong>!
+            W <code>lab04</code> dla 10 klas cyfr <code>load_digits</code> dokładnie ten prosty mechanizm (jedno wywołanie <code>np.linalg.lstsq(F, Y)</code> albo <code>fit_ridge(F, Y, alpha)</code>!) daje od razu <strong>93,9%–94,4% dokładności</strong>!
+          </p>
+        </div>
+
+        <h3>Wagi klas: dwa ważne znaczenia, które warto znać</h3>
+        <ol>
+          <li>
+            <strong>Co „widzą” wagi danej klasy (wiersze macierzy $A$ w <code>lab04</code>):</strong>
+            Ponieważ obrazek cyfry ma $8 \times 8 = 64$ piksele, możemy ułożyć 64 wagi klasy np. „3” z powrotem w kwadracik $8 \times 8$!
+            Czerwone piksele mówią: <em>„tu powinno być ciemno, żeby to była trójka”</em>, a niebieskie: <em>„tu powinno być pusto”</em>.
+            Bez regularyzacji (gołe <code>lstsq</code>) pojedyncze rzadkie piksele na brzegu dostają dziko wielkie wagi, więc mapa wag wygląda jak biała kartka z kilkoma kropkami.
+            Po dodaniu <strong>Ridge</strong> szalone wagi przy brzegu znikają i w macierzy $A$ nagle wyłaniają się czytelne kształty cyfr!
+          </li>
+          <li>
+            <strong>Wagi klas przy niezbalansowanych danych (<em>class weights</em>):</strong>
+            Wyobraź sobie system w szpitalu wykrywający rzadką chorobę: <strong>98%</strong> pacjentów jest zdrowych, a tylko <strong>2%</strong> chorych.
+            Jeśli model będzie leniwy i każdemu bez wyjątku powie <em>„Jesteś zdrowy!”</em>, to zgadnie 98 razy na 100 — czyli jego
+            <strong>dokładność (accuracy) wyniesie aż 98%</strong>, mimo że <strong>nie wykrył ani jednego chorego</strong>!
+            Jak temu zaradzić? Nadajemy klasom różne <strong>wagi w funkcji błędu</strong> (np. pomyłka na rzadkiej klasie „Chory” kosztuje model $49\times$ więcej niż pomyłka na częstej klasie „Zdrowy”). Wtedy model nie może już ignorować mniejszości!
+          </li>
+        </ol>
+
+        <h3>Macierz pomyłek (confusion matrix) — rentgen błędów klasyfikatora</h3>
+        <p>
+          Pojedyncza liczba typu <em>„dokładność = 85%”</em> (albo <em>„98%”</em>) potrafi ukryć dramatyczne błędy.
+          Dlatego każdy inżynier AI otwiera <strong>macierz pomyłek</strong>: prostą tabelę, w której:
+        </p>
+        <ul>
+          <li><strong>Wiersz $i$</strong> to <strong>prawdziwa klasa</strong> przykładu (rzeczywistość),</li>
+          <li><strong>Kolumna $j$</strong> to <strong>klasa, którą zgadł model</strong> (predykcja),</li>
+          <li><strong>Element $[i, j]$</strong> mówi, ile przykładów prawdziwej klasy $i$ zostało zaklasyfikowanych jako $j$.</li>
+        </ul>
+
+        <figure class="figure">
+          <img src="img/s11_wykres_blad_walidacyjny_macierz.png" alt="Krzywa błędu treningowego vs walidacyjnego w kształcie litery U oraz macierz pomyłek 3 na 3" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Po lewej — klasyczna krzywa w kształcie litery <strong>U</strong>: błąd treningowy (niebieski) wciąż spada,
+            ale błąd walidacyjny (czerwony) ma dno w punkcie $d=3$, a potem ostro rośnie (przeuczenie!).
+            Po prawej — czytelna macierz pomyłek 3×3 dla 100 zdjęć zwierząt: zielona przekątna to trafienia ($32 + 28 + 25 = 85$),
+            a czerwone pole <code>[Lis, Pies] = 7</code> od razu zdradza, nad czym trzeba popracować!
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dlaczego w praktyce AI nie trenuje się klasyfikatorów metodą najmniejszych kwadratów?</div>
+          <p>
+            W <code>lab04</code> użyliśmy metody najmniejszych kwadratów do klasyfikacji, bo już ją dobrze znamy — i jak widać,
+            działa zaskakująco nieźle! Ma jednak dwie wady, które naprawimy w kolejnych sesjach:
+          </p>
+          <ul>
+            <li>Wyniki klas (<em>scores</em>) <strong>nie są prawdopodobieństwami</strong> — mogą wyjść np. $-0{,}3$ albo $+1{,}8$.</li>
+            <li>Kwadrat błędu $(1 - \text{score})^2$ <strong>karze model nawet za zbyt pewną, poprawną odpowiedź!</strong> Jeśli dla właściwej klasy model dał wynik $+2{,}5$ zamiast $+1{,}0$, błąd kwadratowy rośnie, choć odpowiedź jest przecież świetna. Dlatego w prawdziwej klasyfikacji używa się <strong>regresji logistycznej</strong>, funkcji <strong>softmax</strong> i <strong>entropii krzyżowej</strong>.</li>
+          </ul>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to wszystko siedzi w Twoim <code>lab04</code>?</div>
+          <p>
+            Cała dzisiejsza sesja pokrywa wprost drugą połowę <code>lab04-concepts.html</code> (punkty <strong>B3–B7</strong>),
+            ćwiczenia <code>ex04</code> (QR vs równania normalne), <code>ex05</code> (standaryzacja i korelacja w <code>load_diabetes</code>),
+            <code>ex06</code> (dobór hiperparametru Ridge $\alpha$ na zbiorze walidacyjnym) oraz <code>lab04-project.ipynb</code>
+            (Kroki 2–4: <code>one_hot</code>, <code>predict_classes</code>, <code>fit_ridge</code>, wizualizacja wag klas i własna funkcja <code>confusion_matrix</code>).
+          </p>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 7: Sprawdź, czy już to czujesz (5 pytań)
+           ================================================================= -->
+      <section class="lesson-section" id="quiz">
+        <h2>7. Sprawdź, czy już to czujesz</h2>
+        <p>Pięć krótkich pytań — kliknij odpowiedź albo najpierw pomyśl sam, a potem odsłoń wyjaśnienie.</p>
+
+        <!-- Pytanie 1 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Równania normalne vs QR</span>
+          <p class="check-question">
+            Macierz cech $X$ ma wskaźnik uwarunkowania $\kappa(X) = 10^5$. Co się stanie, jeśli zamiast rozkładu QR (albo <code>np.linalg.lstsq</code>) policzysz wagi z równań normalnych $(X^\top X)w = X^\top y$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Mnożenie macierzy przez jej transpozycję niestety nie zmniejsza wskaźnika uwarunkowania — wręcz przeciwnie, podnosi go do kwadratu!">A) Uwarunkowanie się poprawi i spadnie do $\sqrt{10^5}$, bo $X^\top X$ jest symetryczna.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! $\kappa(X^\top X) = \kappa(X)^2 = (10^5)^2 = 10^{10}$. Zamiast stracić ok. 5 cyfr znaczących, w równaniach normalnych możemy stracić aż ok. 10 cyfr. Rozkład QR ($Rw = Q^\top y$) omija tworzenie $X^\top X$.">B) Uwarunkowanie skoczy do kwadratu: $\kappa(X^\top X) = 10^{10}$, więc możemy stracić dwa razy więcej cyfr znaczących.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="W idealnej matematyce oba wzory dają ten sam wynik, ale komputer ma tylko ok. 16 cyfr precyzji (float64), więc podniesienie $\kappa$ do kwadratu potrafi całkowicie zniszczyć obliczone wagi!">C) Nic się nie zmieni, bo w komputerze oba sposoby zawsze dają identyczne wagi co do ostatniej cyfry.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 2 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Standaryzacja i współliniowość</span>
+          <p class="check-question">
+            Masz w tabeli medycznej wzrost w metrach, ciśnienie w mmHg oraz dwie niemal identyczne kolumny: cholesterol całkowity i cholesterol LDL (korelacja $0{,}90$). Co naprawi standaryzacja cech $(x - \mu)/\sigma$, a czego NIE naprawi?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Standaryzacja tylko przesuwa i skaluje każdą kolumnę z osobna — współczynnik korelacji między dwiema kolumnami w ogóle się od tego nie zmienia (nadal wynosi 0,90)!">A) Naprawi wszystko naraz: wyrówna jednostki i usunie korelację między dwoma rodzajami cholesterolu.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Przeciwnie! Standaryzacja właśnie po to jest, żeby wyrównać różne jednostki i poprawić uwarunkowanie wynikające z rozstrzelonych skal.">B) Nie zmieni nic w skalach, ale sprawi, że model z wyrazem wolnym zacznie dawać zupełnie inne prognozy.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Standaryzacja wyrównuje skale (np. metry vs mmHg) i zwykle mocno obniża $\kappa(X)$, ale NIE usuwa współliniowości/korelacji między kolumnami — wagi obu cholesterolów nadal będą niestabilne między podziałami danych.">C) Wyrówna różne skale i poprawi uwarunkowanie, ale NIE usunie silnej korelacji między dwoma rodzajami cholesterolu.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Przeuczenie i krzywa U</span>
+          <p class="check-question">
+            Zwiększasz stopień wielomianu od $d=1$ do $d=12$. Błąd na zbiorze uczącym spadł z <code>0.45</code> prawie do <code>0.01</code>, a błąd na zbiorze walidacyjnym najpierw spadł do <code>0.21</code> (przy $d=3$), a potem skoczył do <code>3.80</code> (przy $d=12$). Co się dzieje przy $d=12$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="true" data-explain="W punkt! To podręcznikowy objaw przeuczenia (overfitting): model wykuł punkty uczące wraz z ich szumem (błąd treningowy prawie zero), ale kompletnie przestrzeliwuje na nowych danych walidacyjnych. Najlepszy wybór to $d=3$ (albo dodanie regularyzacji Ridge).">A) Model się przeuczył (overfitting) — wkuł na pamięć szum z danych uczących i słabo radzi sobie na nowych danych.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Niedouczenie wygląda odwrotnie: wtedy model jest za prosty i ma DUŻY błąd jednocześnie na danych uczących i na walidacyjnych.">B) Model jest niedouczony (underfitting) — trzeba jeszcze bardziej zwiększyć stopień wielomianu, np. do $d=25$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nigdy nie wybieramy modelu po samym błędzie treningowym! Prawdziwym celem AI jest działanie na NOWYCH danych, więc wygrywa model z najniższym błędem walidacyjnym.">C) Model $d=12$ jest najlepszy, bo ma najmniejszy błąd na zbiorze uczącym (0.01).</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 4 • Regularyzacja Ridge</span>
+          <p class="check-question">
+            Dlaczego w bibliotece <code>scikit-learn</code> regularyzacja grzbietowa (Ridge) zazwyczaj <strong>NIE karze</strong> wyrazu wolnego $w_0$, a jedynie wagi cech $w_1, \dots, w_d$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wyraz wolny $w_0$ bardzo często jest duży (np. średnia cena mieszkania 500 000 zł albo średnia temperatura 20°C) — i to nie ma nic wspólnego z przeuczeniem!">A) Ponieważ wyraz wolny $w_0$ w każdym modelu jest zawsze równy zeru.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Świetnie! Wyraz wolny $w_0$ odpowiada tylko za średni poziom wykresu (przesunięcie góra–dół), nie za jego „wyginanie się”. Gdybyśmy go karali, dla dużego $\alpha$ prognozy byłyby ściągane do 0 zamiast do średniej wartości $y$.">B) Bo $w_0$ ustala tylko średni poziom bazowy prognoz — karanie go ściągałoby wszystkie predykcje w stronę zera zamiast do średniej danych.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Technicznie da się ukarać również $w_0$ (tak robi uproszczony wzór $X^\top X + \alpha I$ w lab04), ale w większości zastosowań regresji nie chcemy ściągać poziomu bazowego do zera.">C) Bo macierz $X^\top X + \alpha I$ nie ma lewego górnego elementu.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę (wagi klas i macierz pomyłek)</span>
+          <p class="check-question">
+            Budujesz filtr wykrywający oszukańcze przelewy bankowe: w zbiorze testowym jest <strong>980</strong> uczciwych przelewów (klasa 0)
+            i tylko <strong>20</strong> oszustw (klasa 1). Twój klasyfikator osiągnął <strong>98% dokładności</strong>, ale jego macierz pomyłek wygląda tak:
+            wiersz 0: <code>[980, 0]</code>, wiersz 1: <code>[20, 0]</code>. Co zdradza ta macierz i jak naprawić uczenie takiego modelu?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-s11" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-s11" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-s11">
+            Spójrz na drugą kolumnę macierzy pomyłek (<code>[0, 0]</code>): ile razy model w ogóle przewidział klasę 1 (oszustwo)?
+            Co się stało z 20 prawdziwymi oszustwami z drugiego wiersza?
+          </div>
+          <div class="reveal-panel" id="ans-s11">
+            <strong>Diagnoza z macierzy pomyłek:</strong> Druga kolumna to same zera — model jest kompletnie „leniwy” i
+            <strong>każdy przelew uznaje za uczciwy</strong>! Wszystkie 20 prawdziwych oszustw trafiło w pole <code>[1, 0] = 20</code>
+            (fałszywie ujemne — oszustwo przepuszczone bez alarmu!). Wysoka dokładność 98% była tylko złudzeniem wynikającym z
+            niezbalansowanych danych (980 do 20).<br /><br />
+            <strong>Jak to naprawić?</strong>
+            <ul>
+              <li>Zastosować <strong>wagi klas (class weights)</strong> podczas uczenia — sprawić, by błąd na rzadkiej klasie „Oszustwo” był karany np. kilkadziesiąt razy mocniej niż błąd na uczciwym przelewie.</li>
+              <li>Oceniać model nie samą dokładnością, lecz <strong>macierzą pomyłek</strong> (zwłaszcza liczbą wykrytych oszustw w polu <code>[1, 1]</code>).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 8: Słowniczek i ściągawka
+           ================================================================= -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>8. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Równania normalne</strong></td>
+              <td>Klasyczny wzór na najmniejsze kwadraty z macierzą $X^\top X$; wygodny na tablicy, ale w komputerze podnosi chwiejność do kwadratu.</td>
+              <td>$(X^\top X)w = X^\top y$, $\kappa(X^\top X)=\kappa(X)^2$</td>
+            </tr>
+            <tr>
+              <td><strong>Rozkład QR</strong></td>
+              <td>Rozbicie macierzy $X$ na prostopadłe kolumny długości $1$ ($Q$) i trójkątną górną ($R$), które omija mnożenie $X^\top X$.</td>
+              <td>$X = QR \implies Rw = Q^\top y$, <code>np.linalg.qr</code></td>
+            </tr>
+            <tr>
+              <td><strong>Standaryzacja cech</strong></td>
+              <td>Przeliczenie każdej kolumny na wspólną miarkę „ile rozrzutów od średniej”. Naprawia skale, ale nie usuwa korelacji!</td>
+              <td>$z = (x - \mu)/\sigma$ ($\mu,\sigma$ tylko z treningu!)</td>
+            </tr>
+            <tr>
+              <td><strong>Współliniowość (korelacja)</strong></td>
+              <td>Dwie cechy niosą prawie tę samą informację (np. cholesterol całkowity i LDL), przez co ich wagi są chwiejne i trudne do interpretacji.</td>
+              <td><code>s1</code> i <code>s2</code> w <code>load_diabetes</code> ($r = 0{,}90$)</td>
+            </tr>
+            <tr>
+              <td><strong>Cechy wielomianowe</strong></td>
+              <td>Dodanie potęg $x^2, x^3, \dots, x^d$ jako kolumn macierzy cech (macierz Vandermonde’a), aby model liniowy rysował krzywe.</td>
+              <td><code>np.vander(x, d+1, increasing=True)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Niedouczenie (underfitting)</strong></td>
+              <td>Model jest za prosty/za sztywny — słabo radzi sobie i na treningu, i na nowych danych.</td>
+              <td>Prosta ($d=1$) dopasowana do sinusoidy</td>
+            </tr>
+            <tr>
+              <td><strong>Przeuczenie (overfitting)</strong></td>
+              <td>Model wkuł szum z danych uczących na pamięć — ma świetny wynik na treningu, ale fatalny na nowych danych i ogromne wagi.</td>
+              <td>Wielomian $d=11$ z $\|w\| \sim 10^8$</td>
+            </tr>
+            <tr>
+              <td><strong>Zbiór walidacyjny vs testowy</strong></td>
+              <td>Walidacyjny służy do strojenia pokręteł (hiperparametrów $d, \alpha$), a testowy otwieramy raz na końcu do końcowej oceny.</td>
+              <td>Train → wagi, Val → $d, \alpha$, Test → ocena</td>
+            </tr>
+            <tr>
+              <td><strong>Regularyzacja grzbietowa (Ridge)</strong></td>
+              <td>„Smycz na wagi”: dodajemy karę $\alpha\|w\|^2$, co gasi przeuczenie i gwarantuje jednoznaczne, stabilne rozwiązanie układu.</td>
+              <td>$(X^\top X + \alpha I)w = X^\top y$ (zwykle bez kary na $w_0$)</td>
+            </tr>
+            <tr>
+              <td><strong>Kodowanie 1-z-$n$ (one-hot)</strong></td>
+              <td>Zapis klasy jako wektora lampek: jedna jedynka na pozycji właściwej klasy, zera na pozostałych.</td>
+              <td>Klasa 2 z 4 → <code>[0, 0, 1, 0]</code></td>
+            </tr>
+            <tr>
+              <td><strong>Klasyfikator liniowy</strong></td>
+              <td>Model obliczający wynik punktowy każdej klasy wzorem afinicznym i wybierający klasę z najwyższym wynikiem.</td>
+              <td><code>scores = X @ A.T + bias</code>, <code>argmax</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wagi klas (class weights)</strong></td>
+              <td>Mocniejsze karanie błędów popełnianych na rzadkiej klasie przy niezbalansowanych danych (np. 98% OK vs 2% alarm).</td>
+              <td>Błąd na rzadkiej klasie kosztuje np. $50\times$ więcej</td>
+            </tr>
+            <tr>
+              <td><strong>Macierz pomyłek</strong></td>
+              <td>Tabela pokazująca, ile przykładów prawdziwej klasy $i$ (wiersz) model nazwał klasą $j$ (kolumna). Przekątna = trafienia!</td>
+              <td><code>C[i, j]</code>, dokładność $= \text{tr}(C) / \sum C$</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 11!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli coś wciąż jest mętne — zapytaj mnie w czacie, wytłumaczę inaczej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_10.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 10: Rozkład SVD — każda macierz to 3 proste ruchy</strong>
+        </a>
+        <a class="nav-next" href="sesja_12.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 12: PCA w praktyce — kompresja i odszumianie obrazów</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    /* =========================================================================
+       Interaktywny widget Sesji 11: Wielomian + Regularyzacja Ridge na żywo
+       Rozwiązuje układ (X^T X + alpha * P) w = X^T y eliminacją Gaussa z
+       częściowym wyborem elementu głównego (partial pivoting). Wyraz wolny w0
+       NIE podlega karze (P[0][0] = 0).
+       ========================================================================= */
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("ridge-canvas");
+      var sliderDeg = document.getElementById("slider-deg");
+      var sliderAlpha = document.getElementById("slider-alpha");
+      var valDeg = document.getElementById("val-deg");
+      var valAlpha = document.getElementById("val-alpha");
+      var readout = document.getElementById("ridge-readout");
+      if (!canvas || !sliderDeg || !sliderAlpha) return;
+
+      var ctx = canvas.getContext("2d");
+
+      // 10 punktów uczących w [0.04, 0.96] + 40 punktów testowych
+      var xTrain = [0.05, 0.14, 0.24, 0.34, 0.45, 0.56, 0.66, 0.77, 0.87, 0.95];
+      var baseNoise = [0.16, -0.24, 0.21, -0.19, 0.27, -0.22, 0.18, -0.25, 0.23, -0.14];
+      var yTrain = [];
+      var xTest = [];
+      var yTest = [];
+
+      function trueFn(x) {
+        return Math.sin(2.0 * Math.PI * x);
+      }
+
+      // Deterministyczny pseudo-generator dla przycisku "Nowy szum"
+      var seedState = 42;
+      function randNormal() {
+        seedState = (seedState * 1664525 + 1013904223) >>> 0;
+        var u1 = Math.max(1e-7, seedState / 4294967296);
+        seedState = (seedState * 1664525 + 1013904223) >>> 0;
+        var u2 = seedState / 4294967296;
+        return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+      }
+
+      function initData(useDefault) {
+        yTrain = [];
+        for (var i = 0; i < xTrain.length; i++) {
+          var n = useDefault ? baseNoise[i] : randNormal() * 0.22;
+          yTrain.push(trueFn(xTrain[i]) + n);
+        }
+        xTest = [];
+        yTest = [];
+        for (var j = 0; j < 40; j++) {
+          var xt = 0.02 + (0.96 * j) / 39;
+          // czysty błąd generalizacji względem prawdziwej funkcji + stały drobny szum testowy
+          var nt = 0.14 * Math.sin(17.3 * j + 1.1);
+          xTest.push(xt);
+          yTest.push(trueFn(xt) + nt);
+        }
+      }
+
+      // Mapowanie suwaka alpha: 0 -> 0, 1..33 -> 10^(-6 + (idx-1)*0.25) czyli 10^-6 .. 10^2
+      function sliderToAlpha(idx) {
+        if (idx <= 0) return 0.0;
+        var exp = -6.0 + (idx - 1) * 0.25;
+        return Math.pow(10, exp);
+      }
+
+      function formatAlpha(idx, alpha) {
+        if (idx <= 0) return "0 (brak kary)";
+        var exp = -6.0 + (idx - 1) * 0.25;
+        if (Math.abs(exp - Math.round(exp)) < 1e-6) {
+          return "10^(" + Math.round(exp) + ") = " + (alpha >= 0.01 ? alpha.toPrecision(2) : alpha.toExponential(0));
+        }
+        return alpha < 0.01 ? alpha.toExponential(1) : alpha.toFixed(alpha < 1 ? 3 : 1);
+      }
+
+      // Eliminacja Gaussa z częściowym wyborem elementu głównego (partial pivoting)
+      function solveLinearSystem(A, b) {
+        var n = b.length;
+        var M = new Array(n);
+        for (var i = 0; i < n; i++) {
+          M[i] = A[i].slice();
+          M[i].push(b[i]);
+        }
+
+        for (var col = 0; col < n; col++) {
+          var pivotRow = col;
+          var maxVal = Math.abs(M[col][col]);
+          for (var r = col + 1; r < n; r++) {
+            var v = Math.abs(M[r][col]);
+            if (v > maxVal) {
+              maxVal = v;
+              pivotRow = r;
+            }
+          }
+          if (pivotRow !== col) {
+            var tmp = M[col];
+            M[col] = M[pivotRow];
+            M[pivotRow] = tmp;
+          }
+          var piv = M[col][col];
+          if (Math.abs(piv) < 1e-15) {
+            piv = 1e-15;
+          }
+          for (var r2 = col + 1; r2 < n; r2++) {
+            var factor = M[r2][col] / piv;
+            for (var c2 = col; c2 <= n; c2++) {
+              M[r2][c2] -= factor * M[col][c2];
+            }
+          }
+        }
+
+        var x = new Array(n);
+        for (var k = n - 1; k >= 0; k--) {
+          var sum = M[k][n];
+          for (var c = k + 1; c < n; c++) {
+            sum -= M[k][c] * x[c];
+          }
+          x[k] = sum / (Math.abs(M[k][k]) < 1e-15 ? 1e-15 : M[k][k]);
+        }
+        return x;
+      }
+
+      // Dopasowanie wielomianu stopnia deg na przeskalowanym x_s = 2*x - 1 (dla stabilnej arytmetyki JS)
+      function fitPolyRidge(xs, ys, deg, alpha) {
+        var m = deg + 1;
+        var n = xs.length;
+        // Budujemy X^T X oraz X^T y
+        var XtX = [];
+        var Xty = [];
+        for (var i = 0; i < m; i++) {
+          XtX.push(new Array(m).fill(0));
+          Xty.push(0);
+        }
+
+        for (var k = 0; k < n; k++) {
+          var z = 2.0 * xs[k] - 1.0; // przeskalowanie [-1, 1] pozwala czysto rozwiązać nawet d=9 w JS
+          var row = new Array(m);
+          row[0] = 1.0;
+          for (var p = 1; p < m; p++) {
+            row[p] = row[p - 1] * z;
+          }
+          for (var r = 0; r < m; r++) {
+            Xty[r] += row[r] * ys[k];
+            for (var c = 0; c < m; c++) {
+              XtX[r][c] += row[r] * row[c];
+            }
+          }
+        }
+
+        // Dodajemy karę Ridge (nie karzemy wyrazu wolnego w0!)
+        for (var j = 1; j < m; j++) {
+          XtX[j][j] += alpha;
+        }
+        // Minimalna stabilizacja numeryczna jedynie gdy alpha == 0
+        if (alpha === 0.0) {
+          for (var j2 = 0; j2 < m; j2++) {
+            XtX[j2][j2] += 1e-12;
+          }
+        }
+
+        return solveLinearSystem(XtX, Xty);
+      }
+
+      function evalPoly(w, x) {
+        var z = 2.0 * x - 1.0;
+        var val = 0.0;
+        var zp = 1.0;
+        for (var i = 0; i < w.length; i++) {
+          val += w[i] * zp;
+          zp *= z;
+        }
+        return val;
+      }
+
+      function computeRMSE(w, xs, ys) {
+        var sum = 0.0;
+        for (var i = 0; i < xs.length; i++) {
+          var diff = ys[i] - evalPoly(w, xs[i]);
+          sum += diff * diff;
+        }
+        return Math.sqrt(sum / xs.length);
+      }
+
+      function normL2(w) {
+        var s = 0.0;
+        for (var i = 0; i < w.length; i++) {
+          s += w[i] * w[i];
+        }
+        return Math.sqrt(s);
+      }
+
+      function draw() {
+        var deg = parseInt(sliderDeg.value, 10);
+        var aIdx = parseInt(sliderAlpha.value, 10);
+        var alpha = sliderToAlpha(aIdx);
+
+        valDeg.textContent = String(deg);
+        valAlpha.textContent = formatAlpha(aIdx, alpha);
+
+        var w = fitPolyRidge(xTrain, yTrain, deg, alpha);
+        var trainRmse = computeRMSE(w, xTrain, yTrain);
+        var testRmse = computeRMSE(w, xTest, yTest);
+        var wNorm = normL2(w);
+
+        // Wymiary obszaru wykresu
+        var W = canvas.width;
+        var H = canvas.height;
+        var padL = 52;
+        var padR = 22;
+        var padT = 34;
+        var padB = 36;
+        var plotW = W - padL - padR;
+        var plotH = H - padT - padB;
+        var yMin = -2.2;
+        var yMax = 2.2;
+
+        function toX(x) {
+          return padL + x * plotW;
+        }
+        function toY(y) {
+          return padT + ((yMax - y) / (yMax - yMin)) * plotH;
+        }
+
+        // Białe tło
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Siatka
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        for (var gy = -2; gy <= 2; gy += 1) {
+          var py = toY(gy);
+          ctx.beginPath();
+          ctx.moveTo(padL, py);
+          ctx.lineTo(W - padR, py);
+          ctx.stroke();
+          ctx.fillStyle = "#64748b";
+          ctx.font = "11px system-ui, sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText(gy.toFixed(0), padL - 8, py + 4);
+        }
+        for (var gx = 0; gx <= 10; gx += 2) {
+          var xVal = gx / 10;
+          var px = toX(xVal);
+          ctx.beginPath();
+          ctx.moveTo(px, padT);
+          ctx.lineTo(px, H - padB);
+          ctx.stroke();
+          ctx.fillStyle = "#64748b";
+          ctx.font = "11px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(xVal.toFixed(1), px, H - padB + 16);
+        }
+
+        // Osie
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(padL, padT);
+        ctx.lineTo(padL, H - padB);
+        ctx.lineTo(W - padR, H - padB);
+        ctx.stroke();
+
+        // Oś y = 0
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(padL, toY(0));
+        ctx.lineTo(W - padR, toY(0));
+        ctx.stroke();
+
+        // Obszar przycinania (clip) do wnętrza wykresu
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(padL, padT, plotW, plotH);
+        ctx.clip();
+
+        // Prawdziwa funkcja sin(2*pi*x) — szara przerywana
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        for (var s = 0; s <= 200; s++) {
+          var xs = s / 200;
+          var ys = trueFn(xs);
+          if (s === 0) ctx.moveTo(toX(xs), toY(ys));
+          else ctx.lineTo(toX(xs), toY(ys));
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Kolor dopasowanej krzywej wg diagnozy
+        var curveColor = "#2563eb";
+        if (testRmse > 0.65 && trainRmse < 0.25) {
+          curveColor = "#dc2626"; // przeuczenie
+        } else if (testRmse <= 0.36) {
+          curveColor = "#16a34a"; // świetne dopasowanie
+        } else if (alpha >= 1.0 || deg <= 2) {
+          curveColor = "#7c3aed"; // niedouczenie / za krótka smycz
+        }
+
+        // Dopasowany wielomian
+        ctx.strokeStyle = curveColor;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        for (var k = 0; k <= 260; k++) {
+          var xk = k / 260;
+          var yk = evalPoly(w, xk);
+          var yClamped = Math.max(-5, Math.min(5, yk));
+          if (k === 0) ctx.moveTo(toX(xk), toY(yClamped));
+          else ctx.lineTo(toX(xk), toY(yClamped));
+        }
+        ctx.stroke();
+
+        // Pionowe reszty od punktów do krzywej
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.7)";
+        ctx.lineWidth = 1.2;
+        for (var r = 0; r < xTrain.length; r++) {
+          var pred = evalPoly(w, xTrain[r]);
+          ctx.beginPath();
+          ctx.moveTo(toX(xTrain[r]), toY(yTrain[r]));
+          ctx.lineTo(toX(xTrain[r]), toY(Math.max(-3, Math.min(3, pred))));
+          ctx.stroke();
+        }
+
+        // Punkty uczące
+        for (var p = 0; p < xTrain.length; p++) {
+          ctx.beginPath();
+          ctx.arc(toX(xTrain[p]), toY(yTrain[p]), 5.5, 0, 2 * Math.PI);
+          ctx.fillStyle = "#1e293b";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Mini-legenda na górze wykresu
+        ctx.font = "bold 11.5px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#64748b";
+        ctx.fillText("--- Prawdziwa sin(2πx)", padL + 8, 20);
+        ctx.fillStyle = "#1e293b";
+        ctx.fillText("● 10 pkt uczących", padL + 165, 20);
+        ctx.fillStyle = curveColor;
+        ctx.fillText("━━ Twój model (d=" + deg + ")", padL + 295, 20);
+
+        // Etykiety osi
+        ctx.fillStyle = "#475569";
+        ctx.font = "11.5px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Cecha x", padL + plotW / 2, H - 6);
+
+        // Żywy komentarz po ludzku
+        var normText = wNorm >= 1000 ? wNorm.toExponential(1) : wNorm.toFixed(2);
+        var testText = testRmse >= 100 ? testRmse.toExponential(1) : testRmse.toFixed(3);
+        var msg = "";
+        if (testRmse > 0.65 && trainRmse < 0.25) {
+          msg = "🔥 <strong>Przeuczenie (overfitting)!</strong> Błąd na treningu jest malutki, ale krzywa szaleje między punktami, wagi urosły (‖w‖ = " + normText + "), a na nowych danych model fatalnie pudłuje. Przesuń suwak <strong>Ridge α</strong> w prawo, żeby założyć smycz!";
+        } else if (testRmse <= 0.36) {
+          msg = "✅ <strong>Złoty środek!</strong> Model płynnie oddaje kształt sinusoidy i ignoruje losowy szum — błąd testowy jest niski (" + testText + "), a wagi są spokojne (‖w‖ = " + normText + ").";
+        } else if (alpha >= 1.0) {
+          msg = "🪢 <strong>Za krótka smycz (za duże α)!</strong> Kara Ridge zdusiła wagi niemal do zera (‖w‖ = " + normText + "), więc krzywa zrobiła się prawie płaska (niedouczenie). Poluzuj nieco suwak α w lewo.";
+        } else if (deg <= 2) {
+          msg = "📏 <strong>Niedouczenie (model zbyt sztywny)!</strong> Wielomian stopnia " + deg + " nie potrafi wygiąć się w falę (zarówno błąd treningowy, jak i testowy są spore). Zwiększ stopień d.";
+        } else {
+          msg = "⚖️ <strong>Strefa pośrednia:</strong> Spróbuj lekko dostroić stopień d lub siłę kary Ridge α, obserwując, kiedy błąd testowy spadnie najniżej.";
+        }
+
+        readout.innerHTML =
+          "<div style='display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:0.45rem;font-size:0.92rem;'>" +
+          "<span>📘 Błąd treningowy (RMSE): <strong>" + trainRmse.toFixed(3) + "</strong></span>" +
+          "<span>🎯 Błąd testowy (nowe dane): <strong style='color:" + curveColor + ";'>" + testText + "</strong></span>" +
+          "<span>⚖️ Norma wag ‖w‖₂: <strong>" + normText + "</strong></span>" +
+          "</div>" +
+          "<div>" + msg + "</div>";
+      }
+
+      sliderDeg.addEventListener("input", draw);
+      sliderAlpha.addEventListener("input", draw);
+
+      document.getElementById("btn-preset-under").addEventListener("click", function () {
+        sliderDeg.value = "1";
+        sliderAlpha.value = "0";
+        draw();
+      });
+      document.getElementById("btn-preset-over").addEventListener("click", function () {
+        sliderDeg.value = "9";
+        sliderAlpha.value = "0";
+        draw();
+      });
+      document.getElementById("btn-preset-good").addEventListener("click", function () {
+        sliderDeg.value = "9";
+        sliderAlpha.value = "17"; // 10^(-2)
+        draw();
+      });
+      document.getElementById("btn-preset-flat").addEventListener("click", function () {
+        sliderDeg.value = "9";
+        sliderAlpha.value = "30"; // ~17.8
+        draw();
+      });
+      document.getElementById("btn-new-noise").addEventListener("click", function () {
+        initData(false);
+        draw();
+      });
+
+      initData(true);
+      draw();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 05: Wektory, kąty, normy i klasyfikator kNN — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_05">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#wektor-macierz">1. Wektor i macierz danych</a></li>
+        <li><a href="#kombinacja-baza">2. Kombinacja liniowa i baza</a></li>
+        <li><a href="#normy-odleglosci">3. Normy: taksówka, ptak i król</a></li>
+        <li><a href="#iloczyn-kat-baza">4. Iloczyn skalarny, kąt i ortogonalność</a></li>
+        <li><a href="#plac-zabaw">5. Plac zabaw: dwa wektory 2D</a></li>
+        <li><a href="#knn-i-numpy">6. Klasyfikator kNN i trik w NumPy</a></li>
+        <li><a href="#quiz">7. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">8. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M2 + SI</span>
+          <span>Sesja 05</span>
+          <span>•</span>
+          <span>Zakres: M2-A1..A4, SI-01 (lab03)</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 22 min</span>
+        </div>
+        <h1>Wektory, kąty, normy i klasyfikator kNN</h1>
+        <p class="lesson-lead">
+          Jak komputer „widzi” zdjęcie cyfry, skąd wie, które dwa obiekty są do siebie podobne, i jak
+          zwykłe mierzenie odległości pozwala zbudować pierwszy działający klasyfikator AI?
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>czym jest wektor (karta opisu obiektu + strzałka) i jak powstaje macierz danych $X$,</li>
+            <li>co oznaczają kombinacja liniowa, liniowa niezależność, baza i baza ortonormalna,</li>
+            <li>czym różnią się normy $L_1$ (taksówka), $L_2$ (lot ptaka) i $L_\infty$ (król szachowy),</li>
+            <li>jak iloczyn skalarny i podobieństwo cosinusowe mierzą kąt między wektorami,</li>
+            <li>jak działa klasyfikator kNN i jak policzyć macierz odległości bez pętli w NumPy (unikając pułapki <code>-1e-16</code>).</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SEKCJA 1: Wektor i macierz danych                                  -->
+      <!-- ================================================================== -->
+      <section class="lesson-section" id="wektor-macierz">
+        <h2>1. Wektor i macierz danych: jak komputer opisuje świat</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Wektor</strong> to uporządkowana lista liczb opisująca jeden obiekt (jak „karta postaci”),
+            którą można też narysować jako strzałkę na mapie. <strong>Macierz danych $X$</strong> to po prostu
+            tabelka wielu takich kart ułożonych jedna pod drugą: każdy wiersz to jeden obiekt, a każda kolumna to jedna cecha.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: karta postaci i zdjęcie na kratce</div>
+          <p>
+            Komputer nie rozumie słów „ładne mieszkanie” ani „odręcznie napisana cyfra 4”. Rozumie tylko liczby.
+            Żeby opisać mieszkanie, wpisujesz je w tabelkę: <code>[52 m², 3. piętro, 480 tys. zł]</code>.
+            Ta krótka lista trzech liczb to właśnie <strong>wektor</strong> w przestrzeni 3-wymiarowej ($\mathbb{R}^3$).
+          </p>
+          <p>
+            A jak opisać mały czarno-biały obrazek cyfry o rozmiarze $8 \times 8$ pikseli (ze zbioru <code>load_digits</code> w Twoim <code>lab03</code>)?
+            Każdy piksel to jedna liczba od <code>0</code> (czarny) do <code>16</code> (jasny biały).
+            Jeśli utniesz rzędy pikseli jeden po drugim i skleisz je w jeden długi pasek, dostaniesz listę
+            <strong>64 liczb</strong> — czyli jeden wektor w 64-wymiarowej przestrzeni ($\mathbb{R}^{64}$)!
+          </p>
+        </div>
+
+        <!-- Inline SVG: obrazek 3x3 -> wektor wierszowy -> macierz danych X -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 275" role="img" aria-label="Schemat zamiany małego obrazka z pikseli w wektor wierszowy, a wielu wektorów w macierz danych X">
+            <rect width="760" height="275" rx="12" fill="#ffffff" />
+
+            <!-- Nagłówki 3 kroków -->
+            <text x="108" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#1e293b">1. Obrazek (siatka 3×3)</text>
+            <text x="360" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#2563eb">2. Wektor wierszowy (1 obiekt)</text>
+            <text x="612" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#7c3aed">3. Macierz danych X (n × d)</text>
+
+            <!-- Krok 1: Obrazek 3x3 (prosta cyfra 1 / pionowa kreska z daszkiem) -->
+            <g transform="translate(48, 48)">
+              <!-- Wiersz 0: 0, 15, 0 -->
+              <rect x="0" y="0" width="40" height="40" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+              <text x="20" y="25" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#64748b">0</text>
+              <rect x="40" y="0" width="40" height="40" fill="#2563eb" stroke="#1e40af" stroke-width="1.5"/>
+              <text x="60" y="25" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#ffffff">15</text>
+              <rect x="80" y="0" width="40" height="40" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+              <text x="100" y="25" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#64748b">0</text>
+              <!-- Wiersz 1: 8, 16, 0 -->
+              <rect x="0" y="40" width="40" height="40" fill="#93c5fd" stroke="#2563eb" stroke-width="1.5"/>
+              <text x="20" y="65" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#1e3a8a">8</text>
+              <rect x="40" y="40" width="40" height="40" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="1.5"/>
+              <text x="60" y="65" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#ffffff">16</text>
+              <rect x="80" y="40" width="40" height="40" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+              <text x="100" y="65" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#64748b">0</text>
+              <!-- Wiersz 2: 0, 14, 0 -->
+              <rect x="0" y="80" width="40" height="40" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+              <text x="20" y="105" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#64748b">0</text>
+              <rect x="40" y="80" width="40" height="40" fill="#3b82f6" stroke="#1d4ed8" stroke-width="1.5"/>
+              <text x="60" y="105" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#ffffff">14</text>
+              <rect x="80" y="80" width="40" height="40" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+              <text x="100" y="105" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#64748b">0</text>
+
+              <text x="60" y="142" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#475569">9 pikseli (w lab03: 8×8 = 64)</text>
+              <text x="60" y="159" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#16a34a">Etykieta y₀ = „1”</text>
+            </g>
+
+            <!-- Strzałka 1 -> 2 -->
+            <defs>
+              <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+              </marker>
+              <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+              </marker>
+            </defs>
+            <line x1="176" y1="108" x2="226" y2="108" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arr-blue)"/>
+            <text x="201" y="96" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#2563eb">rozłóż</text>
+            <text x="201" y="126" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#64748b">w pasek</text>
+
+            <!-- Krok 2: Wektor 9 liczb -->
+            <g transform="translate(234, 86)">
+              <rect x="0" y="0" width="248" height="44" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+              <text x="14" y="27" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#475569">0</text>
+              <text x="41" y="27" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1d4ed8">15</text>
+              <text x="68" y="27" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#475569">0</text>
+              <line x1="82" y1="7" x2="82" y2="37" stroke="#bfdbfe" stroke-width="1.5" stroke-dasharray="3,2"/>
+              <text x="97" y="27" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#2563eb">8</text>
+              <text x="124" y="27" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1d4ed8">16</text>
+              <text x="151" y="27" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#475569">0</text>
+              <line x1="165" y1="7" x2="165" y2="37" stroke="#bfdbfe" stroke-width="1.5" stroke-dasharray="3,2"/>
+              <text x="180" y="27" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#475569">0</text>
+              <text x="207" y="27" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1d4ed8">14</text>
+              <text x="234" y="27" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#475569">0</text>
+
+              <text x="41" y="-8" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#64748b">rz. 1</text>
+              <text x="124" y="-8" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#64748b">rz. 2</text>
+              <text x="207" y="-8" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#64748b">rz. 3</text>
+
+              <text x="124" y="66" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#1d4ed8">wektor x₀ o długości d = 9</text>
+              <text x="124" y="84" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#475569">w NumPy: kształt (9,)</text>
+            </g>
+
+            <!-- Strzałka 2 -> 3 -->
+            <line x1="488" y1="108" x2="528" y2="108" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arr-purple)"/>
+            <text x="508" y="96" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#7c3aed">ułóż</text>
+            <text x="508" y="126" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#64748b">wierszami</text>
+
+            <!-- Krok 3: Macierz danych X + kolumna y -->
+            <g transform="translate(534, 54)">
+              <!-- Kolumna podświetlona (cecha j) -->
+              <rect x="44" y="0" width="32" height="122" rx="4" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="3,2"/>
+
+              <!-- Wiersz 0 (podświetlony) -->
+              <rect x="0" y="6" width="150" height="26" rx="5" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+              <text x="75" y="23" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#1e3a8a">0  15  0  8  16 …</text>
+
+              <!-- Wiersz 1 -->
+              <rect x="0" y="38" width="150" height="24" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+              <text x="75" y="54" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" fill="#475569">4  12  9  2   0 …</text>
+
+              <!-- Wiersz 2 -->
+              <rect x="0" y="68" width="150" height="24" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+              <text x="75" y="84" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" fill="#475569">0   0  5 14  11 …</text>
+
+              <!-- Wiersz n-1 -->
+              <rect x="0" y="98" width="150" height="24" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
+              <text x="75" y="114" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" fill="#475569">…   …  …  …   …</text>
+
+              <!-- Kolumna etykiet y -->
+              <rect x="164" y="6" width="38" height="116" rx="6" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6"/>
+              <text x="183" y="-6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#15803d">y</text>
+              <text x="183" y="24" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#15803d">1</text>
+              <text x="183" y="55" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#15803d">4</text>
+              <text x="183" y="85" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#15803d">9</text>
+              <text x="183" y="113" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#15803d">…</text>
+
+              <!-- Opisy osi -->
+              <text x="75" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#7c3aed">wiersze = obiekty (n)</text>
+              <text x="75" y="161" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#b45309">kolumny = cechy (d)</text>
+              <text x="183" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#15803d">klasy</text>
+            </g>
+
+            <!-- Dolny pasek podsumowujący -->
+            <rect x="28" y="232" width="704" height="30" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2"/>
+            <text x="380" y="252" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#334155">
+              Zapamiętaj raz na zawsze: <tspan font-weight="800" fill="#2563eb">X[i]</tspan> to cały i-ty obiekt (wiersz), a <tspan font-weight="800" fill="#b45309">X[:, j]</tspan> to j-ta cecha u wszystkich obiektów (kolumna).
+            </text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Tak obrazek zamienia się w matematykę. Z małej kratki pikseli robimy
+            jeden płaski wiersz liczb (wektor), a potem układamy setki obrazków jeden pod drugim w macierz danych $X$.
+            Prawdziwe odpowiedzi (jaka to cyfra) trzymamy osobno w wektorze etykiet $y$.
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy zapis na kawałki</div>
+          <div class="formula-display">$$x = \begin{bmatrix} x_1 \\ x_2 \\ \vdots \\ x_d \end{bmatrix} \in \mathbb{R}^d, \qquad X \in \mathbb{R}^{n \times d}$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Pojedynczy wektor $x$ matematycy lubią stawiać pionowo
+            (jako kolumnę $d$ liczb), natomiast w macierzy danych $X$ każdy obiekt kładziemy <em>poziomo</em> jako osobny
+            wiersz $x_i^\top$ (symbol $\top$, czytany „transponowane”, oznacza po prostu położenie kolumny na boku w wiersz).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\mathbb{R}^d$</strong> — przestrzeń list po $d$ zwykłych liczb rzeczywistych</div>
+            <div class="symbol-chip"><strong>$n$</strong> — liczba wierszy (ile obiektów / obrazków mamy)</div>
+            <div class="symbol-chip"><strong>$d$</strong> — liczba kolumn (ile cech ma każdy obiekt)</div>
+            <div class="symbol-chip"><strong>$X_{ij}$</strong> — wartość cechy $j$ w obiekcie numer $i$</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Małe liczby i NumPy (dokładnie jak w kursie)</div>
+          <p>Załóżmy, że mamy tylko $n = 2$ obiekty, a każdy opisują $d = 3$ cechy:</p>
+<pre><code>import numpy as np
+
+X = np.array([[1.0, 2.0, 3.0],   # obiekt 0 (pierwszy wiersz)
+              [4.0, 5.0, 6.0]])  # obiekt 1 (drugi wiersz)
+
+X.shape      # (2, 3) -> n=2 przykłady, d=3 cechy
+X[1]         # array([4., 5., 6.]) -> cały drugi obiekt
+X[:, 2]      # array([3., 6.])     -> trzecia cecha u obu obiektów</code></pre>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Uważaj na tę pułapkę w NumPy!</div>
+          <p>
+            W podręczniku wektor $x$ jest kolumną, a $x^\top$ wierszem. W NumPy jednowymiarowa tablica
+            <code>v = np.array([1.0, 2.0, 3.0])</code> ma kształt <code>(3,)</code> — <strong>nie jest ani wierszem, ani kolumną</strong>!
+            Dlatego <code>v.T</code> nadal ma kształt <code>(3,)</code> i nic nie obraca. Jeśli naprawdę potrzebujesz
+            prawdziwej kolumny <code>(3, 1)</code> albo wiersza <code>(1, 3)</code>, dopisz nową oś: <code>v[:, None]</code> lub <code>v[None, :]</code>.
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach?</div>
+          <p>
+            W <code>lab03</code> (punkt B5 i projekt) wczytujesz zbiór <code>load_digits</code>: macierz <code>X</code> ma
+            kształt <code>(1797, 64)</code> (1797 obrazków odręcznych cyfr, po 64 piksele każdy), a tablica etykiet
+            <code>y</code> ma kształt <code>(1797,)</code> (cyfry od 0 do 9). Aby znów obejrzeć obrazek z wiersza 0,
+            robisz po prostu <code>X[0].reshape(8, 8)</code>! Ten sam układ <em>(wiersze = przykłady, kolumny = cechy)</em>
+            stosują <strong>scikit-learn</strong> i <strong>PyTorch</strong>.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SEKCJA 2: Kombinacja liniowa, baza i współrzędne                   -->
+      <!-- ================================================================== -->
+      <section class="lesson-section" id="kombinacja-baza">
+        <h2>2. Kombinacja liniowa i baza: przepis z kilku kroków</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Kombinacja liniowa</strong> to „przepis”, ile razy wziąć każdą dostępną strzałkę (krok), żeby dotrzeć
+            do celu. <strong>Baza</strong> to minimalny zestaw kierunków bez powtórek, z którego da się złożyć absolutnie każdy punkt na mapie.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: dwa składniki albo kroki po mapie</div>
+          <p>
+            Wyobraź sobie, że umiesz robić tylko dwa rodzaje kroków: krok na <strong>wschód</strong> ($e_1$) i krok na <strong>północ</strong> ($e_2$).
+            Chcesz dotrzeć do kawiarni leżącej 3 kroki na wschód i 2 na północ. Twój przepis to:
+            <strong>$3 \cdot (\text{wschód}) + 2 \cdot (\text{północ})$</strong>. Matematycy mówią na taki przepis
+            <em>kombinacja liniowa</em>, a liczby <code>(3, 2)</code> to <em>współrzędne</em> kawiarni.
+          </p>
+          <p>
+            A co, jeśli zamiast północy ktoś da Ci dziwną parę kroków: krok na wschód $a_1 = (1, 0)$ oraz krok
+            <strong>po skosie na północny wschód</strong> $a_2 = (1, 1)$? Czy nadal trafisz do kawiarni $(3, 2)$?
+            Tak! Wystarczy zrobić <strong>1 krok wschodni</strong> i <strong>2 kroki skośne</strong>:
+            $1 \cdot (1, 0) + 2 \cdot (1, 1) = (3, 2)$. Ten sam punkt, ale w innej <strong>bazie</strong> ma inne współrzędne: <code>(1, 2)</code>!
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki</div>
+          <div class="formula-display">$$v = c_1 a_1 + c_2 a_2 + \dots + c_k a_k$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Aby złożyć docelowy wektor $v$, mnożysz każdy wektor
+            bazowy $a_i$ przez jego „dawkę” $c_i$ (może być dodatnia, ujemna lub zero) i wszystko dodajesz.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$a_1, \dots, a_k$</strong> — nasze wektory „klocki” (np. kierunki bazy)</div>
+            <div class="symbol-chip"><strong>$c_1, \dots, c_k$</strong> — współrzędne (ile razy bierzemy każdy klocek)</div>
+            <div class="symbol-chip"><strong>Podprzestrzeń rozpięta (span)</strong> — wszystkie punkty, do których da się dotrzeć z tych klocków</div>
+            <div class="symbol-chip"><strong>Wymiar</strong> — ile niezależnych wektorów liczy każda baza (np. na płaszczyźnie zawsze 2)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Sprawdzamy to na liczbach w NumPy (przykład z M2-A2)</div>
+          <p>
+            Chcemy wyrazić punkt $v = (3, 2)$ w skośnej bazie $a_1 = (1, 0)$ i $a_2 = (1, 1)$.
+            Ustawiamy wektory bazy jako kolumny macierzy $B$ i szukamy współrzędnych $c$ rozwiązując układ $B c = v$:
+          </p>
+<pre><code>a1 = np.array([1.0, 0.0])
+a2 = np.array([1.0, 1.0])
+B = np.column_stack([a1, a2])      # kolumny to wektory bazy
+
+c = np.linalg.solve(B, [3.0, 2.0]) # wynik: array([1., 2.])
+c[0] * a1 + c[1] * a2              # sprawdzenie: array([3., 2.]) ✅</code></pre>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Pułapka: wektory liniowo ZALEŻNE („jazda po jednej szynie”)</div>
+          <p>
+            Co się stanie, jeśli Twoje dwa klocki to $a_1 = (1, 0)$ i $a_2 = (2, 0)$? Drugi wektor to po prostu
+            podwojony pierwszy ($a_2 = 2a_1$)! Niezależnie od tego, jak je dodasz i pomnożysz, zawsze zostaniesz
+            na poziomej osi $x$ — nigdy nie ruszysz się w górę.
+          </p>
+          <p>
+            Takie wektory nazywamy <strong>liniowo zależnymi</strong> (jeden dubluje drugiego, więc marnujesz klocek).
+            Wektory są <strong>liniowo niezależne</strong> dopiero wtedy, gdy żaden nie da się zbudować z pozostałych
+            — oficjalnie: jedynym sposobem, żeby $c_1 a_1 + \dots + c_k a_k = 0$, jest wzięcie samych zer $c_1 = \dots = c_k = 0$.
+            W NumPy sprawdza to liczba niezależnych kierunków, czyli rząd macierzy: <code>np.linalg.matrix_rank(B)</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SEKCJA 3: Normy L1, L2, L_inf i odległości                         -->
+      <!-- ================================================================== -->
+      <section class="lesson-section" id="normy-odleglosci">
+        <h2>3. Normy i odległości: taksówka, ptak i król szachowy</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Norma</strong> $\|x\|$ to po prostu „linijka” mierząca, jak długi (jak daleko od zera) jest wektor.
+            A <strong>odległość</strong> między dwoma punktami $u$ i $v$ to długość odcinka między nimi, czyli norma ich różnicy $\|u - v\|$.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: trzy sposoby dotarcia na dworzec</div>
+          <p>
+            Wyobraź sobie miasto zbudowane jak idealna kratka ulic (np. Manhattan w Nowym Jorku).
+            Chcesz się dostać ze startu na metę położoną <strong>4 kwartały w prawo i 3 kwartały w górę</strong>:
+          </p>
+          <ul>
+            <li><strong>🚕 Taksówka — norma $L_1$ (Manhattan):</strong> nie może przejechać przez budynki! Musi jechać wzdłuż ulic: $4 + 3 = \mathbf{7}$ kwartałów.</li>
+            <li><strong>🐦 Ptak — norma $L_2$ (euklidesowa):</strong> leci po najkrótszej prostej nad dachami! Z twierdzenia Pitagorasa pokonuje $\sqrt{4^2 + 3^2} = \sqrt{25} = \mathbf{5}$ kwartałów.</li>
+            <li><strong>👑 Król na szachownicy — norma $L_\infty$ (maksimum):</strong> w jednym ruchu może pójść w prawo, w górę <em>albo po skosie</em> (czyli jednocześnie w prawo i w górę!). Zrobi więc 3 kroki po skosie i 1 w prawo — łącznie tyle, ile wynosi dłuższy bok: $\max(4, 3) = \mathbf{4}$ ruchy!</li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s05_analogia_taksowka_ptak.png" alt="Mapa miasta porównująca schodkową trasę taksówki L1 po ulicach z prostą trasą lotu ptaka L2 nad dachami" />
+          <figcaption>
+            <strong>Rysunek 1 (Analogia):</strong> Ten sam start (czerwona pinezka) i ta sama meta (zielona pinezka),
+            ale zupełnie inne odległości! Fioletowa przerywana trasa taksówki to <strong>norma $L_1$</strong> (4 bloki w prawo + 3 w górę = 7),
+            a niebieska prosta linia lotu ptaka to <strong>norma $L_2$</strong> ($\sqrt{4^2 + 3^2} = 5$).
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzory trzech norm na kawałki</div>
+          <div class="formula-display">
+            $$\|x\|_1 = \sum_{i=1}^{d} |x_i|, \qquad \|x\|_2 = \sqrt{\sum_{i=1}^{d} x_i^2} = \sqrt{x \cdot x}, \qquad \|x\|_\infty = \max_{1 \le i \le d} |x_i|$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong>
+            Norma $L_1$ sumuje wartości bezwzględne wszystkich współrzędnych (nie obchodzi jej minus — krok w lewo to też krok!).
+            Norma $L_2$ podnosi wszystko do kwadratu, sumuje i bierze pierwiastek (zwykła linijka / Pitagoras w dowolnym wymiarze).
+            Norma $L_\infty$ (czyt. „el nieskończoność”) po prostu szuka jednej największej co do wielkości liczby w wektorze.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$|x_i|$</strong> — wartość bezwzględna (odcinamy znak minus, np. $|-4| = 4$)</div>
+            <div class="symbol-chip"><strong>$d(u, v) = \|u - v\|$</strong> — odległość między dwoma obiektami $u$ i $v$</div>
+            <div class="symbol-chip"><strong>Zawsze zachodzi:</strong> $\|x\|_\infty \le \|x\|_2 \le \|x\|_1$</div>
+            <div class="symbol-chip"><strong>W NumPy:</strong> <code>np.linalg.norm(u, 1)</code>, <code>norm(u)</code>, <code>norm(u, np.inf)</code></div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (przykład z M2-A3)</div>
+          <p>Weźmy wektor $u = (3, -4)$ oraz $v = (1, 2)$:</p>
+          <ul>
+            <li>Norma taksówkowa: $\|u\|_1 = |3| + |-4| = 3 + 4 = \mathbf{7}$</li>
+            <li>Norma euklidesowa: $\|u\|_2 = \sqrt{3^2 + (-4)^2} = \sqrt{9 + 16} = \sqrt{25} = \mathbf{5}$</li>
+            <li>Norma maksimum (króla): $\|u\|_\infty = \max(|3|, |-4|) = \mathbf{4}$</li>
+            <li>Odległość euklidesowa między $u$ i $v$: najpierw różnica $u - v = (3 - 1,\; -4 - 2) = (2, -6)$, potem długość $\|u - v\|_2 = \sqrt{2^2 + (-6)^2} = \sqrt{4 + 36} = \sqrt{40} \approx \mathbf{6{,}32}$.</li>
+          </ul>
+          <p>Sprawdź kolejność: $4 \le 5 \le 7$, czyli $\|u\|_\infty \le \|u\|_2 \le \|u\|_1$ — zgadza się co do joty!</p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s05_wykres_kulki_normy.png" alt="Wykres kulek jednostkowych L1 romb, L2 okrąg i L_inf kwadrat oraz porównanie norm dla wektora u=(3,4)" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Po lewej — wszystkie punkty w odległości $\le 1$ od zera (tzw. <em>kulki jednostkowe</em>).
+            Zauważ ciekawą rzecz: choć liczba $\|x\|_\infty$ jest najmniejsza, jej „kulka” (kwadrat) jest <strong>największa</strong>!
+            Dlaczego? Bo w normie króla nawet daleki narożnik $(1, 1)$ ma odległość $\max(1, 1) = 1$, więc mieści się w limicie.
+            W normie taksówkowej $L_1$ ten sam narożnik kosztuje już $1 + 1 = 2$, więc taksówka z budżetem $1$ dojedzie tylko do fioletowego rombu.
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Co musi spełniać każda „uczciwa linijka” (norma)?</div>
+          <p>
+            Matematycy nazywają funkcję normą tylko wtedy, gdy spełnia 3 zdroworozsądkowe zasady:
+            (1) długość jest zawsze $\ge 0$, a równa $0$ tylko dla wektora zerowego;
+            (2) jeśli wydłużysz strzałkę $3\times$ (lub obrócisz ją znakiem minus), jej długość też rośnie $|\alpha|\times$, czyli $\|\alpha x\| = |\alpha|\,\|x\|$;
+            (3) <strong>nierówność trójkąta</strong> $\|x + y\| \le \|x\| + \|y\|$ — czyli droga na skróty nigdy nie jest dłuższa niż droga naokoło przez punkt pośredni!
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SEKCJA 4: Iloczyn skalarny, kąt, cosinus i baza ortonormalna       -->
+      <!-- ================================================================== -->
+      <section class="lesson-section" id="iloczyn-kat-baza">
+        <h2>4. Iloczyn skalarny, kąt i baza ortonormalna</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Iloczyn skalarny</strong> $u \cdot v$ to prosty test „czy dwie strzałki patrzą w tę samą stronę?” —
+            mnożysz odpowiadające sobie liczby i dodajesz. Gdy podzielisz go przez długości obu strzałek, dostajesz
+            <strong>podobieństwo cosinusowe</strong>, które mierzy już wyłącznie sam <strong>kąt</strong> między nimi.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: wiatr w żagle</div>
+          <p>
+            Jedziesz rowerem (to kierunek strzałki $u$) i wieje wiatr (to strzałka $v$):
+          </p>
+          <ul>
+            <li><strong>Wiatr w plecy (kąt ostry, $&lt; 90^\circ$):</strong> pomaga Ci! Iloczyn skalarny jest <strong>dodatni</strong> ($u \cdot v &gt; 0$).</li>
+            <li><strong>Wiatr idealnie z boku (kąt prosty $90^\circ$):</strong> ani nie pomaga, ani nie hamuje. Iloczyn skalarny wynosi dokładnie <strong>zero</strong> ($u \cdot v = 0$). Mówimy, że wektory są <strong>ortogonalne</strong> (czyli po ludzku: prostopadłe jak rogi kartki).</li>
+            <li><strong>Wiatr w twarz (kąt rozwarty, $&gt; 90^\circ$):</strong> przeszkadza i hamuje! Iloczyn skalarny jest <strong>ujemny</strong> ($u \cdot v &lt; 0$).</li>
+          </ul>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór iloczynu skalarnego i kąta na kawałki</div>
+          <div class="formula-display">
+            $$u \cdot v = u^\top v = \sum_{i=1}^{d} u_i v_i, \qquad \cos\theta = \frac{u \cdot v}{\|u\|_2\,\|v\|_2} \in [-1, 1]$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Iloczyn skalarny mnoży pary cech (pierwszą z pierwszą, drugą z drugą…)
+            i sumuje wszystko w jedną liczbę (skalar). Z kolei <strong>podobieństwo cosinusowe</strong> ($\cos\theta$) dzieli ten wynik
+            przez długości obu strzałek — dzięki temu nie ma znaczenia, jak długie są strzałki, liczy się tylko kąt $\theta$ między nimi!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$u \cdot v$ (w NumPy: <code>u @ v</code>)</strong> — jedna liczba; jej znak zdradza kierunek</div>
+            <div class="symbol-chip"><strong>$\cos\theta = 1$</strong> — kąt $0^\circ$ (identyczny kierunek)</div>
+            <div class="symbol-chip"><strong>$\cos\theta = 0$</strong> — kąt $90^\circ$ (wektory ortogonalne / prostopadłe)</div>
+            <div class="symbol-chip"><strong>$\cos\theta = -1$</strong> — kąt $180^\circ$ (dokładnie przeciwne zwroty)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (ten sam przykład co w M2-A4)</div>
+          <p>Weźmy $u = (3, -4)$ i $v = (1, 2)$:</p>
+          <ol>
+            <li><strong>Iloczyn skalarny:</strong> $u \cdot v = 3 \cdot 1 + (-4) \cdot 2 = 3 - 8 = \mathbf{-5}$. Już wiemy, że wynik jest ujemny, więc kąt jest <em>rozwarty</em> ($&gt; 90^\circ$)!</li>
+            <li><strong>Długości (normy $L_2$):</strong> $\|u\|_2 = 5$, $\|v\|_2 = \sqrt{1^2 + 2^2} = \sqrt{5} \approx 2{,}236$.</li>
+            <li><strong>Podobieństwo cosinusowe:</strong> $\cos\theta = \dfrac{-5}{5\sqrt{5}} = -\dfrac{1}{\sqrt{5}} \approx \mathbf{-0{,}447}$.</li>
+            <li><strong>Kąt:</strong> $\theta = \arccos(-0{,}447) \approx \mathbf{116{,}6^\circ}$.</li>
+          </ol>
+          <p>
+            <strong>Supermoc podobieństwa cosinusowego w AI:</strong> Jeśli zrobisz to samo zdjęcie cyfry w ciemniejszym pokoju
+            (wszystkie piksele pomnożone przez $0{,}5$), to odległość euklidesowa wzrośnie, ale <strong>podobieństwo cosinusowe
+            z oryginałem nadal wyniesie dokładnie $1{,}0$</strong> — bo kierunek wektora w ogóle się nie zmienił!
+          </p>
+        </div>
+
+        <h3>Magia bazy ortonormalnej (czyli czemu matematycy ją uwielbiają)</h3>
+        <p>
+          Pamiętasz z sekcji 2, że gdy mieliśmy ukośną bazę $a_1, a_2$, musieliśmy rozwiązywać układ równań
+          (<code>np.linalg.solve</code>), żeby znaleźć współrzędne wektora? Jest jeden rodzaj bazy, w której
+          <strong>nie trzeba rozwiązywać żadnego układu równań</strong>!
+        </p>
+        <p>
+          To <strong>baza ortonormalna</strong> $q_1, \dots, q_n$: wszystkie jej strzałki są do siebie
+          <strong>prostopadłe</strong> ($q_i \cdot q_j = 0$ dla $i \ne j$) i każda ma długość dokładnie <strong>$1$</strong>
+          ($\|q_i\|_2 = 1$). Jeśli ustawisz je jako kolumny macierzy $Q$, zachodzi słynna własność:
+        </p>
+        <div class="box box-formula">
+          <div class="box-title">🔬 Własność bazy ortonormalnej i macierzy ortogonalnej $Q$</div>
+          <div class="formula-display">$$Q^\top Q = I \qquad \Longrightarrow \qquad c = Q^\top x, \quad \text{czyli } x = \sum_{i=1}^{n} (q_i \cdot x)\,q_i$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> W bazie ortonormalnej (np. zwykłej siatce obróconej o $45^\circ$:
+            $q_1 = \frac{1}{\sqrt{2}}(1, 1)$, $q_2 = \frac{1}{\sqrt{2}}(-1, 1)$) każda współrzędna wektora $x$ to po prostu
+            jego iloczyn skalarny z odpowiednią strzałką bazy ($q_i \cdot x$, czyli długość „cienia” rzuconego na oś $q_i$).
+            Co więcej, mnożenie przez $Q$ zachowuje wszystkie długości i kąty — jest czystym obrotem (albo obrotem z odbiciem w lustrze)!
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Pułapka z arytmetyką <code>float</code> przy <code>np.arccos</code>!</div>
+          <p>
+            Z matematyki (nierówność Cauchy’ego–Schwarza $|u \cdot v| \le \|u\|\,\|v\|$) wiemy, że $\cos\theta$
+            nigdy nie przekracza $[-1, 1]$. Ale w komputerze (pamiętasz Sesję 04!) zaokrąglenia <code>float64</code>
+            potrafią wyprodukować np. <code>cos = 1.0000000000000002</code> dla kąta wektora z nim samym.
+            Wtedy <code>np.arccos(cos)</code> wybuchnie i zwróci <code>nan</code>!
+          </p>
+          <p>
+            <strong>Złota zasada w NumPy:</strong> Zawsze przycinaj wartość przed <code>arccos</code>:
+            <code>cos = np.clip(u @ v / (norm(u) * norm(v)), -1.0, 1.0)</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SEKCJA 5: Interaktywny plac zabaw (JS + Canvas)                    -->
+      <!-- ================================================================== -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Pobaw się suwakami: dwa wektory w 2D na żywo</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Interaktywne laboratorium wektorów: kąt, iloczyn skalarny i normy</span>
+          </div>
+          <p>
+            Przesuwaj kąty i długości dwóch strzałek ($u$ — niebieska, $v$ — fioletowa) albo kliknij gotowy przykład.
+            Obserwuj, kiedy iloczyn skalarny zamienia się w zero, jak zmienia się $\cos\theta$ (i że <strong>nie zależy od długości strzałek!</strong>)
+            oraz jak zachowują się normy $L_1, L_2, L_\infty$.
+          </p>
+
+          <div class="widget-controls">
+            <label>
+              Kąt wektora $u$: <span id="s5-ua-val">0°</span>
+              <input id="s5-ua" type="range" min="0" max="360" step="1" value="0" />
+            </label>
+            <label>
+              Długość $\|u\|_2$: <span id="s5-ul-val">3.0</span>
+              <input id="s5-ul" type="range" min="0.5" max="4.0" step="0.1" value="3.0" />
+            </label>
+            <label>
+              Kąt wektora $v$: <span id="s5-va-val">45°</span>
+              <input id="s5-va" type="range" min="0" max="360" step="1" value="45" />
+            </label>
+            <label>
+              Długość $\|v\|_2$: <span id="s5-vl-val">2.5</span>
+              <input id="s5-vl" type="range" min="0.5" max="4.0" step="0.1" value="2.5" />
+            </label>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-bottom:0.8rem;">
+            <button class="btn btn-sm" type="button" id="s5-preset-same">🎯 Ten sam kierunek (0°)</button>
+            <button class="btn btn-sm" type="button" id="s5-preset-ortho">📐 Kąt prosty (90°)</button>
+            <button class="btn btn-sm" type="button" id="s5-preset-opp">🔄 Przeciwne (180°)</button>
+            <button class="btn btn-sm" type="button" id="s5-preset-course">📘 Przykład z kursu (117°)</button>
+          </div>
+
+          <div class="widget-canvas-wrap">
+            <canvas id="s5-canvas" width="660" height="340"></canvas>
+          </div>
+          <div class="widget-readout" id="s5-readout">Ładowanie laboratorium...</div>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SEKCJA 6: Klasyfikator kNN i szybka macierz odległości w NumPy     -->
+      <!-- ================================================================== -->
+      <section class="lesson-section" id="knn-i-numpy">
+        <h2>6. Klasyfikator kNN i szybka macierz odległości bez pętli</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Klasyfikator kNN</strong> (<em>k najbliższych sąsiadów</em>) działa według starego przysłowia:
+            <em>„powiedz mi, kim są Twoi $k$ najbliżsi sąsiedzi, a powiem Ci, kim jesteś”</em>. Nie uczy się skomplikowanych
+            wzorów — zapamiętuje znane przykłady, mierzy odległości do nowego obiektu i robi głosowanie najbliższych sąsiadów.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: nowy mieszkaniec osiedla</div>
+          <p>
+            Wyobraź sobie, że do miasta trafia tajemniczy obrazek odręcznej cyfry (zielona gwiazdka „?”).
+            Nie wiemy, czy to „4”, czy „9”. Zamieniamy go w wektor 64 pikseli i rzucamy na wspólną mapę obok
+            wszystkich 1437 znanych obrazków z bazy uczącej.
+          </p>
+          <p>
+            Ustawiamy np. <strong>$k = 3$</strong>: szukamy 3 najbliższych punktów (według odległości euklidesowej $L_2$)
+            i pytamy ich o etykietę. Jeśli najbliżsi sąsiedzi to <code>[4, 4, 9]</code>, to demokratycznym głosowaniem
+            <strong>2 do 1</strong> wygrywa cyfra <strong>4</strong>!
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s05_wykres_kat_knn.png" alt="Dwa panele: znak iloczynu skalarnego w zależności od kąta oraz przykład głosowania klasyfikatora kNN dla k=3 w 2D" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Po lewej — szybka ściągawka ze znaku iloczynu skalarnego ($&gt;0$ ostry, $=0$ prosty $90^\circ$, $&lt;0$ rozwarty).
+            Po prawej — klasyfikator kNN dla $k=3$: wokół nowego obiektu (zielona gwiazdka) zataczamy okrąg aż złapie 3 najbliższych sąsiadów.
+            Dwóch należy do Klasy A, jeden do Klasy B → model głosuje za Klasą A!
+          </figcaption>
+        </figure>
+
+        <h3>Trzy kroki kNN w czystym NumPy (bez pętli po każdym punkcie!)</h3>
+        <ol>
+          <li>
+            <strong>Policz macierz kwadratów odległości $D^2$</strong> o kształcie <code>(m, n)</code>, gdzie element
+            <code>D2[i, j]</code> to $\|a_i - b_j\|_2^2$ między $i$-tym obrazkiem testowym a $j$-tym uczącym.
+            <em>Dlaczego kwadrat, bez pierwiastka?</em> Bo pierwiastek nie zmienia kolejności: jeśli $4 &lt; 9$, to $\sqrt{4} &lt; \sqrt{9}$. Oszczędzamy czas!
+          </li>
+          <li>
+            <strong>Znajdź $k$ najbliższych w każdym wierszu:</strong> funkcja <code>np.argsort(D2, axis=1)[:, :k]</code>
+            nie zwraca samych odległości, tylko <strong>indeksy</strong> $k$ najbliższych sąsiadów.
+          </li>
+          <li>
+            <strong>Głosowanie większościowe:</strong> odczytujesz etykiety sąsiadów <code>votes = y_train[nearest]</code>
+            (np. <code>[4, 4, 9]</code>), a potem <code>np.bincount(v).argmax()</code> zlicza głosy i zwraca zwycięską cyfrę!
+          </li>
+        </ol>
+
+        <h3>Sprytny trik: macierz odległości przez mnożenie macierzy (20× szybciej!)</h3>
+        <p>
+          W <code>lab03</code> możesz policzyć odległości między tablicą $A$ (kształt $m \times d$) i $B$ (kształt $n \times d$)
+          przez rozgłaszanie w tablicy 3D: <code>diff = A[:, None, :] - B[None, :, :]</code>. Działa bez pętli, ale dla
+          360 obrazków testowych i 1437 uczących po 64 piksele taka pośrednia tablica 3D zajmuje aż <strong>265 MB pamięci</strong>!
+        </p>
+        <p>
+          Na szczęście z podstawówki pamiętasz wzór skróconego mnożenia $(a - b)^2 = a^2 + b^2 - 2ab$. Dla wektorów działa identycznie:
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy błyskawiczny wzór na macierz odległości</div>
+          <div class="formula-display">$$\|a - b\|_2^2 = \|a\|_2^2 + \|b\|_2^2 - 2\,a^\top b$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Zamiast odejmować każdą parę wektorów w ogromnej kostce 3D,
+            osobno liczysz kwadraty długości każdego punktu z $A$ i każdego z $B$, a na końcu robisz jedno zoptymalizowane
+            mnożenie macierzy <code>A @ B.T</code> (które wewnątrz NumPy liczy ultraszybka biblioteka BLAS — ponad 20× szybciej!).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong><code>sq_a = (A**2).sum(axis=1)</code></strong> — wektor $\|a_i\|^2$ o kształcie <code>(m,)</code></div>
+            <div class="symbol-chip"><strong><code>sq_b = (B**2).sum(axis=1)</code></strong> — wektor $\|b_j\|^2$ o kształcie <code>(n,)</code></div>
+            <div class="symbol-chip"><strong><code>A @ B.T</code></strong> — wszystkie iloczyny skalarne $a_i^\top b_j$ naraz, kształt <code>(m, n)</code></div>
+            <div class="symbol-chip"><strong><code>D2</code></strong> — <code>sq_a[:, None] + sq_b[None, :] - 2 * (A @ B.T)</code></div>
+          </div>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ MEGA PUŁAPKA: ujemne zero <code>-1e-16</code> w arytmetyce <code>float</code>!</div>
+          <p>
+            Matematycznie kwadrat odległości $\|a - b\|^2$ <strong>nigdy</strong> nie może być ujemny — dla dwóch takich samych punktów
+            musi wynosić dokładnie $0$. Ale we wzorze $\|a\|^2 + \|b\|^2 - 2\,a^\top b$ odejmujesz od siebie dwie niemal równe,
+            często ogromne liczby (np. rzędu $3 \cdot 10^8$, gdy punkty leżą daleko od początku układu).
+          </p>
+          <p>
+            Z Sesji 04 wiesz już, co wtedy robi komputer: następuje <strong>utrata cyfr znaczących</strong> (<em>catastrophic cancellation</em>),
+            więc zamiast <code>0.0</code> potrafi wyskoczyć <code>-1e-16</code> albo nawet <code>-1.19e-7</code>!
+            Jeśli potem zrobisz <code>np.sqrt(D2)</code>, pierwiastek z liczby ujemnej da <strong><code>NaN</code></strong> i zepsuje wyniki.
+          </p>
+          <p>
+            <strong>Obowiązkowe zabezpieczenie w kodzie:</strong> <code>D2 = np.maximum(D2, 0.0)</code> — zamienia wszystkie
+            drobne ujemne śmieci po zaokrągleniach na czyste <code>0.0</code>!
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Twój projekt w <code>lab03</code> (cyfry <code>load_digits</code>) i pułapka testowania na treningu</div>
+          <p>
+            W projekcie <code>lab03</code> dzielisz 1797 obrazków cyfr na <strong>1437 uczących</strong> i <strong>360 testowych</strong>.
+            Zwykły 3-NN w kilkunastu linijkach NumPy osiąga dokładność ok. <strong>98,9%</strong> (tylko 4 pomyłki na 360 obrazków!).
+          </p>
+          <p>
+            <strong>Ważne pytanie egzaminacyjne z lab03:</strong> Dlaczego klasyfikatora kNN <em>nigdy</em> nie oceniamy
+            na zbiorze uczącym? Bo dla $k = 1$ najbliższym sąsiadem każdego obrazka uczącego jest… <strong>on sam</strong>
+            (w odległości $0$)! Model dostałby sztuczne $100\%$ skuteczności, nawet gdyby w ogóle nie umiał rozpoznawać nowych cyfr.
+          </p>
+<pre><code># Kompletny szkielet szybkiego kNN w NumPy (lab03)
+sq_test  = (X_test ** 2).sum(axis=1)
+sq_train = (X_train ** 2).sum(axis=1)
+D2 = np.maximum(sq_test[:, None] + sq_train[None, :] - 2 * (X_test @ X_train.T), 0.0)
+
+nearest = np.argsort(D2, axis=1)[:, :k]                 # indeksy k najbliższych sąsiadów
+votes   = y_train[nearest]                              # ich etykiety (klasy)
+y_pred  = np.array([np.bincount(v).argmax() for v in votes])
+accuracy = np.mean(y_pred == y_test)</code></pre>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SEKCJA 7: Interaktywne sprawdzenia wiedzy (5 pytań)                -->
+      <!-- ================================================================== -->
+      <section class="lesson-section" id="quiz">
+        <h2>7. Sprawdź, czy już to czujesz</h2>
+
+        <!-- Pytanie 1 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Masz wektor $x = (2, -5, 1)$. Ile wynoszą kolejno jego normy: taksówkowa $\|x\|_1$ oraz króla $\|x\|_\infty$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Uwaga na znak minus! Norma zawsze bierze wartości bezwzględne (krok w lewo to też krok), więc nie dodajemy 2 + (-5) + 1 = -2, tylko |2| + |-5| + |1| = 8.">
+              A) $\|x\|_1 = -2$ oraz $\|x\|_\infty = 2$
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! Taksówka liczy sumę wartości bezwzględnych: |2| + |-5| + |1| = 8, a król szuka największego kroku co do wartości bezwzględnej: max(2, 5, 1) = 5.">
+              B) $\|x\|_1 = 8$ oraz $\|x\|_\infty = 5$
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Prawie! Norma L_1 wynosi 8, ale norma L_∞ również bierze wartość bezwzględną: max(|2|, |-5|, |1|) = 5, a nie 2.">
+              C) $\|x\|_1 = 8$ oraz $\|x\|_\infty = 2$
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 2 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Zrobiłeś zdjęcie cyfry „7” (wektor pikseli $u$), a potem stworzyłeś jego dwa razy ciemniejszą kopię $v = 0{,}5\,u$.
+            Ile wynosi podobieństwo cosinusowe $\cos\theta$ między oryginałem a ciemniejszą kopią?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Podobieństwo cosinusowe dzieli przez długości obu wektorów, więc zmiana jasności (mnożenie przez dodatnią liczbę 0,5) skraca się w ułamku i nie zmniejsza wyniku o połowę!">
+              A) $0{,}5$ — bo obrazek jest dwa razy ciemniejszy
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Pomnożenie wektora przez liczbę dodatnią (0,5) skraca strzałkę, ale w ogóle nie zmienia jej kierunku. Kąt między u i 0,5u to 0°, więc cos(0°) = 1.">
+              B) Dokładnie $1$ — oba wektory wskazują ten sam kierunek
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Zero oznaczałoby kąt prosty 90° (ortogonalność). Wektory u i 0,5u leżą na tej samej prostej i patrzą dokładnie w tę samą stronę.">
+              C) $0$ — bo obrazy mają różne jasności
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Dlaczego przy obliczaniu macierzy odległości wzorem <code>D2 = sq_a[:, None] + sq_b[None, :] - 2 * (A @ B.T)</code>
+            dopiszemy <code>np.maximum(D2, 0.0)</code> przed ewentualnym użyciem <code>np.sqrt(D2)</code>?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Szybkość jest praktycznie taka sama — np.maximum nie służy tu do przyspieszania, tylko do ratowania nas przed błędem float.">
+              A) Żeby NumPy szybciej posortował tablicę w <code>argsort</code>
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Kwadrat odległości matematycznie nigdy nie jest ujemny, nawet gdy współrzędne punktów są ujemne! Problem wynika z błędów zaokrągleń komputera.">
+              B) Bo dla punktów o ujemnych współrzędnych odległość wychodzi ujemna
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Strzał w dziesiątkę! Przy odejmowaniu dwóch prawie równych dużych liczb float64 traci cyfry i dla odległości punktu od siebie może dać np. -1e-16. Pierwiastek z ujemnej liczby dałby NaN — np.maximum(D2, 0.0) temu zapobiega.">
+              C) Bo błędy zaokrągleń <code>float</code> potrafią dać minimalnie ujemną wartość (np. <code>-1e-16</code>), z której <code>np.sqrt</code> zwróci <code>NaN</code>
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 4 • Pomyśl chwilkę</span>
+          <p class="check-question">
+            Sprawdź w pamięci: czy wektory $u = (2, -1)$ oraz $v = (3, 6)$ są do siebie prostopadłe (ortogonalne)?
+            A czy tworzą <em>bazę ortonormalną</em> płaszczyzny $\mathbb{R}^2$?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="s5-hint-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="s5-ans-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="s5-hint-4">
+            Policz ich iloczyn skalarny $u \cdot v = 2\cdot 3 + (-1)\cdot 6$. Jeśli wyjdzie $0$, to są ortogonalne.
+            Potem sprawdź drugi warunek bazy <strong>ortonormalnej</strong>: czy oba wektory mają długość $1$?
+          </div>
+          <div class="reveal-panel" id="s5-ans-4">
+            <strong>1. Czy są ortogonalne? TAK!</strong> $u \cdot v = 2 \cdot 3 + (-1) \cdot 6 = 6 - 6 = 0$, więc stoją idealnie pod kątem $90^\circ$.<br />
+            <strong>2. Czy to baza ortonormalna? NIE</strong> — bo są za długie! $\|u\|_2 = \sqrt{4 + 1} = \sqrt{5} \ne 1$, a $\|v\|_2 = \sqrt{9 + 36} = \sqrt{45} \ne 1$.
+            Żeby zrobić z nich bazę ortonormalną, wystarczy podzielić każdy przez jego długość: $q_1 = u/\|u\|_2$, $q_2 = v/\|v\|_2$.
+          </div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę</span>
+          <p class="check-question">
+            Kolega zbudował klasyfikator 1-NN (dla $k = 1$), przetestował go na zbiorze uczącym <code>X_train</code>
+            i chwali się: <em>„Mam 100% skuteczności, mój model jest genialny!”</em>. Co mu odpowiesz?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="s5-hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="s5-ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="s5-hint-5">
+            Pomyśl, jaki punkt w zbiorze <code>X_train</code> leży w odległości dokładnie $0$ od punktu wziętego z tego samego <code>X_train</code>!
+          </div>
+          <div class="reveal-panel" id="s5-ans-5">
+            Dla $k = 1$ najbliższym sąsiadem każdego punktu ze zbioru uczącego jest… <strong>on sam</strong> (odległość $0$)!
+            Model po prostu przepisał odpowiedź z własnej ściągi. Dlatego 1-NN na zbiorze uczącym <em>zawsze</em> daje $100\%$
+            (chyba że dwa identyczne punkty mają różne etykiety). Prawdziwą jakość kNN można oceniać wyłącznie na osobnym
+            <strong>zbiorze testowym</strong>, którego model wcześniej nie widział.
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- SEKCJA 8: Słowniczek i ściągawka                                   -->
+      <!-- ================================================================== -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>8. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Wektor</strong> (vector)</td>
+              <td>Uporządkowana lista liczb opisująca jeden obiekt („karta postaci”) albo strzałka w przestrzeni.</td>
+              <td>$x = (3, -4)^\top \in \mathbb{R}^2$, w NumPy <code>(2,)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Macierz danych</strong> (data matrix)</td>
+              <td>Tabelka wielu obiektów: każdy <em>wiersz</em> to jeden przykład, każda <em>kolumna</em> to jedna cecha.</td>
+              <td>$X \in \mathbb{R}^{n \times d}$, np. <code>(1797, 64)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Kombinacja liniowa</strong></td>
+              <td>„Przepis” z kilku wektorów: mnożysz każdy przez wybraną liczbę i wszystko dodajesz.</td>
+              <td>$1 \cdot a_1 + 2 \cdot a_2$</td>
+            </tr>
+            <tr>
+              <td><strong>Liniowo niezależne</strong></td>
+              <td>Kierunki bez dubli — żaden wektor nie da się ułożyć z pozostałych („nie jeździsz po jednej szynie”).</td>
+              <td><code>np.linalg.matrix_rank(B) == k</code></td>
+            </tr>
+            <tr>
+              <td><strong>Baza i współrzędne</strong></td>
+              <td>Minimalny zestaw niezależnych kierunków pokrywający całą przestrzeń; współrzędne to dawki w przepisie.</td>
+              <td>$B c = v$</td>
+            </tr>
+            <tr>
+              <td><strong>Norma $L_1$ (Manhattan)</strong></td>
+              <td>Odległość jak dla taksówki po kratce ulic — suma wartości bezwzględnych współrzędnych.</td>
+              <td>$\|x\|_1 = \sum |x_i|$ (romb)</td>
+            </tr>
+            <tr>
+              <td><strong>Norma $L_2$ (euklidesowa)</strong></td>
+              <td>Zwykła długość strzałki „w locie ptaka” — uogólnione twierdzenie Pitagorasa.</td>
+              <td>$\|x\|_2 = \sqrt{\sum x_i^2}$ (okrąg)</td>
+            </tr>
+            <tr>
+              <td><strong>Norma $L_\infty$ (maksimum)</strong></td>
+              <td>Odległość jak dla króla szachowego — liczy się tylko największa co do wartości bezwzględnej składowa.</td>
+              <td>$\|x\|_\infty = \max_i |x_i|$ (kwadrat)</td>
+            </tr>
+            <tr>
+              <td><strong>Odległość wektorów</strong></td>
+              <td>Długość różnicy dwóch punktów mierzona wybraną normą.</td>
+              <td>$d(u, v) = \|u - v\|$</td>
+            </tr>
+            <tr>
+              <td><strong>Iloczyn skalarny</strong> (dot product)</td>
+              <td>Suma iloczynów par liczb; jego znak zdradza, czy strzałki patrzą w tę samą ($+$), czy przeciwną ($-$) stronę.</td>
+              <td>$u \cdot v = u^\top v = \sum u_i v_i$, w NumPy <code>u @ v</code></td>
+            </tr>
+            <tr>
+              <td><strong>Podobieństwo cosinusowe</strong></td>
+              <td>Iloczyn skalarny podzielony przez długości — mierzy czysty kąt, ignoruje skalowanie długości.</td>
+              <td>$\cos\theta = \dfrac{u \cdot v}{\|u\|_2 \|v\|_2} \in [-1, 1]$</td>
+            </tr>
+            <tr>
+              <td><strong>Ortogonalne / baza ortonormalna</strong></td>
+              <td>Prostopadłe pod kątem $90^\circ$ ($u \cdot v = 0$); ortonormalna ma dodatkowo długości równe $1$ ($Q^\top Q = I$).</td>
+              <td>Współrzędne od razu: $c = Q^\top x$</td>
+            </tr>
+            <tr>
+              <td><strong>Macierz odległości</strong></td>
+              <td>Tabela $m \times n$ odległości każdego obiektu z grupy $A$ do każdego obiektu z grupy $B$.</td>
+              <td>$\|a - b\|^2 = \|a\|^2 + \|b\|^2 - 2 a^\top b$</td>
+            </tr>
+            <tr>
+              <td><strong>Klasyfikator kNN</strong></td>
+              <td>Model AI bez treningu: szuka $k$ najbliższych znanych obiektów i bierze wynik ich głosowania.</td>
+              <td><code>argsort</code> + <code>bincount().argmax()</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 05!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli którykolwiek fragment jest nadal niejasny — zapytaj mnie w czacie, wytłumaczę jeszcze prościej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_04.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 04: Jak komputer liczy (float) i różniczkowanie numeryczne</strong>
+        </a>
+        <a class="nav-next" href="sesja_06.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 06: Macierze jako maszyny zginające przestrzeń</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("s5-canvas");
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext("2d");
+
+      var uaSlider = document.getElementById("s5-ua");
+      var ulSlider = document.getElementById("s5-ul");
+      var vaSlider = document.getElementById("s5-va");
+      var vlSlider = document.getElementById("s5-vl");
+
+      var uaVal = document.getElementById("s5-ua-val");
+      var ulVal = document.getElementById("s5-ul-val");
+      var vaVal = document.getElementById("s5-va-val");
+      var vlVal = document.getElementById("s5-vl-val");
+      var readout = document.getElementById("s5-readout");
+
+      function fmt(n, digits) {
+        var d = typeof digits === "number" ? digits : 2;
+        var val = Math.abs(n) < 1e-9 ? 0 : n;
+        return val.toFixed(d).replace(".", ",");
+      }
+
+      function drawArrow(x1, y1, x2, y2, color, width) {
+        var dx = x2 - x1;
+        var dy = y2 - y1;
+        var len = Math.hypot(dx, dy);
+        if (len < 1) return;
+        var ux = dx / len;
+        var uy = dy / len;
+        var headLen = 12;
+        var headW = 6;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2 - ux * (headLen - 2), y2 - uy * (headLen - 2));
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - ux * headLen - uy * headW, y2 - uy * headLen + ux * headW);
+        ctx.lineTo(x2 - ux * headLen + uy * headW, y2 - uy * headLen - ux * headW);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function render() {
+        var uaDeg = parseFloat(uaSlider.value);
+        var ul = parseFloat(ulSlider.value);
+        var vaDeg = parseFloat(vaSlider.value);
+        var vl = parseFloat(vlSlider.value);
+
+        uaVal.textContent = Math.round(uaDeg) + "°";
+        ulVal.textContent = fmt(ul, 1);
+        vaVal.textContent = Math.round(vaDeg) + "°";
+        vlVal.textContent = fmt(vl, 1);
+
+        var uaRad = (uaDeg * Math.PI) / 180;
+        var vaRad = (vaDeg * Math.PI) / 180;
+
+        var ux = ul * Math.cos(uaRad);
+        var uy = ul * Math.sin(uaRad);
+        var vx = vl * Math.cos(vaRad);
+        var vy = vl * Math.sin(vaRad);
+
+        var dot = ux * vx + uy * vy;
+        var cosTheta = Math.max(-1, Math.min(1, dot / (ul * vl)));
+        var thetaRad = Math.acos(cosTheta);
+        var thetaDeg = (thetaRad * 180) / Math.PI;
+
+        var uL1 = Math.abs(ux) + Math.abs(uy);
+        var uLinf = Math.max(Math.abs(ux), Math.abs(uy));
+        var vL1 = Math.abs(vx) + Math.abs(vy);
+        var vLinf = Math.max(Math.abs(vx), Math.abs(vy));
+        var distL2 = Math.hypot(ux - vx, uy - vy);
+
+        var w = canvas.width;
+        var h = canvas.height;
+        var cx = Math.round(w / 2);
+        var cy = Math.round(h / 2);
+        var scale = 36; // 1 jednostka = 36 px (zakres ok. +-4.5)
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+
+        // Siatka co 1 jednostkę
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        for (var gx = -9; gx <= 9; gx++) {
+          var px = cx + gx * scale;
+          if (px >= 0 && px <= w) {
+            ctx.beginPath();
+            ctx.moveTo(px, 0);
+            ctx.lineTo(px, h);
+            ctx.stroke();
+          }
+        }
+        for (var gy = -5; gy <= 5; gy++) {
+          var py = cy - gy * scale;
+          if (py >= 0 && py <= h) {
+            ctx.beginPath();
+            ctx.moveTo(0, py);
+            ctx.lineTo(w, py);
+            ctx.stroke();
+          }
+        }
+
+        // Okrąg pomocniczy o promieniu 1
+        ctx.save();
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, scale, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Osie współrzędnych
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, cy);
+        ctx.lineTo(w, cy);
+        ctx.moveTo(cx, 0);
+        ctx.lineTo(cx, h);
+        ctx.stroke();
+
+        // Podpisy osi i podziałek
+        ctx.fillStyle = "#64748b";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        for (var tx = -8; tx <= 8; tx++) {
+          if (tx === 0) continue;
+          var tpx = cx + tx * scale;
+          if (tpx > 18 && tpx < w - 18) {
+            ctx.fillText(String(tx), tpx, cy + 14);
+          }
+        }
+        ctx.textAlign = "right";
+        for (var ty = -4; ty <= 4; ty++) {
+          if (ty === 0) continue;
+          var tpy = cy - ty * scale;
+          if (tpy > 14 && tpy < h - 10) {
+            ctx.fillText(String(ty), cx - 6, tpy + 4);
+          }
+        }
+
+        // Wyznacz kolor i interpretację kąta
+        var isRight = Math.abs(thetaDeg - 90) <= 1.5;
+        var isSame = thetaDeg <= 1.5;
+        var isOpp = Math.abs(thetaDeg - 180) <= 1.5;
+        var arcColor = isRight ? "#7c3aed" : cosTheta > 0 ? "#16a34a" : "#dc2626";
+        var arcFill = isRight
+          ? "rgba(124, 58, 237, 0.16)"
+          : cosTheta > 0
+          ? "rgba(22, 163, 74, 0.14)"
+          : "rgba(220, 38, 38, 0.14)";
+
+        // Łuk najkrótszego kąta między u i v (w układzie ekranowym y w dół -> kąty ze znakiem minus)
+        var a1 = -uaRad;
+        var a2 = -vaRad;
+        var diff = a2 - a1;
+        while (diff > Math.PI) diff -= 2 * Math.PI;
+        while (diff < -Math.PI) diff += 2 * Math.PI;
+        var anticlockwise = diff < 0;
+        var arcR = Math.min(46, Math.min(ul, vl) * scale * 0.55);
+
+        if (thetaDeg > 1.0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, arcR, a1, a1 + diff, anticlockwise);
+          ctx.closePath();
+          ctx.fillStyle = arcFill;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, arcR, a1, a1 + diff, anticlockwise);
+          ctx.strokeStyle = arcColor;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+
+          // Etykieta kąta w połowie łuku
+          var midA = a1 + diff / 2;
+          var labelR = arcR + 18;
+          ctx.fillStyle = arcColor;
+          ctx.font = "bold 12px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(Math.round(thetaDeg) + "°", cx + Math.cos(midA) * labelR, cy + Math.sin(midA) * labelR);
+          ctx.restore();
+        }
+
+        // Kwadracik kąta prostego, gdy blisko 90°
+        if (isRight) {
+          var sq = 14;
+          var udx = Math.cos(uaRad);
+          var udy = -Math.sin(uaRad);
+          var vdx = Math.cos(vaRad);
+          var vdy = -Math.sin(vaRad);
+          ctx.save();
+          ctx.strokeStyle = "#7c3aed";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx + udx * sq, cy + udy * sq);
+          ctx.lineTo(cx + (udx + vdx) * sq, cy + (udy + vdy) * sq);
+          ctx.lineTo(cx + vdx * sq, cy + vdy * sq);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Subtelna przerywana linia odległości ||u - v||
+        var uxPx = cx + ux * scale;
+        var uyPx = cy - uy * scale;
+        var vxPx = cx + vx * scale;
+        var vyPx = cy - vy * scale;
+
+        ctx.save();
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(uxPx, uyPx);
+        ctx.lineTo(vxPx, vyPx);
+        ctx.stroke();
+        ctx.restore();
+
+        // Wektory u (niebieski) i v (fioletowy)
+        drawArrow(cx, cy, uxPx, uyPx, "#2563eb", 3.4);
+        drawArrow(cx, cy, vxPx, vyPx, "#7c3aed", 3.4);
+
+        // Punkt (0, 0)
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Podpisy końców wektorów (z lekkim odsunięciem od grotu)
+        ctx.font = "bold 12.5px system-ui, sans-serif";
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "center";
+
+        var uOffX = uxPx + Math.cos(uaRad) * 26;
+        var uOffY = uyPx - Math.sin(uaRad) * 18;
+        uOffX = Math.max(58, Math.min(w - 58, uOffX));
+        uOffY = Math.max(16, Math.min(h - 16, uOffY));
+        ctx.fillStyle = "#1d4ed8";
+        ctx.fillText("u (" + fmt(ux, 1) + "; " + fmt(uy, 1) + ")", uOffX, uOffY);
+
+        var vOffX = vxPx + Math.cos(vaRad) * 26;
+        var vOffY = vyPx - Math.sin(vaRad) * 18;
+        vOffX = Math.max(58, Math.min(w - 58, vOffX));
+        vOffY = Math.max(16, Math.min(h - 16, vOffY));
+        ctx.fillStyle = "#6d28d9";
+        ctx.fillText("v (" + fmt(vx, 1) + "; " + fmt(vy, 1) + ")", vOffX, vOffY);
+
+        // Polska interpretacja na żywo
+        var verdict;
+        if (isSame) {
+          verdict = "<strong style='color:#16a34a;'>🎯 Identyczny kierunek!</strong> Strzałki pokrywają się (kąt 0°, cos θ = 1) — maksymalne podobieństwo.";
+        } else if (isRight) {
+          verdict = "<strong style='color:#7c3aed;'>📐 Dokładnie pod kątem prostym 90°!</strong> Wektory są <strong>ortogonalne</strong> (uᵀv ≈ 0, cos θ ≈ 0) — są od siebie zupełnie niezależne.";
+        } else if (isOpp) {
+          verdict = "<strong style='color:#dc2626;'>🔄 Dokładnie przeciwne strony!</strong> Kąt 180°, cos θ = −1 — jedna strzałka cofa drugą.";
+        } else if (cosTheta > 0) {
+          verdict = "<strong style='color:#16a34a;'>✅ Patrzą w tę samą stronę</strong> (kąt ostry &lt; 90°) — iloczyn skalarny i cosinus są <strong>dodatnie</strong>.";
+        } else {
+          verdict = "<strong style='color:#dc2626;'>↔️ Patrzą w przeciwne strony</strong> (kąt rozwarty &gt; 90°) — iloczyn skalarny i cosinus są <strong>ujemne</strong>.";
+        }
+
+        readout.innerHTML =
+          "<div style='margin-bottom:0.45rem;'>" + verdict + "</div>" +
+          "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0.4rem 1rem;font-size:0.9rem;'>" +
+            "<div><strong>Kąt θ:</strong> " + fmt(thetaDeg, 1) + "° &nbsp;|&nbsp; <strong>cos θ:</strong> " + fmt(cosTheta, 3) + "</div>" +
+            "<div><strong>Iloczyn skalarny uᵀv:</strong> " + fmt(dot, 2) + " &nbsp;|&nbsp; <strong>‖u − v‖₂:</strong> " + fmt(distL2, 2) + "</div>" +
+            "<div><strong style='color:#2563eb;'>Normy u:</strong> L₁ = " + fmt(uL1, 2) + ", &nbsp;L₂ = " + fmt(ul, 2) + ", &nbsp;L∞ = " + fmt(uLinf, 2) + "</div>" +
+            "<div><strong style='color:#7c3aed;'>Normy v:</strong> L₁ = " + fmt(vL1, 2) + ", &nbsp;L₂ = " + fmt(vl, 2) + ", &nbsp;L∞ = " + fmt(vLinf, 2) + "</div>" +
+          "</div>";
+      }
+
+      [uaSlider, ulSlider, vaSlider, vlSlider].forEach(function (el) {
+        el.addEventListener("input", render);
+      });
+
+      function setPreset(ua, ul, va, vl) {
+        uaSlider.value = String(ua);
+        ulSlider.value = String(ul);
+        vaSlider.value = String(va);
+        vlSlider.value = String(vl);
+        render();
+      }
+
+      document.getElementById("s5-preset-same").addEventListener("click", function () {
+        setPreset(30, 3.2, 30, 1.8);
+      });
+      document.getElementById("s5-preset-ortho").addEventListener("click", function () {
+        setPreset(25, 3.0, 115, 2.5);
+      });
+      document.getElementById("s5-preset-opp").addEventListener("click", function () {
+        setPreset(20, 3.0, 200, 2.6);
+      });
+      document.getElementById("s5-preset-course").addEventListener("click", function () {
+        // u ≈ (3, -4) przeskalowane x0.7 => kąt 307°, v = (1, 2) => kąt 63° (różnica ok. 116.6°)
+        setPreset(307, 3.5, 63, 2.2);
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

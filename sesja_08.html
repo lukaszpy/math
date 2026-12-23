@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 08: Cień na podłodze: rzut ortogonalny i najmniejsze kwadraty — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_08">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. 100 punktów i balon nad podłogą</a></li>
+        <li><a href="#rzut">2. Rzut ortogonalny — cień pod 90° (C3)</a></li>
+        <li><a href="#rownania-normalne">3. Najmniejsze kwadraty i równania normalne (C4)</a></li>
+        <li><a href="#macierz-cech-metryki">4. Macierz cech, MSE, $R^2$ i NumPy (lab04)</a></li>
+        <li><a href="#plac-zabaw">5. Plac zabaw: dopasuj prostą ręcznie!</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M2 + SI</span>
+          <span>Sesja 08</span>
+          <span>•</span>
+          <span>Zakres: M2-C3, M2-C4, SI-03 (lab04)</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 20 min</span>
+        </div>
+        <h1>Cień na podłodze: rzut ortogonalny i najmniejsze kwadraty</h1>
+        <p class="lesson-lead">
+          W prawdziwym świecie dane zawsze trochę „szumią” — żadna prosta nie przejdzie idealnie przez
+          $100$ pomiarów naraz. Zobaczysz, jak prosty obrazek <strong>balonu nad podłogą i jego cienia
+          pod kątem $90^\circ$</strong> wyjaśnia całą matematykę regresji liniowej w uczeniu maszynowym.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>dlaczego układ ze $100$ pomiarami i $2$ parametrami (układ nadokreślony $Xw = y$) nie ma idealnego rozwiązania — i co robimy zamiast tego,</li>
+            <li>czym jest <strong>rzut ortogonalny</strong> (cień padający prosto w dół pod kątem $90^\circ$) i dlaczego daje najmniejszy możliwy błąd,</li>
+            <li>jak w 3 prostych krokach z kąta prostego powstają <strong>równania normalne</strong> $X^\top X\hat{w} = X^\top y$ i czemu w Pythonie wolimy <code>np.linalg.lstsq</code>,</li>
+            <li>po co w macierzy cech jest <strong>kolumna jedynek</strong> (i czemu przez nią średnia błędów to zawsze dokładnie $0$),</li>
+            <li>co mierzy <strong>MSE</strong> i jak <strong>$R^2$</strong> porównuje nasz model z „leniwym” zgadywaniem średniej.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 1: Problem z życia + analogia balonu nad podłogą
+           ================================================================ -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. 100 pomiarów i żadna idealna prosta — co wtedy?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Gdy danych jest dużo więcej niż pokręteł w naszym prostym modelu, <strong>nie da się trafić idealnie
+            w każdy punkt</strong> — więc wybieramy ustawienie, które jest <strong>jak najbliżej wszystkich
+            punktów naraz</strong> (czyli rzuca najkrótszy „pionowy cień” na możliwości naszego modelu).
+          </p>
+        </div>
+
+        <p>
+          W Sesji 07 rozwiązywaliśmy równania „kwadratowe”: tyle samo równań, ile niewiadomych (np. $3$ równania
+          i $3$ niewiadome). Tam zwykle istniało jedno idealne trafienie w dziesiątkę.
+        </p>
+        <p>
+          W sztucznej inteligencji świat wygląda inaczej. Załóżmy, że chcesz przewidzieć cenę mieszkania $y$
+          na podstawie metrażu $x$ prostym wzorem linii prostej: $\hat{y} = w_0 + w_1 x$. Masz tylko
+          <strong>$2$ pokrętła</strong> do ustawienia (wyraz wolny $w_0$ i nachylenie $w_1$), ale w bazie
+          danych masz aż <strong>$100$ mieszkań</strong>!
+        </p>
+        <p>
+          To daje układ <strong>$100$ równań z zaledwie $2$ niewiadomymi</strong> ($Xw = y$). Matematycy mówią na to
+          <strong>układ nadokreślony</strong> (czyli taki, który ma za dużo wymagań naraz). Przez $2$ punkty
+          zawsze przeprowadzisz prostą, ale przez $100$ rozrzuconych punktów? Prawie nigdy! Musimy więc
+          pójść na <strong>najlepszy możliwy kompromis</strong>.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: balon nad podłogą i jego cień</div>
+          <p>
+            Wyobraź sobie wielką, płaską podłogę, a wysoko nad nią wisi kolorowy <strong>balon</strong>:
+          </p>
+          <ul>
+            <li><strong>Balon w powietrzu ($y$)</strong> — to prawdziwe pomiary ze świata. Wisi nad podłogą, bo przez szum i przypadek nie leży idealnie na żadnej prostej.</li>
+            <li><strong>Płaska podłoga ($C(X)$)</strong> — to wszystkie przewidywania, jakie w ogóle potrafi wyprodukować nasz prosty model ($Xw$). Nie potrafisz podskoczyć do balonu — możesz tylko chodzić po podłodze.</li>
+            <li><strong>Który punkt na podłodze jest najbliżej balonu?</strong> Ten, na który pada <strong>cień balonu, gdy słońce świeci prosto z góry</strong>! Linka spuszczona z balonu do jego cienia spotyka się z podłogą dokładnie pod <strong>kątem prostym $90^\circ$</strong>.</li>
+            <li><strong>Pionowa linka ($r = y - \hat{y}$)</strong> — to nasz błąd (reszta). Gdybyś poszedł w dowolne inne miejsce na podłodze, ukośna linka do balonu byłaby <em>zawsze dłuższa</em> (pamiętasz trójkąt prostokątny z Pitagorasa? Przeciwprostokątna jest zawsze najdłuższa!).</li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s08_analogia_balon_cien.png" alt="Ilustracja analogii rzutu ortogonalnego: kolorowy balon wiszący nad płaską podłogą w kratkę, słońce świecące pionowo z góry rzucające owalny cień pod kątem 90 stopni oraz dłuższa ukośna linia do innego punktu na podłodze" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Cała tajemnica metody najmniejszych kwadratów na jednym obrazku.
+            Balon to nasze prawdziwe dane $y$, płaska podłoga to świat przewidywań modelu $Xw$, a cień bezpośrednio pod
+            balonem (pod kątem $90^\circ$) to <strong>rzut ortogonalny</strong> $\hat{y}$ — najbliższy możliwy punkt.
+            Każda ukośna droga do innego punktu na podłodze (pomarańczowa linia) jest wyraźnie dłuższa.
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 2: Rzut ortogonalny na prostą i na przestrzeń kolumn (M2-C3)
+           ================================================================ -->
+      <section class="lesson-section" id="rzut">
+        <h2>2. Rzut ortogonalny — jak policzyć cień? (M2-C3)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Rzut ortogonalny</strong> (czyli prostopadły — pod kątem $90^\circ$) wektora $y$ na prostą $u$
+            to po prostu „cień” strzałki $y$ rzucony na kierunek $u$: bierzemy kierunek $u$ i skalujemy go tyle razy,
+            ile $u$ faktycznie „siedzi w środku” $y$.
+          </p>
+        </div>
+
+        <p>
+          Zacznijmy od najprostszej „podłogi” na świecie: jednej prostej wyznaczonej przez wektor kierunkowy $u$.
+          Każdy punkt na tej prostej to po prostu przeskalowany wektor $t \cdot u$, gdzie $t$ to zwykła liczba
+          (mówi, jak daleko jedziemy wzdłuż prostej).
+        </p>
+        <p>
+          Kiedy wektor reszty $r = y - t \cdot u$ stoi dokładnie pod <strong>kątem prostym $90^\circ$</strong> do
+          prostej $u$? Przypomnij sobie Sesję 05: dwa wektory są prostopadłe (<em>ortogonalne</em>) wtedy i tylko
+          wtedy, gdy ich <strong>iloczyn skalarny wynosi $0$</strong>! Czyli:
+        </p>
+        <p style="text-align:center;font-weight:700;">
+          $(y - t \cdot u) \cdot u = 0 \quad \Longrightarrow \quad y \cdot u - t\,(u \cdot u) = 0 \quad \Longrightarrow \quad t = \dfrac{u \cdot y}{u \cdot u}$
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na rzut ortogonalny</div>
+          <div class="formula-display">
+            $$\hat{y} = \frac{u \cdot y}{u \cdot u}\,u \qquad\text{oraz ogólnie na „podłogę” } C(X):\qquad \hat{y} = P y, \quad P = X(X^\top X)^{-1}X^\top$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Aby rzucić cień wektora $y$ na prostą $u$,
+            sprawdzamy iloczynem skalarnym, jak bardzo $y$ zgadza się z $u$, dzielimy przez kwadrat długości $u$,
+            i tyle razy bierzemy wektor $u$. Gdy zamiast jednej prostej mamy wielowymiarową „podłogę” (przestrzeń
+            kolumn macierzy $X$), rzut wykonuje specjalna <strong>macierz rzutu $P$</strong>.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$y$</strong> — nasze dane („balon” w powietrzu)</div>
+            <div class="symbol-chip"><strong>$u$</strong> — wektor wyznaczający prostą („kierunek podłogi”)</div>
+            <div class="symbol-chip"><strong>$\hat{y}$ (lub $p$)</strong> — cień / rzut ortogonalny (najbliższy punkt)</div>
+            <div class="symbol-chip"><strong>$r = y - \hat{y}$</strong> — reszta (pionowa linka błędu, $r \perp u$)</div>
+            <div class="symbol-chip"><strong>$C(X)$</strong> — przestrzeń kolumn $X$ (wszystkie kombinacje $Xw$, czyli cała „podłoga”)</div>
+            <div class="symbol-chip"><strong>$P$</strong> — macierz rzutu; spełnia $P^2 = P$ i $P^\top = P$</div>
+          </div>
+        </div>
+
+        <p>
+          Spójrz na piękną własność macierzy rzutu: <strong>$P^2 = P$</strong>. Co to znaczy po ludzku?
+          Jeśli rzucisz cień balonu na podłogę ($P y$), to dostaniesz punkt leżący już <em>na podłodze</em>.
+          A jaki jest cień punktu, który już leży na podłodze? <strong>Dokładnie ten sam punkt!</strong>
+          Dlatego rzutowanie dwa razy ($P(Py) = P^2 y$) nic już nie zmienia. A jeśli najpierw znajdziemy
+          wygodną bazę ortonormalną (prostopadłe wektory o długości $1$, jak w rozkładzie QR: kolumny macierzy $Q$),
+          to wzór robi się banalnie krótki: $P = QQ^\top$ (a dla jednej prostej o wektorze jednostkowym $q = u/\|u\|$:
+          po prostu $\hat{y} = (q \cdot y)\,q$).
+        </p>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (dokładnie przykład z wykładu M2-C3!)</div>
+          <p>
+            Niech prosta idzie wzdłuż wektora $u = (3, 1)$, a nasz „balon” to wektor $y = (1, 4)$.
+          </p>
+          <ol>
+            <li><strong>Iloczyn skalarny $u \cdot y$:</strong> $3 \cdot 1 + 1 \cdot 4 = 3 + 4 = 7$.</li>
+            <li><strong>Kwadrat długości $u \cdot u$:</strong> $3 \cdot 3 + 1 \cdot 1 = 9 + 1 = 10$.</li>
+            <li><strong>Współczynnik skali $t$:</strong> $t = \frac{7}{10} = 0{,}7$.</li>
+            <li><strong>Cień (rzut) $\hat{y} = 0{,}7 \cdot u$:</strong> $0{,}7 \cdot (3, 1) = (2{,}1;\ 0{,}7)$.</li>
+            <li><strong>Pionowa linka (reszta) $r = y - \hat{y}$:</strong> $(1 - 2{,}1;\ 4 - 0{,}7) = (-1{,}1;\ 3{,}3)$.</li>
+            <li><strong>Test kąta $90^\circ$ ($r \cdot u$):</strong> $(-1{,}1)\cdot 3 + 3{,}3\cdot 1 = -3{,}3 + 3{,}3 = 0$! Kąt prosty jak od ekierki!</li>
+          </ol>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s08_wykres_rzut_ortogonalny.png" alt="Dwa panele wykresu: po lewej rzut ortogonalny wektora y=(1,4) na prostą u=(3,1) z kątem 90 stopni i dłuższym odcinkiem do innego punktu w; po prawej parabola kwadratu błędu z minimum dokładnie dla t=0.7" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Po lewej widzisz nasz rachunek na obrazku: zielony cień $\hat{y} = (2{,}1;\ 0{,}7)$
+            daje najkrótszą możliwą czerwoną resztę ($\|r\| \approx 3{,}48$), bo stoi pod kątem $90^\circ$ do prostej.
+            Dowolny inny punkt $w$ (pomarańczowy) jest wyraźnie dalej ($\approx 4{,}04$), bo z twierdzenia Pitagorasa
+            $\|y - w\|^2 = \|r\|^2 + \|\hat{y} - w\|^2 \ge \|r\|^2$. Po prawej wykres kwadratu błędu w funkcji $t$:
+            wyraźne dno miski wypada dokładnie przy $t = 0{,}7$!
+          </figcaption>
+        </figure>
+
+        <!-- Szybkie sprawdzenie 1 (w środku lekcji) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Szybkie sprawdzenie 1 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Masz macierz rzutu ortogonalnego $P$ na płaską podłogę $C(X)$ i wektor $v$, który <strong>już leży na tej podłodze</strong>.
+            Co się stanie, gdy pomnożysz go przez $P$, a potem jeszcze raz przez $P$ (czyli policzysz $P^2 v$)?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Rzut nie skraca wektorów, które już leżą na podłodze! Skracałby tylko składową wystającą pionowo ponad podłogę, a tutaj ona wynosi zero.">A) Wektor $v$ skróci się o połowę za każdym razem, aż zniknie do zera.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! Cień przedmiotu, który już płasko leży na podłodze, to po prostu ten sam przedmiot. Dlatego dla każdej macierzy rzutu zachodzi $P^2 = P$, a dla wektora na podłodze $Pv = v$.">B) Nic się nie zmieni — wynik będzie równy dokładnie $v$ (bo $P^2 = P$).</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Obrót o 90° to zupełnie inne przekształcenie (macierz obrotu). Rzut ortogonalny nie obraca wektorów leżących na podłodze — zostawia je w spokoju.">C) Wektor $v$ obróci się o $90^\circ$ w stronę reszty.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 3: Metoda najmniejszych kwadratów i równania normalne (M2-C4)
+           ================================================================ -->
+      <section class="lesson-section" id="rownania-normalne">
+        <h2>3. Najmniejsze kwadraty i równania normalne w 3 krokach (M2-C4)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Szukamy wag $\hat{w}$, dla których suma kwadratów błędów $\|y - Xw\|^2$ jest najmniejsza —
+            czyli dokładnie takich, dla których wektor błędów $r = y - X\hat{w}$ stoi pod <strong>kątem $90^\circ$
+            do każdej kolumny macierzy $X$</strong>. Ten jeden warunek natychmiast daje <strong>równania normalne</strong>.
+          </p>
+        </div>
+
+        <p>
+          Skoro wiemy już, że najlepszym punktem na „podłodze” $C(X)$ jest cień pod kątem $90^\circ$,
+          zapiszmy to językiem macierzy! Wszystkie punkty na podłodze mają postać $Xw$ (kombinacja kolumn macierzy $X$
+          z wagami $w$). Szukamy takich idealnych wag $\hat{w}$, żeby reszta $r = y - X\hat{w}$ była prostopadła
+          do <em>całej</em> podłogi — a to znaczy dokładnie tyle, że musi być prostopadła do <strong>każdej kolumny</strong>
+          macierzy $X$.
+        </p>
+        <p>
+          Jak w jednym ruchu policzyć iloczyn skalarny reszty $r$ z każdą kolumną $X$ naraz?
+          Wystarczy przewrócić macierz $X$ na bok (transpozycja $X^\top$, wtedy dawne kolumny stają się wierszami!)
+          i pomnożyć $X^\top r$. Każdy wpis wyniku to iloczyn skalarny jednej kolumny $X$ z resztą $r$.
+          Żądanie „wszystkie kąty to $90^\circ$” brzmi więc po prostu: <strong>$X^\top r = 0$</strong>!
+        </p>
+
+        <!-- Kolorowy schemat SVG inline: 3 kroki od geometrii do równań normalnych -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 250" role="img" aria-label="Schemat w 3 krokach: od kąta prostego 90 stopni, przez warunek X^T (y - X w) = 0, do równań normalnych X^T X w = X^T y">
+            <rect width="760" height="250" rx="14" fill="#ffffff" />
+
+            <!-- Tytuł schematu -->
+            <text x="380" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#0f172a">
+              Od geometrii (kąta 90°) do równań normalnych w 3 prostych krokach
+            </text>
+
+            <!-- Krok 1 -->
+            <rect x="22" y="54" width="212" height="168" rx="12" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="2" />
+            <rect x="34" y="66" width="66" height="22" rx="11" fill="#7c3aed" />
+            <text x="67" y="81" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">KROK 1</text>
+            <text x="128" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#4c1d95">Kąt prosty 90°</text>
+            <!-- Mini rysunek kąta prostego -->
+            <line x1="64" y1="154" x2="192" y2="154" stroke="#2563eb" stroke-width="3.5" stroke-linecap="round" />
+            <line x1="128" y1="154" x2="128" y2="120" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round" />
+            <polyline points="128,142 140,142 140,154" fill="none" stroke="#dc2626" stroke-width="2" />
+            <text x="148" y="138" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#dc2626">90°</text>
+            <text x="128" y="178" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#334155">Reszta r = y − Xŵ</text>
+            <text x="128" y="196" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#334155">prostopadła do kolumn X</text>
+            <text x="128" y="213" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#6d28d9">c_j · r = 0 dla każdej kolumny</text>
+
+            <!-- Strzałka 1 -> 2 -->
+            <line x1="239" y1="138" x2="267" y2="138" stroke="#64748b" stroke-width="2.6" />
+            <polygon points="274,138 264,132 264,144" fill="#64748b" />
+
+            <!-- Krok 2 -->
+            <rect x="278" y="54" width="212" height="168" rx="12" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="2" />
+            <rect x="290" y="66" width="66" height="22" rx="11" fill="#0284c7" />
+            <text x="323" y="81" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">KROK 2</text>
+            <text x="384" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#075985">Zapis macierzowy</text>
+            <rect x="294" y="124" width="180" height="40" rx="8" fill="#ffffff" stroke="#bae6fd" stroke-width="1.5" />
+            <text x="384" y="149" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15.5" font-weight="800" fill="#0369a1">Xᵀ (y − Xŵ) = 0</text>
+            <text x="384" y="185" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#334155">Wszystkie iloczyny skalarne</text>
+            <text x="384" y="203" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#334155">z kolumnami X zebrane razem</text>
+
+            <!-- Strzałka 2 -> 3 -->
+            <line x1="495" y1="138" x2="523" y2="138" stroke="#64748b" stroke-width="2.6" />
+            <polygon points="530,138 520,132 520,144" fill="#64748b" />
+
+            <!-- Krok 3 -->
+            <rect x="534" y="54" width="204" height="168" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-width="2" />
+            <rect x="546" y="66" width="66" height="22" rx="11" fill="#16a34a" />
+            <text x="579" y="81" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">KROK 3</text>
+            <text x="636" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#14532d">Równania normalne!</text>
+            <rect x="548" y="124" width="176" height="40" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" />
+            <text x="636" y="149" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15.5" font-weight="800" fill="#15803d">XᵀX ŵ = Xᵀy</text>
+            <text x="636" y="185" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#334155">Rozmnożony nawias — zwykły</text>
+            <text x="636" y="203" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#334155">kwadratowy układ d × d dla ŵ!</text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Całe wyprowadzenie metody najmniejszych kwadratów mieści się w trzech kafelkach.
+            Z układu ze $100$ równaniami i $2$ niewiadomymi robi się po wymnożeniu przez $X^\top$ malutki,
+            kwadratowy układ $2 \times 2$, który ma jedno konkretne rozwiązanie $\hat{w}$ (o ile kolumny $X$ są liniowo niezależne).
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Równania normalne (serce metody najmniejszych kwadratów — OLS)</div>
+          <div class="formula-display">
+            $$\min_{w \in \mathbb{R}^d} \|y - Xw\|^2 \quad \Longleftrightarrow \quad X^\top (y - X\hat{w}) = 0 \quad \Longleftrightarrow \quad X^\top X\,\hat{w} = X^\top y$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Zamiast szukać idealnego $Xw = y$ (które nie istnieje),
+            mnożymy obie strony z lewej przez $X^\top$ — dzięki temu układ zmniejsza się do małego układu
+            kwadratowego $d \times d$, a jego rozwiązanie $\hat{w}$ daje najmniejszą możliwą sumę kwadratów reszt!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$X$ ($n \times d$)</strong> — tabela danych: $n$ przykładów, $d$ cech (zwykle $n \gg d$)</div>
+            <div class="symbol-chip"><strong>$y$ ($n \times 1$)</strong> — prawdziwe wyniki, które chcemy przewidywać</div>
+            <div class="symbol-chip"><strong>$\hat{w}$ ($d \times 1$)</strong> — najlepsze wagi modelu („daszek” = oszacowane / optymalne)</div>
+            <div class="symbol-chip"><strong>$X^\top X$ ($d \times d$)</strong> — mała kwadratowa macierz (np. tylko $2 \times 2$ przy $100$ pomiarach!)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: prosta przez 3 punkty (przykład z wykładu M2-C4!)</div>
+          <p>
+            Mamy 3 punkty: $(-1, 0)$, $(0, 2)$ oraz $(1, 1)$. Nie leżą na jednej linii! Chcemy dopasować prostą
+            $\hat{y} = w_0 + w_1 x$. Zapisujemy macierz $X$ (kolumna jedynek na wyraz wolny $w_0$ + kolumna $x$) oraz wektor $y$:
+          </p>
+          <div class="formula-display">
+            $$X = \begin{bmatrix} 1 & -1 \\ 1 & 0 \\ 1 & 1 \end{bmatrix}, \qquad y = \begin{bmatrix} 0 \\ 2 \\ 1 \end{bmatrix}$$
+          </div>
+          <ol>
+            <li><strong>Liczymy małą macierz $X^\top X$ (rozmiar $2 \times 2$):</strong>
+              $$X^\top X = \begin{bmatrix} 1 & 1 & 1 \\ -1 & 0 & 1 \end{bmatrix} \begin{bmatrix} 1 & -1 \\ 1 & 0 \\ 1 & 1 \end{bmatrix} = \begin{bmatrix} 3 & 0 \\ 0 & 2 \end{bmatrix}$$
+            </li>
+            <li><strong>Liczymy prawą stronę $X^\top y$:</strong>
+              $$X^\top y = \begin{bmatrix} 1 & 1 & 1 \\ -1 & 0 & 1 \end{bmatrix} \begin{bmatrix} 0 \\ 2 \\ 1 \end{bmatrix} = \begin{bmatrix} 0+2+1 \\ 0+0+1 \end{bmatrix} = \begin{bmatrix} 3 \\ 1 \end{bmatrix}$$
+            </li>
+            <li><strong>Rozwiązujemy banał:</strong> $3 w_0 = 3 \Rightarrow w_0 = 1$ oraz $2 w_1 = 1 \Rightarrow w_1 = 0{,}5$.
+              Idealna prosta to $\hat{y} = 1 + 0{,}5 x$!</li>
+            <li><strong>Sprawdzamy reszty $r = y - X\hat{w}$:</strong> przewidywania to $(0{,}5;\ 1;\ 1{,}5)$, więc
+              $r = (-0{,}5;\ +1;\ -0{,}5)$. Zauważ:
+              <ul>
+                <li>Suma reszt: $-0{,}5 + 1 - 0{,}5 = \mathbf{0}$ (prostopadłość do kolumny jedynek!).</li>
+                <li>Iloczyn z kolumną $x$: $(-1)(-0{,}5) + 0\cdot 1 + 1(-0{,}5) = 0{,}5 - 0{,}5 = \mathbf{0}$ (prostopadłość do kolumny $x$!).</li>
+              </ul>
+            </li>
+          </ol>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Uwaga numeryczna: na papierze równania normalne, w kodzie — QR lub SVD!</div>
+          <p>
+            Równania normalne $X^\top X \hat{w} = X^\top y$ są cudowne do zrozumienia i liczenia na kartce,
+            ale <strong>w Pythonie NIE wpisuj</strong> <code>np.linalg.inv(X.T @ X) @ X.T @ y</code>!
+          </p>
+          <p>
+            Dlaczego? Pamiętasz wskaźnik uwarunkowania $\kappa(X)$ z Sesji 07 (czyli jak bardzo dane są „chwiejne”)?
+            Gdy wymnożysz $X^\top X$, wskaźnik uwarunkowania <strong>rośnie do kwadratu</strong>:
+            $\kappa(X^\top X) = \kappa(X)^2$! Jeśli $\kappa(X) = 10^5$, to $\kappa(X^\top X) = 10^{10}$ — tracisz
+            <strong>dwa razy więcej cyfr dokładności</strong> przez błędy zaokrągleń!
+          </p>
+          <p>
+            Dlatego biblioteki naukowe omijają tworzenie $X^\top X$:
+          </p>
+          <ul>
+            <li><strong>Rozkład QR</strong> (<code>Q, R = np.linalg.qr(X)</code>): rozbija $X = QR$ (gdzie kolumny $Q$ są prostopadłe i mają długość $1$, a $R$ jest trójkątna górna), co sprowadza zadanie do stabilnego układu trójkątnego $R\hat{w} = Q^\top y$.</li>
+            <li><strong><code>np.linalg.lstsq(X, y, rcond=None)</code></strong>: pod spodem używa rozkładu SVD — działa stabilnie i radzi sobie nawet wtedy, gdy kolumny $X$ są liniowo zależne!</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 4: Macierz cech, kolumna jedynek, MSE i R^2 (lab04 B1-B2)
+           ================================================================ -->
+      <section class="lesson-section" id="macierz-cech-metryki">
+        <h2>4. Macierz cech, tajemnica kolumny jedynek oraz MSE i $R^2$ (lab04)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Żeby prosta mogła przesuwać się w górę i w dół, doklejamy do danych <strong>kolumnę samych jedynek</strong>
+            (dzięki niej błędy na plus i na minus zawsze bilansują się do zera!). A jakość modelu mierzymy dwiema
+            liczbami: <strong>MSE</strong> (średni kwadrat błędu) oraz <strong>$R^2$</strong> (o ile procent jesteśmy
+            lepsi od „leniwego” zgadywania samej średniej).
+          </p>
+        </div>
+
+        <h3>Po co doklejamy kolumnę jedynek do macierzy cech?</h3>
+        <p>
+          W uczeniu maszynowym tabelę wejściową $X$ nazywa się <strong>macierzą cech</strong> (ang. <em>design matrix</em>).
+          Każdy jej wiersz to jeden przykład (np. jeden pacjent albo jedno mieszkanie), a każda kolumna to jedna cecha.
+          Model liniowy zapisujemy jako:
+        </p>
+        <div class="formula-display">
+          $$\hat{y} = w_0 \cdot \mathbf{1} + w_1 x_1 + w_2 x_2 + \dots + w_d x_d$$
+        </div>
+        <p>
+          Widzisz tę jedynkę przy $w_0$? Jeśli nie dodasz do macierzy $X$ pierwszej kolumny samych jedynek
+          (<code>np.ones(n)</code>), to Twój model będzie miał tylko $\hat{y} = w_1 x$ — czyli prosta będzie na stałe
+          <strong>przyspawana gwoździem do początku układu $(0, 0)$</strong>! Wyraz wolny $w_0$ (ang. <em>intercept</em>)
+          pozwala jej swobodnie podnosić się i opuszczać.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">✨ Magiczny skutek uboczny kolumny jedynek: średnia reszt ZAWSZE = 0!</div>
+          <p>
+            Pamiętasz, że w metodzie najmniejszych kwadratów wektor reszt $r$ musi być pod kątem $90^\circ$ do
+            <strong>każdej kolumny</strong> macierzy $X$? Skoro pierwszą kolumną $X$ jest wektor samych jedynek
+            $\mathbf{1} = (1, 1, \dots, 1)^\top$, to ich iloczyn skalarny wynosi zero:
+          </p>
+          <p style="text-align:center;font-weight:700;">
+            $\mathbf{1} \cdot r = 1\cdot r_1 + 1\cdot r_2 + \dots + 1\cdot r_n = \sum_{i=1}^n r_i = 0 \quad \Longrightarrow \quad \bar{r} = \frac{1}{n}\sum_{i=1}^n r_i = 0$
+          </p>
+          <p>
+            Po ludzku: jeśli tylko masz wyraz wolny (kolumnę jedynek), idealna prosta OLS ustawia się dokładnie
+            „pośrodku chmury punktów” — <strong>suma błędów na plus jest zawsze identyczna z sumą błędów na minus</strong>,
+            więc średni błąd (ze znakiem) wynosi dokładnie zero!
+          </p>
+        </div>
+
+        <h3>Jak sprawdzić, czy nasz model w ogóle działa? Poznaj MSE i $R^2$</h3>
+        <p>
+          Skoro zwykła średnia reszt $\bar{r}$ wynosi zawsze $0$ (nawet dla bardzo rozrzuconych punktów!), nie możemy
+          jej użyć do oceny dokładności — błędy $+10$ i $-10$ zniosłyby się do zera i udawały ideał!
+          Dlatego każdy błąd najpierw <strong>podnosimy do kwadratu</strong> (żeby wszystkie były dodatnie i żeby
+          duże pomyłki bolały mocniej) i dopiero wtedy bierzemy średnią. Tak powstaje <strong>MSE</strong>.
+        </p>
+        <p>
+          Z MSE jest jednak drobny kłopot: jeśli dostaniesz $\mathrm{MSE} = 3890$, to dużo czy mało? Zależy od jednostek!
+          Dla cen domów w złotych to niemal idealnie, dla wzrostu w metrach — katastrofa. Potrzebujemy oceny w skali
+          niezależnej od jednostek: porównujemy nasz model z <strong>najprostszym „leniwym” modelem bazowym</strong>,
+          który w ogóle nie patrzy na $x$ i dla każdego przykładu bezmyślnie odpowiada <strong>średnią $\bar{y}$</strong>.
+          To właśnie robi współczynnik <strong>$R^2$</strong>!
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Dwie kluczowe miary jakości regresji (MSE i $R^2$)</div>
+          <div class="formula-display">
+            $$\mathrm{MSE} = \frac{1}{n}\sum_{i=1}^{n} (y_i - \hat{y}_i)^2, \qquad\qquad R^2 = 1 - \frac{\sum_{i=1}^{n} (y_i - \hat{y}_i)^2}{\sum_{i=1}^{n} (y_i - \bar{y})^2} = 1 - \frac{SS_{\mathrm{res}}}{SS_{\mathrm{tot}}}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> <strong>MSE</strong> to średnia powierzchnia kwadratów
+            z naszych błędów (im bliżej $0$, tym lepiej). <strong>$R^2$</strong> odpowiada na pytanie:
+            <em>„jaką część błędu głupiego modelu ze średnią udało nam się skasować dzięki naszej prostej?”</em>
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$y_i$</strong> — prawdziwa wartość dla $i$-tego przykładu</div>
+            <div class="symbol-chip"><strong>$\hat{y}_i$</strong> — wartość przewidziana przez naszą prostą</div>
+            <div class="symbol-chip"><strong>$\bar{y}$</strong> — średnia wszystkich $y_i$ („leniwy” model bazowy)</div>
+            <div class="symbol-chip"><strong>$SS_{\mathrm{res}}$</strong> — suma kwadratów błędów naszej prostej</div>
+            <div class="symbol-chip"><strong>$SS_{\mathrm{tot}}$</strong> — suma kwadratów błędów „leniwej” średniej</div>
+            <div class="symbol-chip"><strong>$R^2 = 1$</strong> — ideał! &nbsp;|&nbsp; <strong>$R^2 = 0$</strong> — poziom średniej &nbsp;|&nbsp; <strong>$R^2 &lt; 0$</strong> — gorzej niż średnia!</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s08_wykres_regresja_reszty.png" alt="Dwa wykresy obok siebie: po lewej dopasowana prosta OLS z małymi czerwonymi resztami (SS_res = 1.22, MSE = 0.20), po prawej pozioma linia średniej y_mean = 4.0 z dużymi pomarańczowymi błędami (SS_tot = 12.42), co daje R^2 = 0.90" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Wizualne wyjaśnienie MSE i $R^2$ na 6 konkretnych punktach.
+            Po lewej prosta OLS ($\hat{y} = 1{,}20 + 0{,}80x$) zostawia małe czerwone reszty o sumie kwadratów $SS_{\mathrm{res}} = 1{,}22$
+            (czyli $\mathrm{MSE} = 1{,}22 / 6 \approx 0{,}20$). Po prawej „leniwy” model zgadujący zawsze średnią $\bar{y} = 4{,}0$
+            robi aż $10$ razy większy błąd ($SS_{\mathrm{tot}} = 12{,}42$). Stąd $R^2 = 1 - \frac{1{,}22}{12{,}42} \approx 0{,}90$ —
+            nasza prosta wyjaśnia aż $90\%$ zmienności danych!
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dwie pułapki, na które łapią się początkujący</div>
+          <ul>
+            <li><strong>Jednostka MSE jest podniesiona do kwadratu!</strong> Jeśli przewidujesz ceny w złotych, to
+              MSE jest w „złotych kwadratowych” ($\text{zł}^2$). Żeby wrócić do zwykłych złotych, bierze się
+              pierwiastek z MSE (tzw. <strong>RMSE</strong> $= \sqrt{\mathrm{MSE}}$).</li>
+            <li><strong>Czy $R^2$ może być ujemne? TAK!</strong> Na danych, na których trenowałeś model z wyrazem
+              wolnym, $R^2$ zawsze siedzi w przedziale $[0, 1]$ (bo średnia to szczególny przypadek prostej z $w_1 = 0$,
+              więc OLS nie może być od niej gorszy). Ale na <em>nowych danych testowych</em> (albo gdy zapomnisz o
+              kolumnie jedynek!) Twój model może mylić się bardziej niż zwykła średnia — i wtedy $R^2 &lt; 0$!</li>
+          </ul>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach? (<code>lab04</code>)</div>
+          <p>
+            W <code>lab04</code> (sekcje B1–B2) dokładnie tym kodem uczysz pierwszy model regresji liniowej w Pythonie
+            — np. na medycznym zbiorze <code>load_diabetes</code> ($442$ pacjentów), gdzie z samego wskaźnika masy ciała
+            (BMI) przewidujesz postęp cukrzycy:
+          </p>
+<pre><code>import numpy as np
+
+# 1. Budujemy macierz cech (design matrix): kolumna jedynek + cecha x
+X = np.column_stack([np.ones(len(x)), x])
+
+# 2. Wyznaczamy wagi OLS stabilnie przez SVD (bez tworzenia X.T @ X!)
+#    lstsq zwraca 4 rzeczy: (wagi, suma_kwadratow_reszt, rzad_X, wartosci_osobliwe)
+w = np.linalg.lstsq(X, y, rcond=None)[0]
+
+# 3. Predykcja, reszty i kontrola kąta 90° (powinno być ~0, ok. 1e-15)
+y_hat = X @ w
+r = y - y_hat
+print("Test 90° (X.T @ r):", X.T @ r)
+
+# 4. Ocena modelu: MSE i R²
+mse = np.mean(r ** 2)
+r2  = 1.0 - np.sum(r ** 2) / np.sum((y - np.mean(y)) ** 2)</code></pre>
+          <p>
+            W <code>lab04</code> dla danych o cukrzycy wychodzi $\hat{w} = [-117{,}77;\ 10{,}23]$ (każdy $+1$ punkt BMI
+            podnosi przewidywaną miarę postępu choroby średnio o $10{,}23$), $\mathrm{MSE} \approx 3890{,}4$ oraz
+            $R^2 \approx 0{,}344$ — czyli samo BMI wyjaśnia $34{,}4\%$ zmienności (dla jednej cechy $R^2$ jest
+            dokładnie równe kwadratowi współczynnika korelacji!).
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 5: Interaktywny plac zabaw JS na <canvas>
+           ================================================================ -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Plac zabaw: pobij „leniwą” średnią i znajdź idealną prostą OLS!</h2>
+
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Ręczne dopasowanie prostej $\hat{y} = a\cdot x + b$ (6 pomiarów)</span>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-primary" type="button" id="ols-solve-btn">🎯 Pokaż idealne rozwiązanie OLS</button>
+              <button class="btn btn-sm" type="button" id="ols-reset-btn">↺ Pomieszaj prostą</button>
+            </div>
+          </div>
+          <p>
+            Przesuwaj suwaki nachylenia <strong>$a$</strong> ($w_1$) i wyrazu wolnego <strong>$b$</strong> ($w_0$).
+            Czerwone pionowe odcinki to <strong>reszty $r_i$</strong>, a półprzezroczyste czerwone kwadraty pokazują
+            dosłownie <strong>kwadraty błędów $r_i^2$</strong> — Twoim celem jest sprawić, aby łączna powierzchnia
+            tych kwadratów (i wartość MSE) była jak najmniejsza!
+          </p>
+
+          <div class="widget-controls">
+            <label>
+              Nachylenie $a$ ($w_1$): <strong id="ols-a-val">0.20</strong>
+              <input id="ols-a-slider" type="range" min="-0.50" max="2.00" step="0.02" value="0.20" />
+            </label>
+            <label>
+              Wyraz wolny $b$ ($w_0$): <strong id="ols-b-val">3.20</strong>
+              <input id="ols-b-slider" type="range" min="-1.00" max="5.00" step="0.05" value="3.20" />
+            </label>
+            <label style="flex-direction:row;align-items:center;gap:0.45rem;cursor:pointer;">
+              <input id="ols-show-sq" type="checkbox" checked />
+              <span>Pokaż kwadraty błędów ($r_i^2$)</span>
+            </label>
+            <label style="flex-direction:row;align-items:center;gap:0.45rem;cursor:pointer;">
+              <input id="ols-show-mean" type="checkbox" checked />
+              <span>Pokaż średnią $\bar{y} = 4{,}0$</span>
+            </label>
+          </div>
+
+          <div class="widget-canvas-wrap">
+            <canvas id="ols-canvas" width="680" height="360"></canvas>
+          </div>
+
+          <div class="widget-readout" id="ols-readout">
+            Przesuń suwaki, aby dopasować prostą do punktów.
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 6: Sprawdź, czy już to czujesz (pozostałe 4 sprawdzenia -> łącznie 5!)
+           ================================================================ -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz</h2>
+        <p>
+          Razem z szybkim sprawdzeniem z sekcji 2 to już 5 krótkich pytań — sprawdź, czy najważniejsze intuicje
+          zostały w głowie!
+        </p>
+
+        <!-- Pytanie 2 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Dopasowałeś metodą najmniejszych kwadratów prostą $\hat{y} = w_0 + w_1 x$ (z wyrazem wolnym!)
+            do $50$ punktów pomiarowych. Dlaczego <strong>suma wszystkich reszt</strong> $\sum_{i=1}^{50} r_i$
+            wychodzi zawsze dokładnie równa $0$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="To przypadek szczególny, który wcale nie musi zachodzić — prosta może mieć np. 35 małych reszt ujemnych i 15 większych reszt dodatnich, a ich suma i tak wyjdzie równa zero!">A) Bo zawsze dokładnie połowa punktów leży nad prostą, a połowa pod nią.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Strzał w dziesiątkę! Wektor reszt $r$ jest prostopadły do każdej kolumny macierzy cech $X$, a więc także do kolumny samych jedynek $\mathbf{1}$. Ich iloczyn skalarny to $\mathbf{1} \cdot r = \sum r_i = 0$!">B) Bo reszta $r$ jest prostopadła do kolumny samych jedynek w macierzy $X$, a iloczyn skalarny $\mathbf{1} \cdot r$ to po prostu suma reszt.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Podnoszenie do kwadratu sprawia, że wszystkie składniki są nieujemne, więc suma kwadratów reszt nigdy nie jest zerem (chyba że wszystkie punkty leżą idealnie na prostej). Tu chodzi o sumę samych reszt ze znakiem!">C) Bo w metodzie najmniejszych kwadratów podnosimy błędy do kwadratu, więc znaki minus znikają.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Sprawdziłeś swój model regresji na <strong>nowych danych testowych</strong> i uzyskałeś wynik
+            $R^2 = -0{,}25$. Co to oznacza?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Ujemne nachylenie (korelacja ujemna) wciąż może dawać świetne dodatnie $R^2$ bliskie $1$! $R^2$ mierzy jakość dopasowania, a nie kierunek nachylenia prostej.">A) Prosta ma ujemne nachylenie (im większe $x$, tym mniejsze $y$).</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Na danych treningowych (z wyrazem wolnym) $R^2$ faktycznie mieści się w $[0, 1]$, ale na nowych danych testowych jak najbardziej może spaść poniżej zera — to nie błąd w kodzie!">B) Musiał być błąd w programie, bo $R^2$ ma kwadrat w nazwie i matematycznie nie może być ujemne.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! Ponieważ $R^2 = 1 - SS_{\mathrm{res}}/SS_{\mathrm{tot}}$, wynik ujemny znaczy, że $SS_{\mathrm{res}} > SS_{\mathrm{tot}}$ — czyli nasz model na nowych danych myli się bardziej niż zwykłe zgadywanie średniej $\bar{y}$!">C) Na tych nowych danych nasz model myli się bardziej niż „leniwy” model zgadujący po prostu średnią $\bar{y}$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 4 • Policz w głowie</span>
+          <p class="check-question">
+            Wyobraź sobie prostą wyznaczoną przez pionowy wektor $u = (0, 2)$ (czyli oś $Y$) oraz wektor danych
+            $y = (3, 4)$. Jaki będzie <strong>rzut ortogonalny $\hat{y}$</strong> wektora $y$ na prostą $u$,
+            a jaki będzie wektor <strong>reszty $r = y - \hat{y}$</strong>?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-s08-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-s08-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-s08-4">
+            Możesz policzyć ze wzoru $\hat{y} = \frac{u \cdot y}{u \cdot u}\,u$, albo po prostu wyobrazić sobie punkt
+            $(3, 4)$ na kartce w kratkę i jego „cień” rzucony prostopadle na pionową oś $Y$!
+          </div>
+          <div class="reveal-panel" id="ans-s08-4">
+            <strong>Krok po kroku:</strong><br />
+            $u \cdot y = 0\cdot 3 + 2\cdot 4 = 8$, natomiast $u \cdot u = 0^2 + 2^2 = 4$.<br />
+            Stąd $t = \frac{8}{4} = 2$, więc rzut to $\hat{y} = 2 \cdot (0, 2) = \mathbf{(0, 4)}$ (dokładnie cień punktu $(3, 4)$ na osi $Y$!).<br />
+            Reszta to $r = y - \hat{y} = (3, 4) - (0, 4) = \mathbf{(3, 0)}$ — ma długość $3$ i leży poziomo, czyli pod idealnym kątem $90^\circ$ do pionowej osi $u$!
+          </div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę (praktyka w Pythonie)</span>
+          <p class="check-question">
+            Dlaczego w prawdziwym kodzie NumPy do znalezienia wag $\hat{w}$ wywołujemy
+            <code>np.linalg.lstsq(X, y, rcond=None)</code> (albo używamy rozkładu QR), zamiast po prostu wpisać
+            wzór z podręcznika <code>np.linalg.inv(X.T @ X) @ X.T @ y</code>?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-s08-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-s08-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-s08-5">
+            Pomyśl o wskaźniku uwarunkowania $\kappa(X)$ (czyli wrażliwości na błędy zaokrągleń) oraz o tym, co się
+            stanie, gdy dwie kolumny w macierzy $X$ są prawie identyczne albo liniowo zależne.
+          </div>
+          <div class="reveal-panel" id="ans-s08-5">
+            Są dwa główne powody:<br />
+            1. <strong>Kwadrat wrażliwości na błędy:</strong> utworzenie macierzy $X^\top X$ podnosi wskaźnik
+            uwarunkowania do kwadratu: $\kappa(X^\top X) = \kappa(X)^2$. Przez to w arytmetyce zmiennoprzecinkowej
+            możemy stracić aż <em>dwa razy więcej cyfr dokładności</em>! Rozkład QR i SVD (w <code>lstsq</code>)
+            pracują bezpośrednio na $X$, nie tworząc $X^\top X$.<br />
+            2. <strong>Odporność na zależne kolumny:</strong> jeśli kolumny $X$ są liniowo zależne, macierz
+            $X^\top X$ w ogóle nie ma odwrotności (<code>inv</code> wybuchnie błędem), a <code>np.linalg.lstsq</code>
+            nadal bezpiecznie zwróci sensowne rozwiązanie minimalnej normy!
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 7: Słowniczek i ściągawka
+           ================================================================ -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Układ nadokreślony</strong><br />(overdetermined system)</td>
+              <td>Więcej równań (pomiarów) niż niewiadomych (wag modelu) — nie da się trafić w każdy punkt idealnie.</td>
+              <td>$Xw = y$, gdy $n &gt; d$ (np. $100$ pomiarów, $2$ wagi)</td>
+            </tr>
+            <tr>
+              <td><strong>Przestrzeń kolumn $C(X)$</strong></td>
+              <td>„Podłoga” wszystkich możliwych przewidywań $Xw$, jakie potrafi wytworzyć nasz model.</td>
+              <td>$\{Xw : w \in \mathbb{R}^d\}$</td>
+            </tr>
+            <tr>
+              <td><strong>Rzut ortogonalny</strong><br />(orthogonal projection)</td>
+              <td>Cień wektora $y$ rzucony pionowo (pod kątem $90^\circ$) na prostą lub „podłogę” $C(X)$ — najbliższy możliwy punkt.</td>
+              <td>$\hat{y} = \frac{u \cdot y}{u \cdot u}\,u$ lub $\hat{y} = Py$</td>
+            </tr>
+            <tr>
+              <td><strong>Macierz rzutu $P$</strong></td>
+              <td>Maszynka macierzowa zamieniająca każdy wektor w jego cień na podłodze. Cień cienia to ten sam cień!</td>
+              <td>$P = X(X^\top X)^{-1}X^\top = QQ^\top$,<br />$P^2 = P = P^\top$</td>
+            </tr>
+            <tr>
+              <td><strong>Reszta</strong> (residual)</td>
+              <td>Pionowy błąd modelu: różnica między prawdą a przewidywaniem („linka od cienia do balonu”).</td>
+              <td>$r = y - X\hat{w}$, przy czym $r \perp C(X)$</td>
+            </tr>
+            <tr>
+              <td><strong>Metoda najmniejszych kwadratów (OLS)</strong></td>
+              <td>Wybór wag $\hat{w}$, które dają najmniejszą możliwą sumę kwadratów błędów (czyli rzut ortogonalny!).</td>
+              <td>$\min_w \|y - Xw\|^2$</td>
+            </tr>
+            <tr>
+              <td><strong>Równania normalne</strong><br />(normal equations)</td>
+              <td>Warunek „reszta pod kątem $90^\circ$ do wszystkich kolumn $X$”, zapisany jako mały układ kwadratowy $d \times d$.</td>
+              <td>$X^\top (y - X\hat{w}) = 0$<br />$\iff X^\top X\hat{w} = X^\top y$</td>
+            </tr>
+            <tr>
+              <td><strong>Macierz cech</strong><br />(design matrix)</td>
+              <td>Tabela wejść dla modelu liniowego: kolumna jedynek (dla wyrazu wolnego $w_0$) + kolumny cech.</td>
+              <td><code>np.column_stack([np.ones(n), x])</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wyraz wolny</strong> (intercept)</td>
+              <td>Waga przy kolumnie jedynek — przesuwa prostą w górę/w dół i gwarantuje, że średnia reszt $= 0$.</td>
+              <td>$w_0$ w $\hat{y} = w_0 + w_1 x$</td>
+            </tr>
+            <tr>
+              <td><strong>MSE</strong> (błąd średniokwadratowy)</td>
+              <td>Średnia z kwadratów reszt. Im mniejsza, tym lepiej (uwaga: ma jednostkę $y$ do kwadratu!).</td>
+              <td>$\mathrm{MSE} = \frac{1}{n}\sum (y_i - \hat{y}_i)^2$</td>
+            </tr>
+            <tr>
+              <td><strong>$R^2$</strong> (współczynnik determinacji)</td>
+              <td>Bezwymiarowa ocena modelu: o ile mniej błędu robimy niż „leniwy” model zgadujący zawsze średnią $\bar{y}$.</td>
+              <td>$R^2 = 1 - \frac{\sum (y_i - \hat{y}_i)^2}{\sum (y_i - \bar{y})^2}$</td>
+            </tr>
+            <tr>
+              <td><strong>Rozkład QR / <code>np.linalg.lstsq</code></strong></td>
+              <td>Bezpieczne numerycznie metody wyznaczania $\hat{w}$ w Pythonie, omijające „kwadratową pułapkę” $\kappa(X)^2$.</td>
+              <td><code>w = np.linalg.lstsq(X, y, rcond=None)[0]</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 08!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli którykolwiek krok (np. skąd się wzięło $X^\top$ albo jak działa $R^2$) jest jeszcze mętny — zapytaj w czacie, wytłumaczę jeszcze prościej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_07.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 07: Układy równań, rozkład LU i wrażliwość (uwarunkowanie)</strong>
+        </a>
+        <a class="nav-next" href="sesja_09.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 09: Wartości własne, twierdzenie spektralne i kowariancja</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("ols-canvas");
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext("2d");
+
+      var aSlider = document.getElementById("ols-a-slider");
+      var bSlider = document.getElementById("ols-b-slider");
+      var aValEl = document.getElementById("ols-a-val");
+      var bValEl = document.getElementById("ols-b-val");
+      var showSqEl = document.getElementById("ols-show-sq");
+      var showMeanEl = document.getElementById("ols-show-mean");
+      var solveBtn = document.getElementById("ols-solve-btn");
+      var resetBtn = document.getElementById("ols-reset-btn");
+      var readoutEl = document.getElementById("ols-readout");
+
+      // Te same 6 czystych punktów co na Wykresie 2:
+      // dokładne OLS: a = 0.80, b = 1.20; średnia y = 4.00; SS_res = 1.22; SS_tot = 12.42; R^2 = 0.9018
+      var points = [
+        { x: 1.0, y: 2.1 },
+        { x: 2.0, y: 3.2 },
+        { x: 3.0, y: 2.7 },
+        { x: 4.0, y: 4.8 },
+        { x: 5.0, y: 5.0 },
+        { x: 6.0, y: 6.2 }
+      ];
+
+      var n = points.length;
+      var meanY = 0;
+      var i;
+      for (i = 0; i < n; i++) meanY += points[i].y;
+      meanY /= n;
+
+      var ssTot = 0;
+      for (i = 0; i < n; i++) {
+        var dy = points[i].y - meanY;
+        ssTot += dy * dy;
+      }
+
+      // Oblicz dokładne OLS (a_opt, b_opt) dla pełnej spójności
+      var meanX = 0;
+      for (i = 0; i < n; i++) meanX += points[i].x;
+      meanX /= n;
+      var num = 0;
+      var den = 0;
+      for (i = 0; i < n; i++) {
+        num += (points[i].x - meanX) * (points[i].y - meanY);
+        den += (points[i].x - meanX) * (points[i].x - meanX);
+      }
+      var optA = num / den;            // 0.8
+      var optB = meanY - optA * meanX; // 1.2
+
+      // Zakres współrzędnych wykresu na płótnie
+      var padL = 54;
+      var padR = 26;
+      var padT = 22;
+      var padB = 42;
+      var xMin = 0.0;
+      var xMax = 7.0;
+      var yMin = 0.0;
+      var yMax = 7.5;
+
+      function toX(x) {
+        return padL + ((x - xMin) / (xMax - xMin)) * (canvas.width - padL - padR);
+      }
+
+      function toY(y) {
+        return canvas.height - padB - ((y - yMin) / (yMax - yMin)) * (canvas.height - padT - padB);
+      }
+
+      function fmt(val, digits) {
+        return val.toFixed(digits).replace(".", ",");
+      }
+
+      function draw() {
+        var a = parseFloat(aSlider.value);
+        var b = parseFloat(bSlider.value);
+        var showSq = showSqEl.checked;
+        var showMean = showMeanEl.checked;
+
+        aValEl.textContent = fmt(a, 2);
+        bValEl.textContent = fmt(b, 2);
+
+        // Białe tło (czytelne też w ciemnym motywie)
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Siatka pomocnicza
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        var gx, gy;
+        for (gx = 1; gx <= 6; gx++) {
+          ctx.beginPath();
+          ctx.moveTo(toX(gx), padT);
+          ctx.lineTo(toX(gx), canvas.height - padB);
+          ctx.stroke();
+        }
+        for (gy = 1; gy <= 7; gy++) {
+          ctx.beginPath();
+          ctx.moveTo(padL, toY(gy));
+          ctx.lineTo(canvas.width - padR, toY(gy));
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        // Osie
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(padL, padT);
+        ctx.lineTo(padL, canvas.height - padB);
+        ctx.lineTo(canvas.width - padR, canvas.height - padB);
+        ctx.stroke();
+
+        // Etykiety liczb na osiach
+        ctx.fillStyle = "#475569";
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        for (gx = 0; gx <= 7; gx++) {
+          ctx.fillText(String(gx), toX(gx), canvas.height - padB + 18);
+        }
+        ctx.textAlign = "right";
+        for (gy = 0; gy <= 7; gy++) {
+          ctx.fillText(String(gy), padL - 10, toY(gy) + 4);
+        }
+
+        // Podpisy osi
+        ctx.fillStyle = "#334155";
+        ctx.font = "bold 12.5px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Cecha x", (padL + canvas.width - padR) / 2, canvas.height - 8);
+        ctx.save();
+        ctx.translate(16, (padT + canvas.height - padB) / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText("Wartość y", 0, 0);
+        ctx.restore();
+
+        // Opcjonalna linia średniej y_mean
+        if (showMean) {
+          ctx.strokeStyle = "#7c3aed";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(toX(xMin), toY(meanY));
+          ctx.lineTo(toX(xMax), toY(meanY));
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = "#6d28d9";
+          ctx.font = "bold 11.5px system-ui, sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText("Średnia ȳ = 4,0", toX(0.15), toY(meanY) - 7);
+        }
+
+        // Policzenie metryk i rysowanie kwadratów błędów + reszt
+        var ssRes = 0;
+        var sumRes = 0;
+        var idx;
+        for (idx = 0; idx < n; idx++) {
+          var pt = points[idx];
+          var yHat = a * pt.x + b;
+          var r = pt.y - yHat;
+          ssRes += r * r;
+          sumRes += r;
+
+          var px = toX(pt.x);
+          var py = toY(pt.y);
+          var pyHat = toY(yHat);
+          var sidePx = Math.abs(py - pyHat);
+
+          // Półprzezroczysty kwadrat błędu (pole proporcjonalne do r_i^2)
+          if (showSq && sidePx > 1) {
+            var topY = Math.min(py, pyHat);
+            // Kwadrat rysujemy w prawo (dla ostatnich punktów w lewo, żeby nie wychodził poza wykres)
+            var leftX = (px + sidePx <= canvas.width - padR) ? px : (px - sidePx);
+            ctx.fillStyle = "rgba(220, 38, 38, 0.14)";
+            ctx.strokeStyle = "rgba(220, 38, 38, 0.48)";
+            ctx.lineWidth = 1.2;
+            ctx.fillRect(leftX, topY, sidePx, sidePx);
+            ctx.strokeRect(leftX, topY, sidePx, sidePx);
+          }
+
+          // Pionowy odcinek reszty r_i
+          ctx.strokeStyle = "#dc2626";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(px, pyHat);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+        }
+
+        // Prosta regresji y = ax + b (przycięta do obszaru wykresu)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(padL, padT, canvas.width - padL - padR, canvas.height - padT - padB);
+        ctx.clip();
+
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(toX(xMin), toY(a * xMin + b));
+        ctx.lineTo(toX(xMax), toY(a * xMax + b));
+        ctx.stroke();
+        ctx.restore();
+
+        // Kropki przewidywań na prostej + prawdziwe punkty danych
+        for (idx = 0; idx < n; idx++) {
+          var p = points[idx];
+          var yh = a * p.x + b;
+          var cx = toX(p.x);
+          var cy = toY(p.y);
+          var cyh = toY(yh);
+
+          // Punkt przewidywany na prostej (zielony)
+          if (cyh >= padT && cyh <= canvas.height - padB) {
+            ctx.fillStyle = "#16a34a";
+            ctx.beginPath();
+            ctx.arc(cx, cyh, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Punkt pomiarowy (ciemny granat)
+          ctx.fillStyle = "#0f172a";
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 6.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Aktualizacja żywego opisu po polsku
+        var mse = ssRes / n;
+        var r2 = 1.0 - ssRes / ssTot;
+        var meanRes = sumRes / n;
+        var isOptimal = Math.abs(a - optA) < 0.015 && Math.abs(b - optB) < 0.03;
+
+        var statusHtml;
+        if (isOptimal) {
+          statusHtml = "<strong style='color:#15803d;'>🎯 Trafiłeś w ideał OLS!</strong> Kwadraty błędów mają najmniejszą możliwą powierzchnię, a średnia reszt wynosi dokładnie 0.";
+        } else if (r2 < 0) {
+          statusHtml = "<strong style='color:#dc2626;'>⚠️ Gorzej niż „leniwa” średnia (R² &lt; 0)!</strong> Przesuń suwaki — zwykła pozioma linia ȳ = 4,0 myli się mniej niż obecna prosta.";
+        } else if (r2 < 0.75) {
+          statusHtml = "<strong style='color:#b45309;'>🔧 Już lepiej niż średnia, ale wciąż da się zejść niżej!</strong> Zmniejszaj czerwone kwadraty, dopasowując nachylenie i wysokość prostej.";
+        } else {
+          statusHtml = "<strong style='color:#2563eb;'>👍 Bardzo blisko ideału OLS!</strong> Jeszcze delikatny ruch suwakami (albo kliknij przycisk OLS), by trafić w minimum.";
+        }
+
+        var signB = b >= 0 ? " + " + fmt(b, 2) : " − " + fmt(Math.abs(b), 2);
+        readoutEl.innerHTML =
+          "<strong>Twoja prosta:</strong> ŷ = " + fmt(a, 2) + "·x" + signB +
+          " &nbsp;|&nbsp; <strong>SS<sub>res</sub></strong> = " + fmt(ssRes, 2) +
+          " &nbsp;|&nbsp; <strong>MSE</strong> = " + fmt(mse, 3) +
+          " &nbsp;|&nbsp; <strong>R²</strong> = " + fmt(r2, 3) +
+          " &nbsp;|&nbsp; <strong>Średnia reszt</strong> = " + fmt(meanRes, 3) +
+          "<br />" + statusHtml;
+      }
+
+      aSlider.addEventListener("input", draw);
+      bSlider.addEventListener("input", draw);
+      showSqEl.addEventListener("change", draw);
+      showMeanEl.addEventListener("change", draw);
+
+      solveBtn.addEventListener("click", function () {
+        aSlider.value = optA.toFixed(2);
+        bSlider.value = optB.toFixed(2);
+        draw();
+      });
+
+      resetBtn.addEventListener("click", function () {
+        aSlider.value = "0.20";
+        bSlider.value = "3.20";
+        draw();
+      });
+
+      draw();
+    })();
+  </script>
+</body>
+</html>

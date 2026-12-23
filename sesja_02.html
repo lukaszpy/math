@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 02: Reguły różniczkowania i sprytne liczby Dual — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_02">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Po co reguły i liczby Dual?</a></li>
+        <li><a href="#reguly">2. Liniowość, iloczyn i iloraz</a></li>
+        <li><a href="#sigmoida">3. Funkcje bazowe i sigmoida</a></li>
+        <li><a href="#lancuch">4. Reguła łańcuchowa (zębatki)</a></li>
+        <li><a href="#dual">5. Sprytne liczby Dual i gradient</a></li>
+        <li><a href="#plac-zabaw">6. Pobaw się suwakiem (widget)</a></li>
+        <li><a href="#quiz">7. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">8. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M1</span>
+          <span>Sesja 02</span>
+          <span>•</span>
+          <span>Zakres: M1-B1 – M1-B4, lab02, HW01</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 22 min</span>
+        </div>
+        <h1>Reguły różniczkowania i sprytne liczby Dual</h1>
+        <p class="lesson-lead">
+          Jak policzyć nachylenie dowolnie pokręconego wzoru bez żmudnych granic — używając rosnącego prostokąta, kół zębatych i sprytnych „paczek z dwiema przegródkami”, które liczą pochodne same w Pythonie.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>Skąd bierze się reguła iloczynu $(u \cdot v)' = u'v + uv'$ i dlaczego znika „mały narożnik” prostokąta.</li>
+            <li>Dlaczego sigmoida to „miękki przełącznik 0–1”, czemu jej pochodna to $\sigma(1-\sigma)$ i co to jest zanikanie gradientu.</li>
+            <li>Jak działa reguła łańcuchowa jak przekładnia z kół zębatych i jak z niej powstaje uczenie sieci neuronowych.</li>
+            <li>Jak działają liczby <code>Dual(wartość, pochodna)</code> i jak w prosty sposób liczą cały gradient w zadaniu domowym HW01.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- SEKCJA 1: Problem z życia i główna analogia                           -->
+      <!-- ===================================================================== -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Po co nam reguły różniczkowania i liczby Dual?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w dwóch zdaniach)</div>
+          <p>
+            W Sesji 01 liczyliśmy pochodną (czyli nachylenie wykresu) z definicji, zmniejszając krok $h$ w nieskończoność — dla długich wzorów w AI byłoby to koszmarnie wolne i podatne na błędy. Zamiast tego wystarczy znać <strong>kilka prostych reguł składania pochodnych</strong>, a jeśli zapakujemy je w dwuprzegródkową liczbę <code>Dual</code>, komputer policzy dokładną pochodną całkowicie automatycznie!
+          </p>
+        </div>
+
+        <p>
+          Prawdziwa sieć neuronowa to nie proste $x^2$, tylko gigantyczny łańcuch dodawań, mnożeń i funkcji wciśniętych jedna w drugą. Nikt na świecie nie liczy ich pochodnych ręcznie z definicji granicy. Zamiast tego matematycy rozbili problem na <strong>klocki LEGO</strong>: znasz pochodne kilku najprostszych funkcji oraz 4 zasady ich łączenia (dodawanie, mnożenie, dzielenie i wkładanie funkcji w funkcję).
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: zębatki i taśma z podwójnymi paczkami</div>
+          <p>
+            Wyobraź sobie fabrykę złożoną z dwóch pomysłów, które razem tworzą magię współczesnego AI:
+          </p>
+          <ul>
+            <li><strong>Po lewej — przekładnia z kół zębatych:</strong> gdy obracasz pierwsze koło, napędza ono drugie, a to trzecie. Przełożenia mnożą się przez siebie — tak działa <strong>reguła łańcuchowa</strong>.</li>
+            <li><strong>Po prawej — taśma z paczkami o dwóch przegródkach:</strong> każda paczka jadąca po linii produkcyjnej ma dwie komory — w niebieskiej trzyma <em>aktualną wartość</em>, a w zielonej <em>aktualne tempo zmian (pochodną)</em>. Każda maszyna na taśmie aktualizuje obie komory naraz — tak działają liczby <strong>Dual</strong>!</li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s02_analogia_zebatki_dual.png" alt="Ilustracja analogii: kolorowe koła zębate przekazujące ruch na taśmę z dwuprzegródkowymi paczkami" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Metafora całej Sesji 02. Połączone koła zębate pokazują, jak zmiany przenoszą się przez kolejne etapy wzoru (reguła łańcuchowa), a paczki z dwiema przegródkami na taśmie obrazują liczby <code>Dual</code>: niebieska przegródka niesie <em>wartość</em>, a zielona ze strzałką niesie jej <em>pochodną (nachylenie)</em>.
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- SEKCJA 2: M1-B1 — Liniowość, reguła iloczynu i ilorazu                -->
+      <!-- ===================================================================== -->
+      <section class="lesson-section" id="reguly">
+        <h2>2. Liniowość, rosnący prostokąt (iloczyn) i iloraz</h2>
+
+        <h3>2.1 Liniowość — czyli dodawanie i mnożenie przez zwykłą liczbę</h3>
+        <p>
+          Zacznijmy od najłatwiejszej reguły, która działa dokładnie tak, jak podpowiada zdrowy rozsądek.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: dwa krany i zakręcony baniak</div>
+          <p>
+            Wyobraź sobie wannę napełnianą przez dwa krany jednocześnie. Jeśli pierwszy leje w tempie $u'$ litrów na minutę, a drugi $v'$ litrów na minutę, to łączne tempo napełniania wynosi po prostu $u' + v'$. Jeśli otworzysz pierwszy kran $3\times$ mocniej, leje $3 \cdot u'$ szybciej. A jeśli obok wanny stoi zamknięta butelka z $7$ litrami wody (stała), to jej ilość się nie zmienia — jej tempo wzrostu to <strong>zero</strong>!
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki: liniowość pochodnej</div>
+          <div class="formula-display">$$(\alpha u + \beta v)' = \alpha u' + \beta v' \qquad \text{oraz} \qquad (c)' = 0$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Pochodną sumy liczysz osobno dla każdego składnika, zwykłą liczbę przed funkcją przepisujesz bez zmian, a samotna stała znika (daje zero).</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$u, v$</strong> — dwie dowolne funkcje (np. $x^2$ i $x$)</div>
+            <div class="symbol-chip"><strong>$\alpha, \beta, c$</strong> — zwykłe stałe liczby (np. $3$, $5$, $7$)</div>
+            <div class="symbol-chip"><strong>$u', v'$</strong> — pochodne (tempa zmian) tych funkcji</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach</div>
+          <p>
+            Weźmy funkcję $f(x) = 3x^2 + 5x + 7$. Wiemy już, że pochodna z $x^2$ to $2x$, a z $x$ to $1$:
+          </p>
+          <ol>
+            <li>Pierwszy klocek $3x^2$: przepisujemy $3$, a z $x^2$ robimy $2x \implies 3 \cdot 2x = 6x$.</li>
+            <li>Drugi klocek $5x$: przepisujemy $5$, a z $x$ robimy $1 \implies 5 \cdot 1 = 5$.</li>
+            <li>Trzeci klocek $+7$: to stała (nie zależy od $x$), więc daje $0$.</li>
+          </ol>
+          <p>Razem: $f'(x) = 6x + 5$. Bez żadnego liczenia granic!</p>
+        </div>
+
+        <h3>2.2 Reguła iloczynu — rosnący prostokąt (i znikający narożnik)</h3>
+        <p>
+          Co jednak zrobić, gdy dwie zmienne wielkości są <strong>przemnożone</strong> przez siebie, np. $u(t) \cdot v(t)$? Tu intuicja lubi płatać figle — ale jeden prosty rysunek wyjaśnia wszystko na całe życie!
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: rozciągany dywan (rosnący prostokąt)</div>
+          <p>
+            Wyobraź sobie prostokątny ogródek o szerokości $u$ i wysokości $v$. Jego pole wynosi dokładnie $u \cdot v$. Po krótkiej chwili $h$ szerokość rośnie o mały kawałek $\Delta u$, a wysokość o $\Delta v$.
+          </p>
+          <p>
+            Ile nowego pola przybyło? Spójrz na rysunek poniżej: przybyły dokładnie <strong>trzy kawałki</strong> — prawy pasek o polu $v \cdot \Delta u$, górny pasek o polu $u \cdot \Delta v$ oraz <strong>malutki czerwony narożnik</strong> o polu $\Delta u \cdot \Delta v$.
+          </p>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Dlaczego mały narożnik znika? Policzymy na małych liczbach!</div>
+          <p>
+            Niech nasz ogródek ma teraz szerokość $u = 3\text{ m}$ (rośnie w tempie $u' = 2\text{ m/s}$) i wysokość $v = 5\text{ m}$ (rośnie w tempie $v' = 1\text{ m/s}$). Zobacz, co się dzieje po malutkim czasie $h = 0{,}01\text{ s}$:
+          </p>
+          <ul>
+            <li>Szerokość urosła o $\Delta u = 2 \cdot 0{,}01 = 0{,}02\text{ m}$, a wysokość o $\Delta v = 1 \cdot 0{,}01 = 0{,}01\text{ m}$.</li>
+            <li><strong>Pasek 1 (prawy):</strong> $v \cdot \Delta u = 5 \cdot 0{,}02 = 0{,}10\text{ m}^2$.</li>
+            <li><strong>Pasek 2 (górny):</strong> $u \cdot \Delta v = 3 \cdot 0{,}01 = 0{,}03\text{ m}^2$.</li>
+            <li><strong>Czerwony narożnik:</strong> $\Delta u \cdot \Delta v = 0{,}02 \cdot 0{,}01 = 0{,}0002\text{ m}^2$ (malutka kruszynka!).</li>
+          </ul>
+          <p>
+            Teraz dzielimy cały przyrost przez czas $h = 0{,}01$, żeby policzyć <em>prędkość</em> wzrostu pola:
+            $$\frac{\text{dwa paski} + \text{narożnik}}{h} = \frac{0{,}10 + 0{,}03}{0{,}01} + \frac{0{,}0002}{0{,}01} = 13 + 0{,}02$$
+            A gdy weźmiemy krok sto razy mniejszy ($h = 0{,}0001$), dwa paski nadal dają <strong>równe 13</strong>, a narożnik kurczy się do <strong>0,0002</strong>! Bo w narożniku mnożymy przez siebie <em>dwie</em> malutkie rzeczy — gdy $h \to 0$, narożnik znika do zera i zostają wyłącznie dwa paski: $v u' + u v'$!
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s02_wykres_prostokat_iloczyn.png" alt="Wykres geometrycznego dowodu reguły iloczynu: rosnący prostokąt oraz wykres słupkowy znikania narożnika" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Po lewej — przyrost pola prostokąta $u \cdot v$ to dwa paski ($v\Delta u$ i $u\Delta v$) plus narożnik $\Delta u \Delta v$. Po prawej — w naszym przykładzie ($u=3+2t$, $v=5+t$) po podzieleniu przez krok $h$ paski zawsze dają $13$, a udział narożnika maleje $10\times$ przy każdym zmniejszeniu $h$ i w granicy staje się zerem.
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki: reguła iloczynu (product rule)</div>
+          <div class="formula-display">$$(u \cdot v)' = u' \cdot v + u \cdot v'$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Pochodna z iloczynu to „pochodna pierwszego razy drugie bez zmian, plus pierwsze bez zmian razy pochodna drugiego” — dokładnie te dwa paski z prostokąta!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$u' \cdot v$</strong> — tempo wzrostu prawego paska (szerokość rośnie, wysokość stoi)</div>
+            <div class="symbol-chip"><strong>$u \cdot v'$</strong> — tempo wzrostu górnego paska (wysokość rośnie, szerokość stoi)</div>
+          </div>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Najczęstsza pułapka: $(u \cdot v)'$ to NIE jest $u' \cdot v'$!</div>
+          <p>
+            Wielu początkujących kusi, żeby pomnożyć pochodne osobno. Sprawdźmy to na $x \cdot x = x^2$:
+          </p>
+          <ul>
+            <li>❌ <strong>Błędnie:</strong> $(x)' \cdot (x)' = 1 \cdot 1 = 1$ (bzdura — nachylenie paraboli $x^2$ rośnie, nie stoi na 1!).</li>
+            <li>✅ <strong>Z reguły iloczynu:</strong> $1 \cdot x + x \cdot 1 = 2x$ (dokładnie tyle, ile trzeba!).</li>
+          </ul>
+        </div>
+
+        <h3>2.3 Reguła ilorazu — gdy jedną funkcję dzielimy przez drugą</h3>
+        <p>
+          A gdy dzielimy $\frac{u}{v}$? Pomyśl o dzieleniu pizzy ($u$) między znajomych ($v$): im więcej pizzy ($u$ rośnie), tym większy Twój kawałek (stąd <strong>plus</strong> przy $u'v$). Im więcej znajomych wpadnie na imprezę ($v$ rośnie), tym <em>mniejszy</em> Twój kawałek — stąd <strong>minus</strong> przy $-uv'$! Matematycznie wzór wynika prosto z reguły iloczynu zapisanej dla $u = \left(\frac{u}{v}\right) \cdot v$.
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki: reguła ilorazu (quotient rule)</div>
+          <div class="formula-display">$$\left(\frac{u}{v}\right)' = \frac{u' \cdot v - u \cdot v'}{v^2} \qquad (\text{dla } v \neq 0)$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> W liczniku wygląda to jak reguła iloczynu, ale ze znakiem <strong>minus</strong> w środku, a całość dzielimy przez kwadrat starego mianownika.</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$u'v - uv'$</strong> — kolejność jest kluczowa! Zawsze najpierw pochodna licznika $u'$</div>
+            <div class="symbol-chip"><strong>$v^2$</strong> — stary mianownik do kwadratu (musi być $v \neq 0$, bo nie dzielimy przez zero!)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Szybki test na $f(x) = \frac{1}{x}$</div>
+          <p>
+            Tu licznik $u = 1$ (stała, więc $u' = 0$), a mianownik $v = x$ (więc $v' = 1$). Podstawiamy:
+            $$\left(\frac{1}{x}\right)' = \frac{0 \cdot x - 1 \cdot 1}{x^2} = -\frac{1}{x^2}$$
+            Dla $x = 2$ nachylenie wynosi $-\frac{1}{4} = -0{,}25$ (dokładnie ten wynik sprawdza test <code>test_division</code> z lab02!).
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w Twoich labach?</div>
+          <p>
+            W ćwiczeniu <code>lab02/ex04</code> oraz w zadaniu domowym <code>HW01</code> (<code>dual.py</code>, testy R1 i R2) wpisujesz dokładnie te wzory do metod <code>__add__</code>, <code>__mul__</code> i <code>__truediv__</code> klasy <code>Dual</code>. Dzięki temu Python umie sam różniczkować dowolne wyrażenia arytmetyczne!
+          </p>
+        </div>
+
+        <!-- Szybkie sprawdzenie 1 -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Szybkie sprawdzenie (Reguła iloczynu)</span>
+          <p class="check-question">
+            Gdy powiększamy boki prostokąta $u$ i $v$ o małe przyrosty $\Delta u$ i $\Delta v$, dlaczego we wzorze na pochodną iloczynu $(uv)' = u'v + uv'$ znika mały narożnik $\Delta u \cdot \Delta v$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie — narożnik ma jak najbardziej dodatnie pole Δu · Δv, po prostu jest o rząd wielkości mniejszy od obu pasków, gdy dzielimy przez krok h.">
+              A) Bo narożnik ma zerowe pole już dla dużego kroku $h = 1$.
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Każdy pasek jest proporcjonalny do h (więc po podzieleniu przez h daje stałą liczbę), a narożnik jest proporcjonalny do h² — po podzieleniu przez h zostaje jeszcze jedno h, które dąży do zera.">
+              B) Bo jest iloczynem dwóch małych przyrostów (rzędu $h^2$), więc po podzieleniu przez $h$ i zejściu z $h \to 0$ maleje do zera.
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Matematycy nie machają ręką na błędy bez powodu — narożnik znika dokładnie w granicy h → 0, a nie z wygody przybliżenia.">
+              C) Bo matematycy po prostu umówili się go ignorować, choć wynik jest przez to niedokładny.
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- SEKCJA 3: M1-B2 — Funkcje elementarne i sigmoida                      -->
+      <!-- ===================================================================== -->
+      <section class="lesson-section" id="sigmoida">
+        <h2>3. Klocki bazowe (funkcje elementarne) i słynna sigmoida</h2>
+
+        <h3>3.1 Pięć podstawowych funkcji, z których buduje się prawie wszystko</h3>
+        <p>
+          Żeby reguły z poprzedniej sekcji miały na czym pracować, potrzebujemy małej ściągawki pochodnych pięciu najpopularniejszych „klocków bazowych” (funkcji elementarnych):
+        </p>
+
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Funkcja $f(x)$</th>
+              <th>Pochodna $f'(x)$</th>
+              <th>Jak to zapamiętać po ludzku?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>$x^n$</strong> (potęga)</td>
+              <td><strong>$n \cdot x^{n-1}$</strong></td>
+              <td>Wykładnik $n$ „zeskakuje” przed $x$, a u góry maleje o $1$ (np. $(x^3)' = 3x^2$).</td>
+            </tr>
+            <tr>
+              <td><strong>$e^x$</strong> (wykładnicza)</td>
+              <td><strong>$e^x$</strong></td>
+              <td>Królowa analizy! Jedyna funkcja, której tempo wzrostu w każdym punkcie jest równe jej własnej wartości.</td>
+            </tr>
+            <tr>
+              <td><strong>$\ln x$</strong> (logarytm naturalny)</td>
+              <td><strong>$\frac{1}{x}$</strong></td>
+              <td>Dla $x > 0$: im większe $x$, tym logarytm rośnie wolniej (coraz bardziej się spłaszcza).</td>
+            </tr>
+            <tr>
+              <td><strong>$\sin x$</strong> (sinus)</td>
+              <td><strong>$\cos x$</strong></td>
+              <td>Fala sinus ma największe nachylenie w zerze ($\cos 0 = 1$) i jest płaska na szczycie ($\cos \frac{\pi}{2} = 0$).</td>
+            </tr>
+            <tr>
+              <td><strong>$\cos x$</strong> (cosinus)</td>
+              <td><strong>$-\sin x$</strong></td>
+              <td>Uwaga na minus! Cosinus zaczyna na szczycie i zaraz zjeżdża w dół (ujemne nachylenie).</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>3.2 Funkcja logistyczna (sigmoida) — „miękki przełącznik 0–1”</h3>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Sigmoida $\sigma(x)$</strong> bierze dowolną liczbę (nawet $-100$ albo $+50$) i gładko ściska ją do przedziału między $0$ a $1$, żeby sztuczna inteligencja mogła odpowiedzieć w języku prawdopodobieństwa (od $0\%$ do $100\%$).
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: płynny ściemniacz światła zamiast twardego pstryczka</div>
+          <p>
+            Wyobraź sobie filtr antyspamowy, który daje mailowi punkty „podejrzaności” $x$: np. $-5$ oznacza „na pewno nie spam”, $0$ to „pół na pół”, a $+5$ to „prawie na pewno spam”. Zwykły włącznik światła (skok od razu z $0$ na $1$) byłby dla AI bezużyteczny, bo ma płaski dach i pionowy uskok — nie wiadomo, w którą stronę lekko poprawić wagi modelu. <strong>Sigmoida działa jak płynny ściemniacz światła (w kształcie litery „S”):</strong> przechodzi gładko od $0$ do $1$, więc w każdym miejscu ma ładne, gładkie nachylenie!
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki: sigmoida i jej genialna pochodna</div>
+          <div class="formula-display">$$\sigma(x) = \frac{1}{1 + e^{-x}}, \qquad \sigma'(x) = \sigma(x)\cdot\big(1 - \sigma(x)\big)$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Żeby poznać nachylenie sigmoidy w punkcie $x$, <strong>nie musisz liczyć żadnego nowego wzoru z $e^{-x}$</strong> — wystarczy wziąć jej już policzoną wartość $\sigma(x)$ i pomnożyć ją przez to, ile brakuje jej do jedynki!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\sigma(x)$</strong> — prawdopodobieństwo (zawsze między $0$ a $1$)</div>
+            <div class="symbol-chip"><strong>$1 - \sigma(x)$</strong> — „dopełnienie” (ile brakuje do $100\%$)</div>
+            <div class="symbol-chip"><strong>$e^{-x}$</strong> — dla dużego $x$ znika do $0$ (stąd $\sigma \to 1$); dla dużego ujemnego $x$ rośnie ogromnie (stąd $\sigma \to 0$)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach w trzech kluczowych miejscach</div>
+          <ul>
+            <li><strong>Sam środek ($x = 0$):</strong> $e^0 = 1$, więc $\sigma(0) = \frac{1}{1 + 1} = 0{,}5$ ($50\%$). Nachylenie: $\sigma'(0) = 0{,}5 \cdot (1 - 0{,}5) = \mathbf{0{,}25}$. To absolutne maksimum — nigdzie sigmoida nie jest bardziej stroma niż $\frac{1}{4}$!</li>
+            <li><strong>Lekko na prawo ($x = 2$):</strong> $\sigma(2) \approx 0{,}88$ ($88\%$). Nachylenie: $\sigma'(2) \approx 0{,}88 \cdot 0{,}12 \approx \mathbf{0{,}105}$ (już ponad 2× słabsze!).</li>
+            <li><strong>Daleko na krańcu ($x = 6$):</strong> $\sigma(6) \approx 0{,}9975$ ($99{,}75\%$). Nachylenie: $\sigma'(6) \approx 0{,}9975 \cdot 0{,}0025 \approx \mathbf{0{,}0025}$ — praktycznie płaski stół!</li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s02_wykres_sigmoida_pochodna.png" alt="Wykres funkcji logistycznej sigmoidy oraz jej pochodnej ze szczytem 0,25 i strefami zanikania gradientu" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Po lewej — kształt litery „S” sigmoidy: gładkie przejście między $0$ a $1$. Po prawej — jej pochodna $\sigma'(x)$ ma kształt dzwonka ze szczytem równym zaledwie $0{,}25$ w zerze, a dla $|x| > 4$ opada niemal do zera (czerwone strefy zanikania gradientu).
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Słynna pułapka w AI: zanikanie gradientu (vanishing gradient)!</div>
+          <p>
+            Spójrz na czerwone strefy na prawym wykresie. Gdy wejście $x$ jest duże (np. $x = 6$ lub $x = -6$), sigmoida jest niemal zupełnie płaska, więc jej pochodna $\sigma'(x)$ jest bliska zeru.
+          </p>
+          <p>
+            Co gorsza, nawet w najlepszym punkcie ($x = 0$) jej pochodna to maksymalnie $0{,}25$. Jeśli głęboka sieć neuronowa ma 10 warstw z sigmoidą i mnoży przez siebie dziesięć liczb nie większych niż $0{,}25$, to sygnał korekty na początku sieci maleje do co najwyżej $(0{,}25)^{10} \approx 0{,}000001$ — czyli <strong>znika!</strong> Sieć „ślepnąc” przestaje poprawiać swoje wagi.
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach?</div>
+          <p>
+            Sigmoida to serce <strong>regresji logistycznej</strong> (<code>lab05</code>), gdzie zamienia surowy wynik modelu na prawdopodobieństwo klasy (np. „czy pacjent jest chory?”). W <strong>sieciach neuronowych</strong> (<code>lab09</code>) używa się jej na wyjściu do klasyfikacji binarnej, ale w warstwach środkowych wyparła ją funkcja <code>ReLU</code> — właśnie przez opisane wyżej zanikanie gradientu! Dodatkowo wzór $\sigma' = \sigma(1-\sigma)$ przyspiesza obliczenia, bo nie trzeba drugi raz wywoływać kosztownego <code>exp(-x)</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- SEKCJA 4: M1-B3 — Reguła łańcuchowa                                   -->
+      <!-- ===================================================================== -->
+      <section class="lesson-section" id="lancuch">
+        <h2>4. Reguła łańcuchowa — jak koła zębate w rowerze</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Gdy wynik jednej funkcji wpada jako wejście do następnej (jak pudełko w pudełku), całkowite tempo zmiany całego łańcucha to po prostu <strong>iloczyn</strong> temp zmian na każdym kolejnym etapie.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: koła zębate przekładni</div>
+          <p>
+            Wyobraź sobie trzy połączone koła zębate: <strong>$x$</strong> (korba, którą kręcisz ręką), <strong>$u$</strong> (koło środkowe) i <strong>$y$</strong> (koło wyjściowe).
+          </p>
+          <ul>
+            <li>Gdy obrócisz $x$ o $1$ obrót, koło środkowe $u$ robi <strong>$2$ obroty</strong> (przełożenie $\frac{du}{dx} = 2$).</li>
+            <li>Gdy koło środkowe $u$ zrobi $1$ obrót, koło wyjściowe $y$ robi <strong>$3$ obroty</strong> (przełożenie $\frac{dy}{du} = 3$).</li>
+          </ul>
+          <p>
+            Ile obrotów zrobi końcowe koło $y$, gdy raz obrócisz korbą $x$? Oczywiście <strong>$3 \times 2 = 6$ obrotów!</strong> Nie dodajesz przełożeń — <strong>mnożysz je</strong>. Dokładnie to mówi słynna reguła łańcuchowa!
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki: reguła łańcuchowa (chain rule)</div>
+          <div class="formula-display">$$(f \circ g)'(x) = f'\!\big(g(x)\big) \cdot g'(x) \qquad \text{czyli} \qquad \frac{dy}{dx} = \frac{dy}{du_2} \cdot \frac{du_2}{du_1} \cdot \frac{du_1}{dx}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Pochodna „funkcji w funkcji” to pochodna warstwy zewnętrznej (policzona w punkcie, który wypluła warstwa wewnętrzna) pomnożona przez pochodną wnętrza. W długim łańcuchu po prostu mnożysz wszystkie lokalne przełożenia po kolei!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$g(x)$</strong> — funkcja wewnętrzna (pierwsze koło zębate)</div>
+            <div class="symbol-chip"><strong>$f'(g(x))$</strong> — przełożenie zewnętrznego koła w aktualnym położeniu środka</div>
+            <div class="symbol-chip"><strong>$g'(x)$</strong> — przełożenie wewnętrznego koła</div>
+            <div class="symbol-chip"><strong>$\frac{dy}{du_2} \cdot \frac{du_2}{du_1} \cdot \frac{du_1}{dx}$</strong> — łańcuch dowolnej długości (zauważ, jak pośrednie „$du$” skracają się jak ułamki!)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: najpierw prosto, potem przykład z wykładu</div>
+          <p><strong>Przykład A (małe liczby):</strong> Policzymy pochodną $y = (2x + 1)^2$ w punkcie $x = 3$.</p>
+          <ol>
+            <li><strong>Koło 1 (wnętrze):</strong> $u = 2x + 1$. Dla $x = 3$ mamy $u = 7$. Lokalne przełożenie: $\frac{du}{dx} = 2$.</li>
+            <li><strong>Koło 2 (zewnątrz):</strong> $y = u^2$. Lokalne przełożenie: $\frac{dy}{du} = 2u$. Ponieważ $u = 7$, to przełożenie wynosi $2 \cdot 7 = 14$.</li>
+            <li><strong>Mnożymy przełożenia:</strong> $\frac{dy}{dx} = 14 \cdot 2 = \mathbf{28}$.</li>
+          </ol>
+          <p><em>Sprawdzenie „na piechotę”:</em> $(2x+1)^2 = 4x^2 + 4x + 1$, a pochodna to $8x + 4$. Dla $x = 3$: $8\cdot 3 + 4 = 28$. Zgadza się w 100%!</p>
+
+          <p style="margin-top:0.9rem;"><strong>Przykład B (z wykładu <code>math01-concepts.html</code>):</strong> $y = \exp(\sin(x^2))$ dla $x = 1{,}5$. Rozbijamy na 3 zębatki:</p>
+          <ul>
+            <li>$u_1 = x^2 = 2{,}25$, przełożenie $\frac{du_1}{dx} = 2x = 3{,}0$.</li>
+            <li>$u_2 = \sin(u_1) \approx 0{,}778$, przełożenie $\frac{du_2}{du_1} = \cos(u_1) \approx -0{,}628$.</li>
+            <li>$y = e^{u_2} \approx 2{,}177$, przełożenie $\frac{dy}{du_2} = e^{u_2} \approx 2{,}177$.</li>
+          </ul>
+          <p>Mnożymy trzy przełożenia: $2{,}177 \cdot (-0{,}628) \cdot 3{,}0 \approx \mathbf{-4{,}103}$.</p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Typowa pułapka: nie podmieniaj wnętrza na gołe $x$!</div>
+          <p>
+            Przy różniczkowaniu zewnętrznej warstwy w $f'(g(x))$ wnętrze $g(x)$ musi pozostać w środku nienaruszone!
+          </p>
+          <ul>
+            <li>Dla $\sin(x^2)$ poprawna pochodna to $\cos(\mathbf{x^2}) \cdot 2x$ ✅</li>
+            <li>A <strong>nie</strong> $\cos(x) \cdot 2x$ ❌ (to częsty błąd na kartkówkach!).</li>
+          </ul>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Reguła łańcuchowa = Backpropagation w sieciach neuronowych!</div>
+          <p>
+            Cały algorytm <strong>propagacji wstecznej (backpropagation)</strong>, dzięki któremu trenują się ChatGPT i sieci w PyTorch, to po prostu reguła łańcuchowa mnożona od końca (od błędu sieci wstecz aż do wag na wejściu — tzw. <em>tryb wsteczny</em>). A jeśli ten sam iloczyn mnożymy od początku (od $x$ w przód do $y$), dostajemy <em>tryb w przód</em> — i dokładnie tak działają liczby <code>Dual</code> w następnej sekcji!
+          </p>
+        </div>
+
+        <!-- Szybkie sprawdzenie 2 -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Szybkie sprawdzenie (Łańcuch + Sigmoida)</span>
+          <p class="check-question">
+            Połączmy dwie właśnie poznane rzeczy! Ile wynosi pochodna funkcji $y = \sigma(4x)$ dokładnie w punkcie $x = 0$?
+            (Pamiętaj: $\sigma'(0) = 0{,}25$.)
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="0,25 to nachylenie samej sigmoidy σ(u) w punkcie u = 0. Zapomniałeś pomnożyć przez przełożenie wewnętrznego koła zębatego u = 4x (które daje 4)!">
+              A) $0{,}25$
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Wnętrze u = 4x ma pochodną 4, a w x = 0 daje u = 0. Zewnętrzna sigmoida w u = 0 ma pochodną σ'(0) = 0,25. Z reguły łańcuchowej mnożymy przełożenia: 0,25 · 4 = 1,0!">
+              B) $1{,}0$
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="W regule łańcuchowej przełożenia się mnoży (0,25 · 4), a nie dodaje (0,25 + 4)!">
+              C) $4{,}25$
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- SEKCJA 5: M1-B4 + lab02 + HW01 — Sprytne liczby Dual i gradient       -->
+      <!-- ===================================================================== -->
+      <section class="lesson-section" id="dual">
+        <h2>5. Sprytne liczby <code>Dual</code> — paczka z dwiema przegródkami</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Liczba <code>Dual(wartość, pochodna)</code> to zwykła liczba, która nosi w drugiej kieszeni swoją aktualną pochodną — dzięki czemu zwykły kod w Pythonie (np. <code>x*x + 3*x</code>) liczy na raz i wynik funkcji, i jej <strong>dokładną pochodną</strong>, bez ręcznego wyprowadzania wzorów!
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: paczka kurierska z dwiema przegródkami</div>
+          <p>
+            Wyobraź sobie, że zamiast zwykłych liczb przepuszczasz przez wzór matematyczny <strong>dwukomorowe paczki</strong> <code>Dual(value, deriv)</code>:
+          </p>
+          <ul>
+            <li>🔵 <strong>Lewa przegródka (<code>value</code>):</strong> „Ile to teraz wynosi?”</li>
+            <li>🟢 <strong>Prawa przegródka (<code>deriv</code>):</strong> „Jak szybko to rośnie, gdy lekko pchniemy wejście $x$?”</li>
+          </ul>
+          <p>
+            Jak pakujemy startowe klocki przed wrzuceniem ich do funkcji?
+          </p>
+          <ul>
+            <li><strong>Zmienna $x$</strong> dostaje paczkę <code>Dual(x, 1.0)</code> — bo gdy pchniesz $x$ o $+1$, samo $x$ rośnie dokładnie o $+1$ ($\frac{dx}{dx} = 1$).</li>
+            <li><strong>Zwykła stała $c$</strong> (np. liczba <code>3</code>) dostaje paczkę <code>Dual(3, 0.0)</code> — bo stała ani drgnie, gdy ruszasz $x$ ($\frac{dc}{dx} = 0$). W zadaniu HW01 tę „pakowarkę stałych” nazywamy <code>lift(c)</code>.</li>
+          </ul>
+        </div>
+
+        <p>
+          Zobacz na poniższym schemacie, jak paczka <code>Dual(2, 1)</code> przechodzi przez prostą funkcję $f(x) = x^2 + 3x$ dla $x = 2$ i sama, krok po kroku, wylicza zarówno $f(2) = 10$, jak i $f'(2) = 7$:
+        </p>
+
+        <!-- OBOWIĄZKOWY KOLOROWY SCHEMAT SVG INLINE NA BIAŁYM TLE -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 305" role="img" aria-label="Schemat przepływu par Dual(wartość, pochodna) przez wzór f(x) = x^2 + 3x dla x = 2">
+            <defs>
+              <marker id="arrow-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+              </marker>
+            </defs>
+            <!-- Białe tło dla czytelności także w motywie ciemnym -->
+            <rect width="100%" height="100%" rx="12" fill="#ffffff" />
+
+            <!-- Nagłówek i legenda przegródek -->
+            <text x="380" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#1e293b">
+              Przepływ paczek Dual(wartość, pochodna) dla f(x) = x² + 3x w punkcie x = 2
+            </text>
+            <rect x="212" y="39" width="14" height="14" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5" />
+            <text x="232" y="51" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#1e40af">lewa przegródka = wartość (value)</text>
+            <rect x="442" y="39" width="14" height="14" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5" />
+            <text x="462" y="51" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#166534">prawa przegródka = pochodna (deriv)</text>
+
+            <!-- START: x = Dual(2, 1) -->
+            <text x="78" y="138" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#334155">Wejście x = 2</text>
+            <rect x="22" y="146" width="56" height="40" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2" />
+            <rect x="78" y="146" width="56" height="40" rx="7" fill="#dcfce7" stroke="#16a34a" stroke-width="2" />
+            <text x="50" y="171" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#1e3a8a">2</text>
+            <text x="106" y="171" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#166534">1</text>
+            <text x="78" y="203" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#64748b">Dual(2, 1) bo dx/dx = 1</text>
+
+            <!-- Stała 3: Dual(3, 0) -->
+            <text x="78" y="232" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#6d28d9">Stała 3 → lift(3)</text>
+            <rect x="22" y="240" width="56" height="36" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2" />
+            <rect x="78" y="240" width="56" height="36" rx="7" fill="#f1f5f9" stroke="#64748b" stroke-width="2" />
+            <text x="50" y="263" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#1e3a8a">3</text>
+            <text x="106" y="263" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#475569">0</text>
+            <text x="78" y="291" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#64748b">Dual(3, 0) bo stała nie rośnie</text>
+
+            <!-- Strzałki od wejścia do gałęzi -->
+            <path d="M 136 160 C 175 155, 185 110, 224 110" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+            <path d="M 136 174 C 175 182, 185 224, 224 224" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+            <path d="M 136 258 C 180 258, 190 242, 224 242" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+
+            <!-- OPERACJA 1 (góra): x * x -->
+            <rect x="230" y="78" width="150" height="66" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" />
+            <text x="305" y="99" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#5b21b6">Mnożenie: x · x</text>
+            <text x="305" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#1e40af">val: 2 · 2 = 4</text>
+            <text x="305" y="134" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#166534">deriv: 2·1 + 1·2 = 4</text>
+
+            <!-- OPERACJA 2 (dół): 3 * x -->
+            <rect x="230" y="196" width="150" height="66" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" />
+            <text x="305" y="217" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#5b21b6">Mnożenie: 3 · x</text>
+            <text x="305" y="235" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#1e40af">val: 3 · 2 = 6</text>
+            <text x="305" y="252" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#166534">deriv: 3·1 + 0·2 = 3</text>
+
+            <!-- Strzałki do wyników pośrednich -->
+            <line x1="380" y1="111" x2="412" y2="111" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+            <line x1="380" y1="229" x2="412" y2="229" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+
+            <!-- Wynik pośredni 1: Dual(4, 4) -->
+            <rect x="418" y="92" width="44" height="38" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2" />
+            <rect x="462" y="92" width="44" height="38" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="2" />
+            <text x="440" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#1e3a8a">4</text>
+            <text x="484" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#166534">4</text>
+
+            <!-- Wynik pośredni 2: Dual(6, 3) -->
+            <rect x="418" y="210" width="44" height="38" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="2" />
+            <rect x="462" y="210" width="44" height="38" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="2" />
+            <text x="440" y="234" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#1e3a8a">6</text>
+            <text x="484" y="234" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#166534">3</text>
+
+            <!-- Strzałki do dodawania -->
+            <path d="M 508 111 C 530 111, 535 152, 550 158" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+            <path d="M 508 229 C 530 229, 535 186, 550 180" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+
+            <!-- Kółko dodawania -->
+            <circle cx="570" cy="169" r="20" fill="#eff6ff" stroke="#2563eb" stroke-width="2.2" />
+            <text x="570" y="176" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="800" fill="#1d4ed8">+</text>
+
+            <!-- Strzałka do finału -->
+            <line x1="590" y1="169" x2="616" y2="169" stroke="#475569" stroke-width="2.2" marker-end="url(#arrow-gray)" />
+
+            <!-- WYNIK KOŃCOWY: Dual(10, 7) -->
+            <text x="682" y="130" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#1e293b">Wynik końcowy!</text>
+            <rect x="622" y="140" width="60" height="54" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2.5" />
+            <rect x="682" y="140" width="60" height="54" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5" />
+            <text x="652" y="173" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" font-weight="800" fill="#1e3a8a">10</text>
+            <text x="712" y="173" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" font-weight="800" fill="#166534">7</text>
+            <text x="652" y="213" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#1e40af">f(2) = 10</text>
+            <text x="712" y="213" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#166534">f'(2) = 7</text>
+            <text x="682" y="233" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#64748b">(bo 2x + 3 = 7)</text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Cała tajemnica różniczkowania automatycznego w trybie w przód (forward mode). Każda operacja liczy niebieską wartość po staremu, a zieloną pochodną według reguł z sekcji 2–4. Na końcu odczytujemy <code>.deriv</code> i mamy gotowe $f'(2) = 7$!
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki: arytmetyka paczek <code>Dual</code></div>
+          <div class="formula-display">
+            $$(a, b) + (c, d) = (a + c,\; b + d)$$
+            $$(a, b) \cdot (c, d) = (a c,\; a d + b c)$$
+            $$\varphi\big((a, b)\big) = \big(\varphi(a),\; \varphi'(a) \cdot b\big)$$
+          </div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Dodawanie dodaje obie przegródki osobno, mnożenie stosuje regułę iloczynu z rosnącego prostokąta, a każda funkcja elementarna $\varphi$ (np. <code>sin</code>, <code>exp</code>, <code>log</code>, <code>sqrt</code>) stosuje regułę łańcuchową: mnoży swoją własną pochodną przez pochodną niesioną w paczce!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong><code>Dual(x, 1.0)</code></strong> — zmienna, względem której różniczkujemy</div>
+            <div class="symbol-chip"><strong><code>lift(c)</code></strong> — zamiana zwykłej liczby na stałą <code>Dual(c, 0.0)</code></div>
+            <div class="symbol-chip"><strong><code>derivative(f)(x)</code></strong> — wywołuje <code>f(Dual(x, 1.0)).deriv</code></div>
+            <div class="symbol-chip"><strong>$\varphi'(a) \cdot b$</strong> — reguła łańcuchowa w akcji: przełożenie $\varphi$ razy dotychczasowe przełożenie $b$</div>
+          </div>
+        </div>
+
+        <h3>5.1 Dlaczego <code>Dual</code> wygrywa z liczeniem krokiem $h$? (3 metody porównane)</h3>
+        <p>
+          W materiałach z <code>lab02</code> porównujemy trzy sposoby liczenia pochodnej w komputerze. Zobacz, dlaczego różniczkowanie automatyczne podbiło świat AI:
+        </p>
+
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Metoda</th>
+              <th>Jak działa?</th>
+              <th>Zalety i ograniczenia</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Analityczna (symboliczna)</strong><br />np. ręcznie lub SymPy</td>
+              <td>Przekształca wzór na papierze w nowy wzór.</td>
+              <td>Wynik dokładny, ale dla wielkich sieci neuronowych z pętlami i warunkami <code>if</code> wzory puchną gigantycznie.</td>
+            </tr>
+            <tr>
+              <td><strong>Numeryczna</strong><br /><code>(f(x+h)-f(x-h))/(2h)</code></td>
+              <td>Bierze dwa bliskie punkty i liczy nachylenie siecznej.</td>
+              <td>Działa jak czarna skrzynka, ale zawsze ma <strong>błąd obcięcia i zaokrągleń</strong> (typowo ok. $10^{-12}$, zobaczysz to bliżej w Sesji 04).</td>
+            </tr>
+            <tr>
+              <td><strong>Automatyczna (<code>Dual</code>)</strong><br /><code>lab02/ex04</code>, <code>HW01</code></td>
+              <td>Przepuszcza parę <code>(value, deriv)</code> przez zwykły kod Pythona.</td>
+              <td><strong>Zero błędu obcięcia!</strong> Zostają tylko mikroskopijne zaokrąglenia komputera ($\sim 10^{-16}$). Działa wprost na kodzie funkcji (pętle, zmienne pomocnicze).</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>5.2 Jak przez <code>Dual</code> policzyć cały gradient wielu zmiennych? (HW01)</h3>
+        <p>
+          W zadaniu domowym <strong>HW01</strong> (<code>dual.py</code>, funkcja <code>gradient(f, point)</code>) masz funkcję zależną od <em>wielu</em> zmiennych naraz, na przykład $f(x, y) = x^2 \cdot y + 3y$, i chcesz policzyć jej <strong>gradient</strong> — czyli listę pochodnych cząstkowych: osobno tempo zmian przy ruszaniu samego $x$, i osobno przy ruszaniu samego $y$.
+        </p>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Sztuczka z „włącznikiem pochodnej” — krok po kroku na $(x=2,\; y=5)$</div>
+          <p>
+            Jak zbadać wpływ jednego pokrętła, gdy masz dwa? <strong>Drugie po prostu zamrażasz jako stałą (<code>deriv = 0.0</code>)!</strong>
+          </p>
+          <ol>
+            <li><strong>Przejście 1 (badamy $x$, zamrażamy $y$):</strong> wywołujemy funkcję dla <code>x = Dual(2.0, 1.0)</code> oraz <code>y = Dual(5.0, 0.0)</code>. Ponieważ $y$ ma pochodną $0$, zachowuje się jak stała! Odczytujemy <code>.deriv</code> i dostajemy $\frac{\partial f}{\partial x} = 2xy = 2 \cdot 2 \cdot 5 = \mathbf{20{,}0}$.</li>
+            <li><strong>Przejście 2 (zamrażamy $x$, badamy $y$):</strong> teraz zamieniamy jedynkę i zero — wrzucamy <code>x = Dual(2.0, 0.0)</code> oraz <code>y = Dual(5.0, 1.0)</code>. Odczytujemy <code>.deriv</code> i dostajemy $\frac{\partial f}{\partial y} = x^2 + 3 = 4 + 3 = \mathbf{7{,}0}$.</li>
+          </ol>
+          <p>
+            Składamy oba wyniki w listę i gotowe: <code>gradient(f, [2.0, 5.0]) == [20.0, 7.0]</code>! Dla funkcji $n$ zmiennych robisz po prostu $n$ takich przejść — w $i$-tym przejściu tylko $i$-ta zmienna dostaje <code>Dual(x_i, 1.0)</code>, a pozostałe <code>Dual(x_j, 0.0)</code>.
+          </p>
+        </div>
+
+        <pre><code># Szkic idei funkcji gradient(f, point) z HW01:
+def gradient(f, point):
+    grad = []
+    for i in range(len(point)):
+        # Tylko i-ta zmienna dostaje deriv=1.0, reszta jest "zamrożona" (deriv=0.0)
+        args = [Dual(x, 1.0 if j == i else 0.0) for j, x in enumerate(point)]
+        grad.append(lift(f(*args)).deriv)
+    return grad</code></pre>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Trzy ważne haczyki, które warto znać (HW01 i PyTorch)</div>
+          <ul>
+            <li><strong>Ścisłe <code>lift</code> w HW01:</strong> <code>lift("3")</code> musi zgłosić <code>TypeError</code>! Cicha zamiana napisu na liczbę mogłaby zamaskować błąd programisty w zły wynik.</li>
+            <li><strong>Funkcje z „kantem” i <code>if</code>:</strong> przy funkcji takiej jak <code>ReLU(x) = max(x, 0)</code> w zerze pochodna matematycznie nie istnieje — <code>Dual</code> policzy pochodną tej gałęzi <code>if</code>, która akurat wykonała się w kodzie.</li>
+            <li><strong>Dlaczego PyTorch domyślnie używa trybu wstecznego?</strong> Nasze <code>Dual</code> (tryb w przód) potrzebuje <em>osobnego przejścia dla każdej zmiennej wejściowej</em>. Przy 2 lub 5 zmiennych to błyskawica, ale przy sieci neuronowej z <strong>10 milionami wag</strong> trwałoby to 10 milionów razy dłużej! Dlatego <code>torch.autograd</code> idzie od tyłu (tryb wsteczny / backpropagation) i dostaje wszystkie 10 milionów pochodnych w <strong>jednym</strong> przebiegu! (Tryb w przód też jest w PyTorch jako <code>make_dual</code> — wygrywa, gdy wejść jest mało, a wyjść bardzo dużo).</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- SEKCJA 6: Interaktywny plac zabaw (JS + Canvas)                       -->
+      <!-- ===================================================================== -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>6. Pobaw się suwakiem — zobacz sigmoidę, łańcuch i <code>Dual</code> na żywo</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Eksperyment: łańcuch $y = \sigma(w \cdot x)$ i paczka <code>Dual</code></span>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <button class="btn btn-sm" type="button" id="preset-mid">🎯 Środek (x=0)</button>
+              <button class="btn btn-sm" type="button" id="preset-flat">🧊 Strefa zanikania (x=5)</button>
+              <button class="btn btn-sm" type="button" id="preset-steep">⚡ Mocna waga (w=2.5)</button>
+            </div>
+          </div>
+          <p>
+            Przesuwaj wejście <strong>$x$</strong> oraz wagę <strong>$w$</strong> (przełożenie koła zębatego $z = w \cdot x$). Zobacz na żywo, jak zmienia się punkt na krzywej sigmoidy, jej zielona styczna oraz każdy krok obliczenia paczki <code>Dual(wartość, pochodna)</code>!
+          </p>
+          <div class="widget-controls">
+            <label>
+              Wejście $x$: <span id="w-x-val">0.0</span>
+              <input id="w-x-slider" type="range" min="-6.0" max="6.0" step="0.1" value="0.0" />
+            </label>
+            <label>
+              Waga (przełożenie) $w$: <span id="w-w-val">1.0</span>
+              <input id="w-w-slider" type="range" min="-3.0" max="3.0" step="0.1" value="1.0" />
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="w-canvas" width="720" height="300"></canvas>
+          </div>
+          <div class="widget-readout" id="w-readout">Przesuń suwak, aby zobaczyć obliczenie na żywo.</div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- SEKCJA 7: Interaktywne sprawdzenie wiedzy (Pytania 3, 4, 5)           -->
+      <!-- ===================================================================== -->
+      <section class="lesson-section" id="quiz">
+        <h2>7. Sprawdź, czy już to czujesz</h2>
+        <p>
+          Na górze strony rozwiązałeś już Pytania 1 i 2. Oto ostatnie trzy krótkie zadania — jedno wyboru i dwa „na palcach”, z podpowiedzią i pełnym rozwiązaniem.
+        </p>
+
+        <!-- Pytanie 3 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Wybierz odpowiedź (Sigmoida i AI)</span>
+          <p class="check-question">
+            Wyobraź sobie, że neuron z sigmoidą dostał na wejściu bardzo dużą liczbę $x = 10$, więc $\sigma(10) \approx 0{,}99995$. Co dzieje się wtedy z jego pochodną $\sigma'(10)$ i uczeniem sieci?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Uwaga — pochodna to σ(x)·(1 − σ(x)). Gdy σ(x) jest bliskie 1, to czynnik (1 − σ(x)) jest bliski ZERU, więc cały iloczyn prawie znika!">
+              A) Pochodna jest ogromna (prawie $1$), więc sieć uczy się błyskawicznie.
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Strzał w dziesiątkę! σ'(10) ≈ 0,99995 · 0,00005 ≈ 0,00005. Krzywa jest tu płaska jak stół, więc gradient zanika i wagi prawie się nie poprawiają.">
+              B) Pochodna jest bliska zeru ($\approx 0{,}00005$), bo krzywa jest płaska — zachodzi zanikanie gradientu i sieć przestaje się uczyć.
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Sigmoida zawsze rośnie (nigdy nie opada w dół), więc jej pochodna jest zawsze dodatnia — nigdy nie staje się ujemna.">
+              C) Pochodna staje się ujemna i cofa dotychczasowe uczenie sieci.
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (Otwarte: Dual na palcach) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 4 • Policzymy „jak Python” (Liczby Dual)</span>
+          <p class="check-question">
+            Prześledź ręcznie paczki <code>Dual(value, deriv)</code> dla funkcji $f(x) = x \cdot (x + 1)$ w punkcie $x = 3$. Jaką paczkę dostaniesz po dodaniu <code>x + 1</code>, a jaką na samym końcu po mnożeniu <code>x * (x + 1)</code>?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-4">
+            Zacznij od <code>x = Dual(3, 1)</code> oraz stałej <code>1 = Dual(1, 0)</code>. Najpierw dodaj obie paczki: <code>(3+1, 1+0)</code>. Potem pomnóż <code>Dual(3, 1)</code> przez wynik dodawania, używając reguły iloczynu: <code>(a*c, a*d + b*c)</code>.
+          </div>
+          <div class="reveal-panel" id="ans-4">
+            <ol>
+              <li>Start: <code>x = Dual(3, 1)</code>, stała <code>1 = Dual(1, 0)</code>.</li>
+              <li>Dodawanie <code>x + 1</code>: <code>Dual(3 + 1, 1 + 0) = Dual(4, 1)</code>.</li>
+              <li>Mnożenie <code>Dual(3, 1) * Dual(4, 1)</code>:
+                <ul>
+                  <li>wartość: $3 \cdot 4 = 12$,</li>
+                  <li>pochodna (reguła iloczynu): $3 \cdot 1 + 1 \cdot 4 = 3 + 4 = 7$.</li>
+                </ul>
+              </li>
+              <li>Wynik końcowy: <strong><code>Dual(12, 7)</code></strong>! (Sprawdzenie ręczne: $x(x+1) = x^2 + x$, pochodna $2x + 1$; dla $x = 3$: wartość $12$, pochodna $2\cdot 3 + 1 = 7$. Zgadza się idealnie!)</li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte: Gradient w HW01) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę (Gradient w HW01)</span>
+          <p class="check-question">
+            Masz funkcję dwóch zmiennych <code>def f(x, y): return x * x * y + 2 * y</code>. Jak dokładnie musisz ją wywołać z obiektami <code>Dual</code>, żeby jednym wywołaniem odczytać pochodną cząstkową <strong>po zmiennej $y$</strong> ($\frac{\partial f}{\partial y}$) w punkcie $(x=3,\; y=4)$? Jaka liczba wyjdzie w <code>.deriv</code>?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-5">
+            Chcesz badać, jak zmienia się wynik, gdy ruszasz <strong>tylko $y$</strong>, a $x$ trzymasz nieruchomo. Która zmienna dostaje <code>deriv = 1.0</code>, a która <code>deriv = 0.0</code>?
+          </div>
+          <div class="reveal-panel" id="ans-5">
+            <p>
+              Zamrażamy $x$ (<code>deriv = 0.0</code>) i włączamy pochodną dla $y$ (<code>deriv = 1.0</code>):
+            </p>
+            <p><code>f(Dual(3.0, 0.0), Dual(4.0, 1.0)).deriv</code></p>
+            <p>
+              Policzmy na palcach: <code>x * x</code> daje <code>Dual(9, 0)</code>, potem <code>Dual(9, 0) * Dual(4, 1) = Dual(36, 9)</code>, a <code>2 * y</code> daje <code>Dual(8, 2)</code>. Po dodaniu mamy <code>Dual(44, 11)</code>, więc <strong>$\frac{\partial f}{\partial y}(3, 4) = 11$</strong> (bo gdy $x=3$ jest stałe, funkcja to po prostu $9y + 2y = 11y$!).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- SEKCJA 8: Słowniczek „z matematycznego na polski”                     -->
+      <!-- ===================================================================== -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>8. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Wzór / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Liniowość pochodnej</strong></td>
+              <td>Dodawanie rozbijasz na osobne kawałki, stały mnożnik zostaje przed pochodną, a samotna stała daje $0$.</td>
+              <td>$(\alpha u + \beta v)' = \alpha u' + \beta v'$</td>
+            </tr>
+            <tr>
+              <td><strong>Reguła iloczynu</strong> (product rule)</td>
+              <td>Tempo wzrostu pola prostokąta = dwa przybywające paski (mały narożnik znika!).</td>
+              <td>$(uv)' = u'v + uv'$</td>
+            </tr>
+            <tr>
+              <td><strong>Reguła ilorazu</strong> (quotient rule)</td>
+              <td>Jak zmienia się ułamek: wzrost licznika pomaga ($+$), wzrost mianownika zmniejsza ułamek ($-$).</td>
+              <td>$\left(\frac{u}{v}\right)' = \frac{u'v - uv'}{v^2}$</td>
+            </tr>
+            <tr>
+              <td><strong>Funkcja logistyczna (sigmoida)</strong></td>
+              <td>„Miękki przełącznik” w kształcie litery S zamieniający dowolną liczbę na prawdopodobieństwo z przedziału $(0, 1)$.</td>
+              <td>$\sigma(x) = \frac{1}{1+e^{-x}}$, $\sigma' = \sigma(1-\sigma)$</td>
+            </tr>
+            <tr>
+              <td><strong>Zanikanie gradientu</strong> (vanishing gradient)</td>
+              <td>Na płaskich krańcach sigmoidy jej pochodna jest prawie równa $0$, więc głęboka sieć traci sygnał i nie może się uczyć.</td>
+              <td>$\sigma'(6) \approx 0{,}0025 \approx 0$</td>
+            </tr>
+            <tr>
+              <td><strong>Reguła łańcuchowa</strong> (chain rule)</td>
+              <td>Przełożenia w łańcuchu kół zębatych (funkcji jedna w drugiej) mnożą się przez siebie.</td>
+              <td>$(f(g(x)))' = f'(g(x)) \cdot g'(x)$</td>
+            </tr>
+            <tr>
+              <td><strong>Liczba <code>Dual</code></strong></td>
+              <td>„Paczka z dwiema przegródkami”: jednocześnie przechowuje wartość obliczenia i jego dokładną pochodną.</td>
+              <td><code>Dual(value, deriv)</code>; $x \mapsto (x, 1)$</td>
+            </tr>
+            <tr>
+              <td><strong><code>lift(c)</code></strong></td>
+              <td>Opakowanie zwykłej stałej liczby $c$ w paczkę <code>Dual</code> z zerową pochodną (i odrzucenie błędnych typów).</td>
+              <td><code>lift(3) = Dual(3.0, 0.0)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Tryb w przód vs tryb wsteczny</strong></td>
+              <td>W przód (<code>Dual</code>) niesie pochodne od wejścia do wyjścia; wsteczny (backprop w PyTorch) liczy od błędu do milionów wag w 1 przebiegu.</td>
+              <td><code>Dual</code> vs <code>torch.autograd</code></td>
+            </tr>
+            <tr>
+              <td><strong>Gradient (w HW01)</strong></td>
+              <td>Lista pochodnych po każdej zmiennej osobno — liczymy go, dając <code>deriv=1</code> po kolei każdej zmiennej (reszta ma <code>0</code>).</td>
+              <td><code>[∂f/∂x, ∂f/∂y, ...]</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 02!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli którykolwiek krok (np. reguła łańcuchowa albo <code>Dual</code>) jest wciąż mętny — zapytaj mnie w czacie, wytłumaczę na jeszcze prostszym przykładzie i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_01.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 01: Pochodna od zera — nachylenie, lupa i miska</strong>
+        </a>
+        <a class="nav-next" href="sesja_03.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 03: Wzór Taylora, notacja O(h^p) i metoda Newtona</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("w-canvas");
+      var xSlider = document.getElementById("w-x-slider");
+      var wSlider = document.getElementById("w-w-slider");
+      var xValEl = document.getElementById("w-x-val");
+      var wValEl = document.getElementById("w-w-val");
+      var readoutEl = document.getElementById("w-readout");
+      if (!canvas || !xSlider || !wSlider) return;
+
+      var ctx = canvas.getContext("2d");
+
+      function sigmoid(z) {
+        return 1.0 / (1.0 + Math.exp(-z));
+      }
+
+      function fmt(n, digits) {
+        return Number(n).toFixed(digits).replace(".", ",");
+      }
+
+      function drawPanelGrid(ox, oy, pw, ph, xMin, xMax, yMin, yMax, title) {
+        ctx.save();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(ox, oy, pw, ph);
+
+        function mapX(x) {
+          return ox + ((x - xMin) / (xMax - xMin)) * pw;
+        }
+        function mapY(y) {
+          return oy + ph - ((y - yMin) / (yMax - yMin)) * ph;
+        }
+
+        // Siatka
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        for (var gx = -6; gx <= 6; gx += 2) {
+          var px = mapX(gx);
+          ctx.beginPath();
+          ctx.moveTo(px, oy);
+          ctx.lineTo(px, oy + ph);
+          ctx.stroke();
+        }
+
+        // Osie
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.2;
+        var y0 = mapY(0);
+        if (y0 >= oy && y0 <= oy + ph) {
+          ctx.beginPath();
+          ctx.moveTo(ox, y0);
+          ctx.lineTo(ox + pw, y0);
+          ctx.stroke();
+        }
+        var x0 = mapX(0);
+        ctx.beginPath();
+        ctx.moveTo(x0, oy);
+        ctx.lineTo(x0, oy + ph);
+        ctx.stroke();
+
+        // Ramka
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.strokeRect(ox, oy, pw, ph);
+
+        // Tytuł
+        ctx.fillStyle = "#1e293b";
+        ctx.font = "bold 13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(title, ox + pw / 2, oy - 10);
+
+        // Podpisy osi X
+        ctx.fillStyle = "#475569";
+        ctx.font = "11px system-ui, sans-serif";
+        for (var tx = -6; tx <= 6; tx += 2) {
+          ctx.fillText(String(tx), mapX(tx), oy + ph + 15);
+        }
+
+        ctx.restore();
+        return { mapX: mapX, mapY: mapY };
+      }
+
+      function render() {
+        var x = parseFloat(xSlider.value);
+        var w = parseFloat(wSlider.value);
+        xValEl.textContent = fmt(x, 1);
+        wValEl.textContent = fmt(w, 1);
+
+        var z = w * x;
+        var s = sigmoid(z);
+        var dsLocal = s * (1.0 - s);
+        var dyDx = w * dsLocal;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // --- LEWY PANEL: y = sigma(w * x) i styczna ---
+        var lOx = 46, lOy = 32, lW = 300, lH = 232;
+        var left = drawPanelGrid(lOx, lOy, lW, lH, -6, 6, -0.1, 1.12, "Krzywa y = σ(w · x) i styczna");
+
+        // Poziome linie 0.5 i 1.0
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = "#cbd5e1";
+        [0.5, 1.0].forEach(function (yv) {
+          var py = left.mapY(yv);
+          ctx.beginPath();
+          ctx.moveTo(lOx, py);
+          ctx.lineTo(lOx + lW, py);
+          ctx.stroke();
+        });
+        ctx.restore();
+
+        // Etykiety Y lewego panelu
+        ctx.fillStyle = "#475569";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        [0, 0.5, 1].forEach(function (yv) {
+          ctx.fillText(fmt(yv, 1), lOx - 7, left.mapY(yv) + 4);
+        });
+
+        // Strefy płaskie (gdzie |w*x| >= 4)
+        if (Math.abs(w) > 0.01) {
+          var xCrit = 4.0 / Math.abs(w);
+          ctx.fillStyle = "rgba(254, 226, 226, 0.45)";
+          if (xCrit < 6) {
+            var lx1 = left.mapX(-6), lx2 = left.mapX(-xCrit);
+            ctx.fillRect(lx1, lOy, lx2 - lx1, lH);
+            var rx1 = left.mapX(xCrit), rx2 = left.mapX(6);
+            ctx.fillRect(rx1, lOy, rx2 - rx1, lH);
+          }
+        }
+
+        // Krzywa y = sigma(w * x)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(lOx, lOy, lW, lH);
+        ctx.clip();
+
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (var i = 0; i <= 240; i++) {
+          var xi = -6 + (12 * i) / 240;
+          var yi = sigmoid(w * xi);
+          var px = left.mapX(xi);
+          var py = left.mapY(yi);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Styczna w punkcie x
+        ctx.strokeStyle = "#16a34a";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        var span = 1.9;
+        var tx1 = x - span, ty1 = s + dyDx * (-span);
+        var tx2 = x + span, ty2 = s + dyDx * (span);
+        ctx.moveTo(left.mapX(tx1), left.mapY(ty1));
+        ctx.lineTo(left.mapX(tx2), left.mapY(ty2));
+        ctx.stroke();
+        ctx.restore();
+
+        // Punkt (x, s)
+        var ptX = left.mapX(x);
+        var ptY = left.mapY(s);
+        ctx.fillStyle = "#16a34a";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ptX, ptY, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // --- PRAWY PANEL: Pochodna dy/dx = w * sigma'(w * x) ---
+        var rOx = 402, rOy = 32, rW = 300, rH = 232;
+        var maxAbsD = Math.max(0.32, Math.abs(w) * 0.25 * 1.25);
+        var yMinR = w < 0 ? -maxAbsD : -0.06;
+        var yMaxR = w < 0 ? 0.06 : maxAbsD;
+        if (Math.abs(w) < 0.05) {
+          yMinR = -0.1;
+          yMaxR = 0.32;
+        }
+        var right = drawPanelGrid(rOx, rOy, rW, rH, -6, 6, yMinR, yMaxR, "Nachylenie (pochodna) dy/dx");
+
+        // Etykiety Y prawego panelu
+        ctx.fillStyle = "#475569";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        var ticksR = w < 0 ? [0, -Math.abs(w) * 0.25] : [0, Math.max(0.25, Math.abs(w) * 0.25)];
+        ticksR.forEach(function (tv) {
+          var py = right.mapY(tv);
+          if (py >= rOy && py <= rOy + rH) {
+            ctx.fillText(fmt(tv, 2), rOx - 7, py + 4);
+          }
+        });
+
+        // Strefy zanikania na prawym panelu
+        if (Math.abs(w) > 0.01) {
+          var xCritR = 4.0 / Math.abs(w);
+          ctx.fillStyle = "rgba(254, 226, 226, 0.45)";
+          if (xCritR < 6) {
+            var rlx1 = right.mapX(-6), rlx2 = right.mapX(-xCritR);
+            ctx.fillRect(rlx1, rOy, rlx2 - rlx1, rH);
+            var rrx1 = right.mapX(xCritR), rrx2 = right.mapX(6);
+            ctx.fillRect(rrx1, rOy, rrx2 - rrx1, rH);
+          }
+        }
+
+        // Krzywa pochodnej dy/dx
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rOx, rOy, rW, rH);
+        ctx.clip();
+
+        ctx.strokeStyle = "#7c3aed";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (var j = 0; j <= 240; j++) {
+          var xj = -6 + (12 * j) / 240;
+          var sj = sigmoid(w * xj);
+          var dj = w * sj * (1.0 - sj);
+          var rpx = right.mapX(xj);
+          var rpy = right.mapY(dj);
+          if (j === 0) ctx.moveTo(rpx, rpy);
+          else ctx.lineTo(rpx, rpy);
+        }
+        ctx.stroke();
+
+        // Linia pionowa od zera do punktu pochodnej
+        ctx.strokeStyle = "rgba(124, 58, 237, 0.45)";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(right.mapX(x), right.mapY(0));
+        ctx.lineTo(right.mapX(x), right.mapY(dyDx));
+        ctx.stroke();
+        ctx.restore();
+
+        // Punkt na wykresie pochodnej
+        ctx.fillStyle = Math.abs(dyDx) < 0.03 ? "#dc2626" : "#7c3aed";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(right.mapX(x), right.mapY(dyDx), 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // --- Żywy odczyt tekstowy (Dual krok po kroku + interpretacja) ---
+        var statusMsg;
+        if (Math.abs(w) < 0.05) {
+          statusMsg = "⚪ <strong>Waga w = 0:</strong> koło zębate rozpięte — wyjście jest zamrożone na 0,5, a pochodna wynosi dokładnie 0.";
+        } else if (Math.abs(z) >= 4.0) {
+          statusMsg = "🔴 <strong>Strefa zanikania gradientu!</strong> Argument |w·x| ≥ 4 — krzywa jest płaska jak stół, więc pochodna prawie znika (sieć dostaje znikomy sygnał uczenia).";
+        } else if (Math.abs(z) <= 1.2) {
+          statusMsg = "🟢 <strong>Aktywna strefa uczenia!</strong> Jesteś blisko środka sigmoidy — styczna jest wyraźnie pochylona i gradient płynie mocno.";
+        } else {
+          statusMsg = "🟡 <strong>Strefa przejściowa:</strong> krzywa zaczyna się już spłaszczać, więc nachylenie wyraźnie słabnie.";
+        }
+
+        readoutEl.innerHTML =
+          "<div style='margin-bottom:0.45rem;'>" + statusMsg + "</div>" +
+          "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.5rem;margin-bottom:0.5rem;'>" +
+            "<div><strong>Wyjście sigmoidy:</strong> σ(" + fmt(z, 2) + ") = <strong>" + fmt(s, 4) + "</strong> (<strong>" + fmt(s * 100, 1) + "%</strong>)</div>" +
+            "<div><strong>Nachylenie łańcucha:</strong> dy/dx = " + fmt(w, 1) + " · " + fmt(dsLocal, 4) + " = <strong>" + fmt(dyDx, 4) + "</strong></div>" +
+          "</div>" +
+          "<div style='font-family:var(--font-mono);font-size:0.86rem;background:var(--surface-alt);padding:0.55rem 0.75rem;border-radius:7px;border:1px solid var(--border);'>" +
+            "<strong>Krok po kroku w paczce Dual(wartość, pochodna):</strong><br/>" +
+            "1) x &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= Dual(" + fmt(x, 2) + ", 1,000)<br/>" +
+            "2) z = w * x = Dual(" + fmt(z, 2) + ", " + fmt(w, 3) + ") &nbsp;&nbsp;← przełożenie wagi w<br/>" +
+            "3) y = σ(z) &nbsp;= Dual(" + fmt(s, 4) + ", <strong>" + fmt(dyDx, 4) + "</strong>) &nbsp;← σ'(z)·w = " + fmt(dsLocal, 4) + " · " + fmt(w, 1) +
+          "</div>";
+      }
+
+      xSlider.addEventListener("input", render);
+      wSlider.addEventListener("input", render);
+
+      document.getElementById("preset-mid").addEventListener("click", function () {
+        xSlider.value = "0.0";
+        wSlider.value = "1.0";
+        render();
+      });
+      document.getElementById("preset-flat").addEventListener("click", function () {
+        xSlider.value = "5.0";
+        wSlider.value = "1.0";
+        render();
+      });
+      document.getElementById("preset-steep").addEventListener("click", function () {
+        xSlider.value = "0.4";
+        wSlider.value = "2.5";
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

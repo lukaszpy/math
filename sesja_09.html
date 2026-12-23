@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 09: Wartości własne, twierdzenie spektralne i kowariancja — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_09">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Uparte kierunki — wektory własne (D1)</a></li>
+        <li><a href="#spektralne">2. Cud macierzy symetrycznych (D2)</a></li>
+        <li><a href="#forma-kwadratowa">3. Miska czy chips Pringles? (D3)</a></li>
+        <li><a href="#kowariancja">4. Macierz kowariancji i chmura danych (D4)</a></li>
+        <li><a href="#plac-zabaw">5. Plac zabaw: polowanie na wektor własny!</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M2 + SI</span>
+          <span>Sesja 09</span>
+          <span>•</span>
+          <span>Zakres: M2-D1, M2-D2, M2-D3, M2-D4</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 22 min</span>
+        </div>
+        <h1>Wartości własne, twierdzenie spektralne i kowariancja</h1>
+        <p class="lesson-lead">
+          Macierz potrafi wykrzywiać, obracać i rozciągać całą przestrzeń jak gumową płachtę. Ale niektóre
+          <strong>uparte kierunki</strong> w ogóle się jej nie dają obrócić — tylko się wydłużają albo skracają.
+          Zobaczysz, jak te wyjątkowe osie pozwalają rozłożyć skomplikowaną macierz na trzy dziecinnie proste ruchy,
+          odróżnić bezpieczną miskę od siodła i odkryć główny kierunek chmury danych (fundament PCA!).
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>co oznacza równanie $Av = \lambda v$ i dlaczego <strong>wektor własny</strong> przypomina nieruchomą oś kręcącego się globusa,</li>
+            <li>dlaczego <strong>macierze symetryczne</strong> ($A^\top = A$) są ulubieńcami w AI (twierdzenie spektralne $A = Q\Lambda Q^\top$) i kiedy używać <code>np.linalg.eigh</code> zamiast <code>eig</code>,</li>
+            <li>jak znaki wartości własnych zamieniają <strong>formę kwadratową</strong> $x^\top A x$ w <strong>miskę</strong> (elipsy) albo w <strong>siodło</strong> (jak chips Pringles!) — i jak wiąże się to z Ridge i minimum funkcji,</li>
+            <li>jak <strong>macierz kowariancji</strong> $C$ opisuje rozciągnięcie wyśrodkowanej chmury punktów oraz dlaczego jej największa wartość własna wskazuje kierunek <strong>PC1</strong>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 1: Wektor własny i wartość własna (M2-D1)
+           ================================================================ -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Uparte kierunki — czym są wektory i wartości własne? (M2-D1)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Wektor własny</strong> to taki uparty kierunek (strzałka), którego macierz <strong>w ogóle nie obraca</strong> —
+            po przemnożeniu strzałka leży dokładnie na tej samej prostej, a <strong>wartość własna $\lambda$</strong> mówi tylko,
+            <em>ile razy</em> się wydłużyła, skróciła albo odwróciła w przeciwną stronę.
+          </p>
+        </div>
+
+        <p>
+          Pamiętasz z Sesji 06, że macierz to nie nudna tabelka liczb, tylko <strong>maszyna do przekształcania przestrzeni</strong>?
+          Wrzucasz do niej wektor (strzałkę $x$), a ona oddaje nową strzałkę $Ax$. Zazwyczaj macierz robi ze strzałką dwie rzeczy naraz:
+          trochę ją <strong>skręca w bok</strong> i trochę <strong>zmienia jej długość</strong>.
+        </p>
+        <p>
+          Gdybyś jednak wrzucał strzałki ze wszystkich możliwych kierunków, przy wielu macierzach zauważysz coś zadziwiającego:
+          istnieje kilka wyjątkowych kierunków, na których przekształcenie <em>nie potrafi</em> strzałki skręcić.
+          Zamiast zejść z toru, taka strzałka po prostu ślizga się wzdłuż własnej prostej!
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: kręcący się globus i rozciągana guma</div>
+          <p>
+            Wyobraź sobie <strong>kręcący się globus Ziemi</strong>. Kiedy wprawisz go w ruch, Warszawa, Tokio i Nowy Jork
+            natychmiast krążą po wielkich kołach — ich kierunek od środka Ziemi ciągle się zmienia.
+            Jest jednak dokładnie <strong>jedna uparta linia</strong>, która w ogóle nie drgnie:
+            <strong>oś obrotu biegnąca przez biegun północny i południowy</strong>! To właśnie wektor własny obrotu 3D
+            (z wartością własną $\lambda = 1$, bo oś ani się nie wydłuża, ani nie skraca).
+          </p>
+          <p>
+            Drugi obrazek: połóż na stole <strong>kwadratowy kawałek gumy</strong> i ciągnij go równomiernie za przeciwległe narożniki
+            (wzdłuż przekątnej). Większość narysowanych na gumie strzałek przekrzywi się w stronę naciągu — ale strzałka narysowana
+            <em>dokładnie wzdłuż kierunku ciągnięcia</em> (oraz prostopadle do niego) pozostanie na swojej starej prostej,
+            tylko zmieni długość!
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s09_analogia_osie_wlasne.png" alt="Ilustracja analogii wektora własnego: kręcący się stylizowany globus Ziemi z niebieskimi i fioletowymi zakrzywionymi strzałkami ruchu wokół równika oraz jedną nieruchomą, prostą zieloną strzałką osi obrotu przechodzącą przez bieguny" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Analogia wektora własnego. Wszystko na powierzchni globusa wiruje po krzywych
+            torach (niebieskie i fioletowe strzałki), ale <strong>zielona oś przechodząca przez bieguny</strong> pozostaje
+            uparcie w jednym, niezmiennym kierunku — przekształcenie jej nie obraca.
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy najważniejsze równanie tej sesji</div>
+          <div class="formula-display">$$A v = \lambda v \qquad (v \ne 0)$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> „Zadziałanie całą macierzą $A$ na ten wyjątkowy wektor $v$ daje
+            dokładnie ten sam efekt, co zwykłe pomnożenie $v$ przez jedną liczbę $\lambda$.”
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$A$</strong> — macierz kwadratowa ($n \times n$), czyli nasze przekształcenie przestrzeni</div>
+            <div class="symbol-chip"><strong>$v$</strong> — <strong>wektor własny</strong> (<em>eigenvector</em>), uparty kierunek; musi być niezerowy ($v \ne 0$)</div>
+            <div class="symbol-chip"><strong>$\lambda$</strong> — <strong>wartość własna</strong> (<em>eigenvalue</em>, czyt. „lambda”), mnożnik długości</div>
+            <div class="symbol-chip"><strong>$v \ne 0$</strong> — wykluczamy wektor zerowy $(0,0)$, bo $A \cdot 0 = \lambda \cdot 0$ zachodzi nudnie dla każdej liczby!</div>
+          </div>
+        </div>
+
+        <p>
+          Co dokładnie robi z wektorem własnym liczba $\lambda$? Wszystko zależy od jej rozmiaru i znaku:
+        </p>
+        <ul>
+          <li><strong>$\lambda = 3$</strong> — strzałka zostaje na tej samej prostej, ale wydłuża się <strong>$3$ razy</strong>.</li>
+          <li><strong>$\lambda = 0{,}5$</strong> — strzałka skraca się o <strong>połowę</strong>.</li>
+          <li><strong>$\lambda = 1$</strong> — strzałka <strong>ani drgnie</strong> (jak oś globusa!).</li>
+          <li><strong>$\lambda = 0$</strong> — macierz <strong>zgniata</strong> ten kierunek całkowicie do punktu $(0,0)$ (czyli $v$ siedzi w jądrze macierzy z Sesji 06!).</li>
+          <li><strong>$\lambda = -2$</strong> — strzałka zostaje na tej samej prostej, ale <strong>odwraca zwrot o $180^\circ$</strong> (w przeciwną stronę) i wydłuża się $2$ razy!</li>
+        </ul>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (małe liczby)</div>
+          <p>
+            Weźmy prostą macierz symetryczną $S = \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$ i sprawdźmy trzy strzałki:
+          </p>
+          <ol>
+            <li>
+              <strong>Zwykły wektor $u = \begin{pmatrix} 1 \\ 0 \end{pmatrix}$ (poziomy):</strong><br />
+              $S u = \begin{pmatrix} 2\cdot 1 + 1\cdot 0 \\ 1\cdot 1 + 2\cdot 0 \end{pmatrix} = \begin{pmatrix} 2 \\ 1 \end{pmatrix}$.
+              Startował poziomo $(1,0)$, a skończył ukośnie w górę $(2,1)$ — <strong>skręcił o prawie $27^\circ$!</strong> To <em>nie</em> jest wektor własny.
+            </li>
+            <li>
+              <strong>Uparty kierunek $v_1 = \begin{pmatrix} 1 \\ 1 \end{pmatrix}$ (po skosie $45^\circ$):</strong><br />
+              $S v_1 = \begin{pmatrix} 2\cdot 1 + 1\cdot 1 \\ 1\cdot 1 + 2\cdot 1 \end{pmatrix} = \begin{pmatrix} 3 \\ 3 \end{pmatrix} = \mathbf{3} \cdot \begin{pmatrix} 1 \\ 1 \end{pmatrix}$.
+              Bingo! Ten sam kierunek, tylko <strong>$3\times$ dłuższy</strong> $\implies$ wektor własny z $\lambda_1 = 3$!
+            </li>
+            <li>
+              <strong>Drugi uparty kierunek $v_2 = \begin{pmatrix} -1 \\ 1 \end{pmatrix}$ (po skosie $135^\circ$):</strong><br />
+              $S v_2 = \begin{pmatrix} 2(-1) + 1\cdot 1 \\ 1(-1) + 2\cdot 1 \end{pmatrix} = \begin{pmatrix} -1 \\ 1 \end{pmatrix} = \mathbf{1} \cdot \begin{pmatrix} -1 \\ 1 \end{pmatrix}$.
+              Bingo! Nawet nie zmienił długości $\implies$ wektor własny z $\lambda_2 = 1$!
+            </li>
+          </ol>
+          <p>
+            <em>Uwaga praktyczna:</em> jeśli $v_1 = (1,1)$ jest wektorem własnym, to $(5,5)$ albo $(-2,-2)$ też nim jest — liczy się sam <strong>kierunek prostej</strong>!
+            Dlatego biblioteki takie jak NumPy zawsze skracają wektory własne do wygodnej <strong>długości $1$</strong> (np. $(1/\sqrt{2}, 1/\sqrt{2})$).
+          </p>
+        </div>
+
+        <h3>Skąd się bierze $\lambda$ i jak błyskawicznie sprawdzić wynik?</h3>
+        <p>
+          Jeśli przeniesiemy wszystko na jedną stronę równania $Av = \lambda v$, dostaniemy $(A - \lambda I)v = 0$
+          (gdzie $I$ to macierz jednostkowa z jedynkami na przekątnej). Z Sesji 06 wiemy, że macierz zgniata jakiś niezerowy wektor $v$
+          do zera wtedy i tylko wtedy, gdy jej <strong>wyznacznik wynosi $0$</strong>:
+        </p>
+        <div class="formula-display">$$\det(A - \lambda I) = 0 \qquad \text{(wielomian charakterystyczny)}$$</div>
+        <p>
+          Dla macierzy $2 \times 2$ masz też <strong>dwie genialne reguły szybkiej kontroli</strong> (działają dla każdej macierzy $n \times n$!):
+        </p>
+        <ul>
+          <li><strong>Suma wartości własnych = ślad macierzy ($\operatorname{tr} A$)</strong>, czyli suma liczb na głównej przekątnej. W naszym przykładzie: $2 + 2 = 4$ oraz $\lambda_1 + \lambda_2 = 3 + 1 = 4$. Zgadza się!</li>
+          <li><strong>Iloczyn wartości własnych = wyznacznik ($\det A$)</strong>, czyli skala pola/objętości. W naszym przykładzie: $\det S = 2\cdot 2 - 1\cdot 1 = 3$ oraz $\lambda_1 \cdot \lambda_2 = 3 \cdot 1 = 3$. Zgadza się!</li>
+        </ul>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Pułapki: obrót o $90^\circ$ oraz <code>np.linalg.eig</code></div>
+          <p>
+            <strong>1. Nie każda macierz ma rzeczywiste wektory własne!</strong> Pomyśl o obrocie płaszczyzny 2D o $90^\circ$:
+            $R = \begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix}$. Każda narysowana na kartce strzałka po obrocie o $90^\circ$
+            patrzy w zupełnie inną stronę — żaden kierunek nie zostaje na swojej prostej! Równanie $\det(R - \lambda I) = \lambda^2 + 1 = 0$
+            daje wtedy liczby <strong>zespolone</strong> ($\lambda = \pm i$).
+          </p>
+          <p>
+            <strong>2. Haczyk w NumPy:</strong> ogólna funkcja <code>np.linalg.eig(A)</code> <em>nie sortuje</em> wartości własnych,
+            a od NumPy 2.5 zwraca je zawsze jako typ zespolony (<code>complex</code>) — nawet gdy części urojone wynoszą <code>0j</code>!
+            Jeśli Twoja macierz jest symetryczna, używaj innej, znacznie lepszej funkcji: <code>np.linalg.eigh</code> (za chwilę poznasz dlaczego).
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 2: Twierdzenie spektralne dla macierzy symetrycznych (M2-D2)
+           ================================================================ -->
+      <section class="lesson-section" id="spektralne">
+        <h2>2. Cud macierzy symetrycznych: twierdzenie spektralne (M2-D2)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Macierz symetryczna</strong> (taka sama po odbiciu względem przekątnej: $A^\top = A$) nigdy nie ma „wrednych”
+            obrotów ani liczb urojonych — jej działanie to zawsze <strong>zwykłe rozciąganie wzdłuż prostopadłych do siebie ($90^\circ$) osi</strong>,
+            tylko lekko przekrzywionych na kartce!
+          </p>
+        </div>
+
+        <p>
+          Czym jest <strong>macierz symetryczna</strong>? To kwadratowa tabela, w której liczby po obu stronach głównej przekątnej są
+          swoim lustrzanym odbiciem ($A_{ij} = A_{ji}$, czyli $A^\top = A$). Spójrz na naszą macierz $S = \begin{pmatrix} 2 & \mathbf{1} \\ \mathbf{1} & 2 \end{pmatrix}$:
+          w prawym górnym rogu jest $1$ i w lewym dolnym też $1$.
+        </p>
+        <p>
+          Dlaczego w uczeniu maszynowym tak bardzo kochamy macierze symetryczne (takie jak $X^\top X$, macierz kowariancji $C$ czy hesjan)?
+          Bo gwarantuje nam to jedno z najpiękniejszych twierdzeń całej matematyki — <strong>twierdzenie spektralne</strong>:
+        </p>
+        <ol>
+          <li>Wszystkie wartości własne $\lambda_1, \dots, \lambda_n$ są <strong>zawsze zwykłymi liczbami rzeczywistymi</strong> (zero zaskakujących liczb zespolonych!).</li>
+          <li>Wszystkie wektory własne $q_1, \dots, q_n$ można ustawić tak, by miały długość $1$ i stały do siebie pod <strong>idealnym kątem prostym $90^\circ$</strong> (tworzą <em>bazę ortonormalną</em>!).</li>
+          <li>Całą macierz $A$ da się rozłożyć na <strong>trzy banalnie proste ruchy</strong>: $A = Q \Lambda Q^\top$.</li>
+        </ol>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Anatomia twierdzenia spektralnego</div>
+          <div class="formula-display">$$A = Q \Lambda Q^\top = \sum_{i=1}^{n} \lambda_i\, q_i q_i^\top$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> „Zamiast męczyć się z wykrzywioną macierzą $A$, obróć najpierw świat tak,
+            by jej uparte osie stały prosto jak osie $X$ i $Y$ ($Q^\top$), potem zwyczajnie rozciągnij każdą oś osobno ($\Lambda$),
+            a na koniec obróć kartkę z powrotem na stare miejsce ($Q$).”
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$Q$</strong> — macierz ortogonalna ($Q^\top Q = I$); jej <em>kolumny</em> to prostopadłe wektory własne $q_1, q_2, \dots$ o długości $1$</div>
+            <div class="symbol-chip"><strong>$Q^\top$</strong> — odwrotność $Q$! Cofnięcie obrotu bez żadnego kosztownego odwracania macierzy ($Q^{-1} = Q^\top$)</div>
+            <div class="symbol-chip"><strong>$\Lambda$</strong> — macierz <em>diagonalna</em> (same zera poza przekątną), a na przekątnej stoją wartości własne $\lambda_1, \lambda_2, \dots$</div>
+            <div class="symbol-chip"><strong>$\lambda_i q_i q_i^\top$</strong> — druga postać: suma „rzutów” na każdą oś własną z wagą $\lambda_i$!</div>
+          </div>
+        </div>
+
+        <!-- KOLOROWY SCHEMAT SVG INLINE: Twierdzenie spektralne A = Q Λ Q^T w 3 krokach -->
+        <figure class="figure">
+          <svg viewBox="0 0 820 295" role="img" aria-label="Schemat twierdzenia spektralnego A = Q Lambda Q transponowane w trzech krokach: obrót do osi własnych, rozciągnięcie wzdłuż osi i obrót z powrotem">
+            <defs>
+              <marker id="arrGray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+              </marker>
+              <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a"/>
+              </marker>
+              <marker id="arrPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+              </marker>
+            </defs>
+
+            <!-- Białe tło gwarantujące czytelność także w trybie ciemnym -->
+            <rect width="820" height="295" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+
+            <!-- Tytuł schematu -->
+            <text x="410" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15.5" font-weight="800" fill="#1e293b">
+              Twierdzenie spektralne: działanie A · x = Q · Λ · Qᵀ · x w 3 prostych krokach
+            </text>
+            <text x="410" y="46" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#64748b">
+              (Czytamy od prawej do lewej — najpierw na wektor x działa Qᵀ, potem Λ, na końcu Q)
+            </text>
+
+            <!-- PANEL 0: START (x) -->
+            <rect x="16" y="64" width="164" height="190" rx="11" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4"/>
+            <text x="98" y="85" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#334155">START: wektor x</text>
+            <g transform="translate(98, 152)">
+              <line x1="-58" y1="0" x2="58" y2="0" stroke="#cbd5e1" stroke-width="1.2"/>
+              <line x1="0" y1="-50" x2="0" y2="50" stroke="#cbd5e1" stroke-width="1.2"/>
+              <!-- Okrąg -->
+              <circle cx="0" cy="0" r="34" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+              <!-- Skośne osie własne q1 (45°), q2 (135°) -->
+              <line x1="0" y1="0" x2="32" y2="-32" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arrGreen)"/>
+              <line x1="0" y1="0" x2="-32" y2="-32" stroke="#7c3aed" stroke-width="2.4" marker-end="url(#arrPurple)"/>
+              <!-- Przykładowy punkt pomarańczowy na (1, 0) -->
+              <circle cx="34" cy="0" r="5" fill="#d97706" stroke="#ffffff" stroke-width="1.5"/>
+              <text x="36" y="-26" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#15803d">q₁</text>
+              <text x="-44" y="-26" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#6d28d9">q₂</text>
+            </g>
+            <text x="98" y="226" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#475569">Osie własne leżą</text>
+            <text x="98" y="241" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#475569">ukośnie (pod 45°)</text>
+
+            <!-- Strzałka 0 -> 1 -->
+            <line x1="184" y1="152" x2="216" y2="152" stroke="#475569" stroke-width="2.2" marker-end="url(#arrGray)"/>
+            <rect x="183" y="122" width="34" height="20" rx="5" fill="#eff6ff" stroke="#93c5fd"/>
+            <text x="200" y="136" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#1d4ed8">Qᵀ</text>
+
+            <!-- PANEL 1: KROK 1 (Q^T - Obrót) -->
+            <rect x="222" y="64" width="164" height="190" rx="11" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.5"/>
+            <text x="304" y="85" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#0369a1">1. Obróć (Qᵀ)</text>
+            <g transform="translate(304, 152)">
+              <line x1="-58" y1="0" x2="58" y2="0" stroke="#bae6fd" stroke-width="1.2"/>
+              <line x1="0" y1="-50" x2="0" y2="50" stroke="#bae6fd" stroke-width="1.2"/>
+              <circle cx="0" cy="0" r="34" fill="#ffffff" stroke="#0284c7" stroke-width="2"/>
+              <!-- Osie wyprostowane do poziomu i pionu! -->
+              <line x1="0" y1="0" x2="42" y2="0" stroke="#16a34a" stroke-width="2.5" marker-end="url(#arrGreen)"/>
+              <line x1="0" y1="0" x2="0" y2="-42" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrPurple)"/>
+              <!-- Punkt obrócony o -45° -> (cos -45, sin -45) w dół prawo -->
+              <circle cx="24" cy="24" r="5" fill="#d97706" stroke="#ffffff" stroke-width="1.5"/>
+              <text x="44" y="12" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#15803d">oś 1</text>
+              <text x="8" y="-38" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#6d28d9">oś 2</text>
+            </g>
+            <text x="304" y="226" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#0369a1">Ustawiamy osie własne</text>
+            <text x="304" y="241" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#0369a1">równo poziomo i pionowo</text>
+
+            <!-- Strzałka 1 -> 2 -->
+            <line x1="390" y1="152" x2="422" y2="152" stroke="#475569" stroke-width="2.2" marker-end="url(#arrGray)"/>
+            <rect x="389" y="122" width="34" height="20" rx="5" fill="#f0fdf4" stroke="#86efac"/>
+            <text x="406" y="136" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#15803d">Λ</text>
+
+            <!-- PANEL 2: KROK 2 (Λ - Rozciągnięcie) -->
+            <rect x="428" y="64" width="164" height="190" rx="11" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+            <text x="510" y="85" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#15803d">2. Rozciągnij (Λ)</text>
+            <g transform="translate(510, 152)">
+              <line x1="-68" y1="0" x2="68" y2="0" stroke="#bbf7d0" stroke-width="1.2"/>
+              <line x1="0" y1="-50" x2="0" y2="50" stroke="#bbf7d0" stroke-width="1.2"/>
+              <!-- Elipsa pozioma: rozciągnięta 1.8x w poziomie (λ1), 0.7x w pionie (λ2) -->
+              <ellipse cx="0" cy="0" rx="58" ry="23" fill="#ffffff" stroke="#16a34a" stroke-width="2.2"/>
+              <line x1="0" y1="0" x2="58" y2="0" stroke="#16a34a" stroke-width="2.8" marker-end="url(#arrGreen)"/>
+              <line x1="0" y1="0" x2="0" y2="-23" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrPurple)"/>
+              <!-- Punkt przeskalowany: x * 1.7, y * 0.68 -->
+              <circle cx="41" cy="16" r="5" fill="#d97706" stroke="#ffffff" stroke-width="1.5"/>
+              <text x="38" y="-8" font-family="system-ui, sans-serif" font-size="10.5" font-weight="800" fill="#15803d">× λ₁</text>
+              <text x="8" y="-26" font-family="system-ui, sans-serif" font-size="10.5" font-weight="800" fill="#6d28d9">× λ₂</text>
+            </g>
+            <text x="510" y="226" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#15803d">Proste skalowanie wzdłuż</text>
+            <text x="510" y="241" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#15803d">osi: ×λ₁ i ×λ₂ (zero skrętu!)</text>
+
+            <!-- Strzałka 2 -> 3 -->
+            <line x1="596" y1="152" x2="628" y2="152" stroke="#475569" stroke-width="2.2" marker-end="url(#arrGray)"/>
+            <rect x="595" y="122" width="34" height="20" rx="5" fill="#f5f3ff" stroke="#c4b5fd"/>
+            <text x="612" y="136" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#6d28d9">Q</text>
+
+            <!-- PANEL 3: KROK 3 (Q - Obrót z powrotem) -->
+            <rect x="634" y="64" width="170" height="190" rx="11" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.5"/>
+            <text x="719" y="85" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#6d28d9">3. Obróć z powrotem (Q)</text>
+            <g transform="translate(719, 152)">
+              <line x1="-60" y1="0" x2="60" y2="0" stroke="#ddd6fe" stroke-width="1.2"/>
+              <line x1="0" y1="-52" x2="0" y2="52" stroke="#ddd6fe" stroke-width="1.2"/>
+              <!-- Elipsa obrócona z powrotem o +45° (w SVG -45°) -->
+              <g transform="rotate(-45)">
+                <ellipse cx="0" cy="0" rx="58" ry="23" fill="#ffffff" stroke="#7c3aed" stroke-width="2.2"/>
+                <line x1="0" y1="0" x2="58" y2="0" stroke="#16a34a" stroke-width="2.8" marker-end="url(#arrGreen)"/>
+                <line x1="0" y1="0" x2="0" y2="-23" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrPurple)"/>
+                <circle cx="41" cy="16" r="5" fill="#d97706" stroke="#ffffff" stroke-width="1.5"/>
+              </g>
+            </g>
+            <text x="719" y="226" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#6d28d9">Gotowe! Otrzymaliśmy</text>
+            <text x="719" y="241" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" font-weight="700" fill="#6d28d9">dokładnie wynik A · x</text>
+
+            <!-- Dolna klamra podsumowująca -->
+            <path d="M 98 262 L 98 274 L 719 274 L 719 262" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+            <rect x="275" y="263" width="270" height="22" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+            <text x="410" y="278" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#1d4ed8">
+              Cały ruch naraz: x ↦ A x = Q Λ Qᵀ x
+            </text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Twierdzenie spektralne $A = Q \Lambda Q^\top$ na jednym obrazku.
+            Zauważ los pomarańczowego punktu: najpierw obracamy układ, żeby jego naturalne osie stały prosto ($Q^\top$),
+            potem po prostu rozciągamy elipsę wzdłuż osi $X$ i $Y$ ($\Lambda$), a na końcu wracamy do pierwotnego
+            nachylenia ($Q$). (Uwaga: jeśli $\det Q = -1$, krok obrotu zawiera też lustrzane odbicie, ale nadal zachowuje wszystkie długości i kąty $90^\circ$!)
+          </figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">💻 W Pythonie: używaj <code>np.linalg.eigh</code> zamiast <code>eig</code>!</div>
+          <pre><code>import numpy as np
+
+S = np.array([[2.0, 1.0],
+              [1.0, 2.0]])
+
+lam, Q = np.linalg.eigh(S)      # 'h' = dla macierzy symetrycznej!
+print(lam)                      # [1. 3.] — zawsze rzeczywiste i posortowane rosnąco!
+print(Q.T @ Q)                  # [[1. 0.], [0. 1.]] — kolumny idealnie prostopadłe!
+print(Q @ np.diag(lam) @ Q.T)   # [[2. 1.], [1. 2.]] — dokładnie odtwarza S!</code></pre>
+          <p>
+            Pamiętaj: <strong>kolumna</strong> <code>Q[:, i]</code> to wektor własny odpowiadający wartości <code>lam[i]</code>
+            (a nie wiersz!).
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Bardzo podstępna pułapka z <code>np.linalg.eigh</code>!</div>
+          <p>
+            Funkcja <code>np.linalg.eigh(A)</code> <strong>NIE sprawdza, czy macierz $A$ naprawdę jest symetryczna</strong>!
+            Dla przyspieszenia domyślnie czyta <em>tylko dolny trójkąt</em> macierzy (<code>UPLO='L'</code>) i udaje, że górny jest taki sam.
+            Jeśli przez pomyłkę podasz jej niesymetryczną macierz <code>[[2, 99], [0, 1]]</code>, nie zgłosi żadnego błędu —
+            po cichu zignoruje liczbę <code>99</code> i policzy wynik dla macierzy <code>[[2, 0], [0, 1]]</code>!
+            Używaj <code>eigh</code> tylko wtedy, gdy wiesz na 100%, że $A = A^\top$.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 3: Forma kwadratowa i dodatnia określoność (M2-D3)
+           ================================================================ -->
+      <section class="lesson-section" id="forma-kwadratowa">
+        <h2>3. Forma kwadratowa $x^\top A x$ — miska czy chips Pringles? (M2-D3)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Wyrażenie $x^\top A x$ zamienia punkt $x$ na mapie w jedną liczbę — <strong>wysokość terenu</strong>.
+            Jeśli wszystkie wartości własne macierzy $A$ są <strong>dodatnie</strong> ($\lambda_i > 0$), teren tworzy
+            idealną <strong>miskę</strong> z jednym najniższym dnem; jeśli znaki są mieszane ($\lambda_1 > 0, \lambda_2 < 0$),
+            teren wygina się w <strong>siodło jak chips Pringles</strong>!
+          </p>
+        </div>
+
+        <p>
+          Nazwa <strong>forma kwadratowa</strong> brzmi poważnie, ale w praktyce to po prostu funkcja, która z wektora $x$
+          i macierzy symetrycznej $A$ robi jedną liczbę (wysokość nad punktem $x$):
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy formę kwadratową</div>
+          <div class="formula-display">$$f(x) = x^\top A x \quad \xrightarrow{\;z = Q^\top x\;} \quad \lambda_1 z_1^2 + \lambda_2 z_2^2 + \dots + \lambda_n z_n^2$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> „Kiedy obrócimy mapę wzdłuż osi własnych macierzy $A$
+            (nowe współrzędne $z = Q^\top x$), wszystkie pomieszane wyrazy typu $x_1 x_2$ znikają! Zostaje banalna suma
+            kwadratów, gdzie każda wartość własna $\lambda_i$ mówi, czy i jak stromo teren idzie w górę ($+$) czy w dół ($-$).”
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$x^\top A x$</strong> — wynik to zawsze <strong>jedna liczba</strong> (skalar)</div>
+            <div class="symbol-chip"><strong>$z_i^2$</strong> — kwadrat współrzędnej wzdłuż $i$-tej osi własnej; zawsze $\ge 0$!</div>
+            <div class="symbol-chip"><strong>Wszystkie $\lambda_i > 0$</strong> — <strong>dodatnio określona</strong>: zawsze $> 0$ poza zerem (<strong>miska</strong>)</div>
+            <div class="symbol-chip"><strong>Wszystkie $\lambda_i \ge 0$</strong> — <strong>dodatnio półokreślona</strong>: nigdzie poniżej zera, ale może być płaska (<strong>rynna</strong>)</div>
+          </div>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🥔 Analogia z codziennego życia: miska, rynna i chips Pringles</div>
+          <p>
+            Ponieważ kwadrat $z_i^2$ nigdy nie jest ujemny, o kształcie krajobrazu wokół punktu $(0,0)$ decydują <strong>wyłącznie znaki wartości własnych $\lambda_i$</strong>:
+          </p>
+          <ul>
+            <li>
+              <strong>🥣 Miska (macierz dodatnio określona, wszystkie $\lambda_i > 0$):</strong>
+              np. $3 z_1^2 + 1 z_2^2$. W którąkolwiek stronę zrobisz krok od zera, idziesz <strong>pod górę</strong>!
+              Poziomice na mapie to zamknięte <strong>elipsy</strong> — węższe tam, gdzie $\lambda$ jest duże (strome zbocze),
+              szersze tam, gdzie $\lambda$ jest małe (łagodne zbocze).
+            </li>
+            <li>
+              <strong>🛷 Rynna (macierz dodatnio półokreślona, $\lambda_1 > 0, \lambda_2 = 0$):</strong>
+              np. $10 z_1^2 + 0 \cdot z_2^2$. W poprzek rynny ścianki idą w górę, ale wzdłuż dna jest zupełnie płasko — nie ma jednego najniższego punktu, tylko cała linia den!
+            </li>
+            <li>
+              <strong>🥔 Chips Pringles / siodło końskie (macierz nieokreślona, $\lambda_1 > 0, \lambda_2 < 0$):</strong>
+              np. $+3 z_1^2 - 1 z_2^2$. Gdy idziesz wzdłuż osi $v_1$, wspinasz się w górę ($+$), ale gdy skręcisz o $90^\circ$ wzdłuż osi $v_2$,
+              zjeżdżasz w dół ($-$)! Poziomice tworzą otwarte <strong>hiperbole</strong> — na środku nie ma ani minimum, ani maksimum!
+            </li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s09_wykres_wektory_wlasne_poziomice.png" alt="Trzy panele wykresu Matplotlib: A. przekształcenie macierzy symetrycznej S z obracającym się zwykłym wektorem u i nieruchomymi kierunkami własnymi v1, v2; B. poziomice formy kwadratowej dodatnio określonej tworzące elipsy miski; C. poziomice formy nieokreślonej tworzące hiperbole siodła jak chips Pringles" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Wszystko w jednym miejscu! <strong>Panel A:</strong> zwykły wektor $u$ skręca o $27^\circ$,
+            podczas gdy wektory własne $v_1, v_2$ leżą jak przyklejone na swoich prostych.
+            <strong>Panel B:</strong> dla $S = [[2,1],[1,2]]$ obie $\lambda > 0$, więc poziomice $x^\top S x = c$ to elipsy miski
+            (osie elipsy to dokładnie kierunki $v_1, v_2$!).
+            <strong>Panel C:</strong> dla $T = [[1,2],[2,1]]$ mamy $\lambda_1=+3$ i $\lambda_2=-1$, więc wzdłuż niebieskiej strzałki
+            rośnie ($+$), a wzdłuż czerwonej spada ($-$) — klasyczne siodło!
+          </figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Sprawdźmy na palcach dwa przypadki z Wykresu 1</div>
+          <ul>
+            <li>
+              Dla miski $S = \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$ mamy $x^\top S x = 2x_1^2 + 2x_1 x_2 + 2x_2^2$.
+              Podstaw $x = (1, -1)$: wynik to $2(1) + 2(-1) + 2(1) = \mathbf{+2 > 0}$. Cokolwiek niezerowego wstawisz, zawsze wyjdzie na plusie!
+            </li>
+            <li>
+              Dla siodła $T = \begin{pmatrix} 1 & 2 \\ 2 & 1 \end{pmatrix}$ mamy $x^\top T x = x_1^2 + 4x_1 x_2 + x_2^2$.
+              Podstaw $x = (1, 1)$: wynik to $1 + 4 + 1 = \mathbf{+6 > 0}$ (w górę!).
+              Ale podstaw $x = (1, -1)$: wynik to $1 - 4 + 1 = \mathbf{-2 < 0}$ (w dół!). Dwa znaki $\implies$ siodło!
+            </li>
+          </ul>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach? (dwa hity!)</div>
+          <ol>
+            <li>
+              <strong>Ratowanie regresji — regularyzacja grzbietowa (Ridge, lab04 / Sesja 11):</strong>
+              Macierz $X^\top X$ z równań normalnych jest <em>zawsze</em> co najmniej dodatnio półokreślona, bo
+              $x^\top (X^\top X) x = \|Xx\|^2 \ge 0$. Ale jeśli dwie cechy są skopiowane (np. temperatura w °C i °F), pojawia się
+              wartość własna $\lambda = 0$ — z miski robi się rynna i układ nie ma jedynego rozwiązania!
+              Gdy dodamy malutką karę $\alpha I$ (np. $0{,}1\,I$), <strong>każda wartość własna rośnie o dokładnie $+\alpha$</strong>
+              (wektory własne się nie zmieniają!). Zero zamienia się w $0 + \alpha > 0$, rynna zamienia się w stabilną miskę i komputer
+              rozwiązuje $(X^\top X + \alpha I)w = X^\top y$ bez mrugnięcia okiem!
+            </li>
+            <li>
+              <strong>Szukanie dna funkcji błędu — Hesjan (lab05 / Sesja 14):</strong>
+              W Sesji 01 sprawdzaliśmy, czy druga pochodna $f''(x) > 0$ (miska = minimum). W wielu wymiarach drugą pochodną jest
+              symetryczna macierz drugich pochodnych (<em>hesjan</em>). Jeśli wszystkie jej wartości własne są $> 0$,
+              jesteś na dnie prawdziwej miski (minimum lokalne), a nie na zdradzieckim siodle!
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 4: Macierz kowariancji i wstęp do PCA (M2-D4)
+           ================================================================ -->
+      <section class="lesson-section" id="kowariancja">
+        <h2>4. Macierz kowariancji — jak znaleźć główny kierunek chmury punktów? (M2-D4)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Macierz kowariancji $C$</strong> opisuje kształt i przekrzywienie wyśrodkowanej chmury danych:
+            wartość $u^\top C u$ mierzy, jak szeroko rozrzucone są <strong>cienie punktów</strong> rzucone na kierunek $u$,
+            a <strong>wektor własny o największej wartości własnej $\lambda_{\max}$</strong> wskazuje najdłuższą oś chmury!
+          </p>
+        </div>
+
+        <p>
+          Wyobraź sobie wykres $500$ osób: na osi poziomej ich wzrost, na pionowej waga. Wyżsi ludzie są zwykle ciężsi,
+          więc kropki nie tworzą okrągłego kółka, tylko <strong>ukośną, wydłużoną chmurę w kształcie cygara (elipsy)</strong>.
+          Jak opisać ten kształt jedną małą macierzą i automatycznie znaleźć oś, wzdłuż której chmura jest najbardziej rozciągnięta?
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🔦 Analogia z codziennego życia: latarka świecąca na chmurę świetlików</div>
+          <p>
+            Wyobraź sobie rój świetlików (nasze punkty danych) wiszących w pokoju. Najpierw przesuwamy środek roju dokładnie
+            na środek pokoju $(0,0)$ — to nazywamy <strong>wyśrodkowaniem danych</strong> (odejmujemy średnią każdej cechy).
+          </p>
+          <p>
+            Teraz kładziemy na podłodze prosty kij w wybranym kierunku $u$ (o długości $1$) i rzucamy na niego cienie wszystkich świetlików.
+            Jeśli kij ułożymy <strong>wzdłuż najdłuższego wymiaru roju</strong>, cienie rozbiegną się bardzo szeroko (duża wariancja — dużo informacji,
+            bo łatwo odróżnić świetliki od siebie!). Jeśli obrócimy kij o $90^\circ$ (w poprzek chudego roju), wszystkie cienie zbiją się ciasno
+            w jedną kupkę (mała wariancja). <strong>Wektory własne macierzy kowariancji automatycznie znajdują te dwa ekstremalne kierunki!</strong>
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Anatomia macierzy kowariancji i wariancji cieni</div>
+          <div class="formula-display">$$C = \frac{1}{n} X_c^\top X_c \quad \Big(\text{z próby: } C = \frac{1}{n-1} X_c^\top X_c\Big), \qquad \operatorname{Var}(X_c u) = u^\top C u$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> „Wyśrodkuj kolumny danych ($X_c = X - \bar{x}$), przemnóż tabelę przez samą
+            siebie i uśrednij — dostaniesz symetryczną tabelkę $C$ rozmiaru $(\text{cechy} \times \text{cechy})$. Gdy teraz włożysz dowolny
+            kierunek jednostkowy $u$ do formy kwadratowej $u^\top C u$, dostaniesz od razu <strong>wariancję (rozrzut) cieni chmury na kierunek $u$</strong>!”
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$X_c$</strong> (lub $\tilde{X}$) — macierz danych <strong>po wyśrodkowaniu</strong> (od każdej kolumny odjęto jej średnią)</div>
+            <div class="symbol-chip"><strong>$C_{jj}$ (przekątna)</strong> — <strong>wariancja</strong> cechy $j$ (jak szeroko rozrzucona jest sama ta cecha)</div>
+            <div class="symbol-chip"><strong>$C_{jk}$ (poza przekątną)</strong> — <strong>kowariancja</strong> cech $j$ i $k$: dodatnia = rosną razem, ujemna = jedna rośnie, druga maleje</div>
+            <div class="symbol-chip"><strong>$\frac{1}{n}$ vs $\frac{1}{n-1}$</strong> — dzielenie przez $n$ to czysta średnia; statystyka z próby i <code>np.cov</code> dzielą przez $n-1$ (poprawka Bessela, dla dużego $n$ prawie identyczne!)</div>
+          </div>
+        </div>
+
+        <p>
+          Spójrz, jak elegancko łączą się teraz wszystkie klocki z całej sesji!
+          Macierz $C = \frac{1}{n} X_c^\top X_c$ jest <strong>symetryczna</strong> ($C^\top = C$) i <strong>dodatnio półokreślona</strong>
+          (bo wariancja $u^\top C u = \frac{1}{n}\|X_c u\|^2 \ge 0$ nigdy nie może być ujemna!).
+          Z twierdzenia spektralnego dla każdego kierunku jednostkowego $u$ zachodzi:
+        </p>
+        <div class="formula-display">$$\operatorname{Var}(X_c u) = u^\top C u = \lambda_1 (q_1 \cdot u)^2 + \lambda_2 (q_2 \cdot u)^2 + \dots$$</div>
+        <p>
+          Ponieważ wagi $(q_i \cdot u)^2$ sumują się do $\|u\|^2 = 1$, to wyrażenie jest po prostu <strong>średnią ważoną wartości własnych</strong>!
+          A średnia ważona nie może być większa od największej liczby ani mniejsza od najmniejszej:
+        </p>
+        <ul>
+          <li><strong>Maksymalny rozrzut cieni</strong> wynosi dokładnie $\mathbf{\lambda_{\max}}$ i pojawia się wtedy, gdy $u = q_{\max}$ (oś główna chmury — w PCA nazywana <strong>pierwszą główną składową, PC1</strong>!).</li>
+          <li><strong>Minimalny rozrzut cieni</strong> wynosi dokładnie $\mathbf{\lambda_{\min}}$ i pojawia się dokładnie <strong>$90^\circ$ dalej</strong> ($u = q_{\min}$)!</li>
+          <li>Odchylenie standardowe (czyli „typowy promień” elipsy chmury wzdłuż każdej osi) to pierwiastek z wariancji: $\mathbf{\sqrt{\lambda_1}}$ oraz $\mathbf{\sqrt{\lambda_2}}$.</li>
+        </ul>
+
+        <figure class="figure">
+          <img src="img/s09_wykres_kowariancja_elipsa.png" alt="Dwa panele wykresu Matplotlib: po lewej chmura 360 wyśrodkowanych punktów 2D z narysowanymi elipsami kowariancji 1 sigma i 2 sigma oraz dwiema prostopadłymi strzałkami wektorów własnych o długościach pierwiastek z lambda 1 (zielona) i pierwiastek z lambda 2 (fioletowa); po prawej wykres wariancji rzutów u transponowane C u w funkcji kąta theta ze szczytem dokładnie na kierunku q1 i dnem 90 stopni dalej na q2" />
+          <figcaption>
+            <strong>Wykres 2:</strong> <strong>Panel A:</strong> Wyśrodkowana chmura punktów 2D (czerwona kropka to środek $(0,0)$)
+            otoczona elipsami kowariancji. Zielona strzałka $q_1$ (długości $\sqrt{\lambda_1} \approx 2{,}23$) celuje dokładnie wzdłuż
+            najdłuższej osi chmury, a prostopadła fioletowa $q_2$ (długości $\sqrt{\lambda_2} \approx 0{,}66$) — w poprzek.
+            <strong>Panel B:</strong> Gdy kręcisz kierunkiem rzutowania $u(\theta)$ od $0^\circ$ do $180^\circ$, rozrzut cieni
+            $u^\top C u$ osiąga szczyt dokładnie przy kącie $q_1$ ($\approx 36^\circ$, wysokość $\lambda_1 = 4{,}95$),
+            a dno dokładnie $90^\circ$ dalej ($\approx 126^\circ$, wysokość $\lambda_2 = 0{,}44$).
+          </figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy kowariancję na palcach (tylko 4 punkty!)</div>
+          <p>
+            Mamy 4 punkty w 2D: $(2, 1),\; (-2, -1),\; (1, 2),\; (-1, -2)$.
+          </p>
+          <ol>
+            <li><strong>Sprawdzamy wyśrodkowanie:</strong> średnia $x_1$ to $(2-2+1-1)/4 = 0$, średnia $x_2$ to $(1-1+2-2)/4 = 0$. Chmura już siedzi w $(0,0)$!</li>
+            <li>
+              <strong>Liczymy $C = \frac{1}{4} X_c^\top X_c$:</strong><br />
+              • Wariancja cechy 1: $(2^2 + (-2)^2 + 1^2 + (-1)^2)/4 = 10/4 = \mathbf{2{,}5}$.<br />
+              • Wariancja cechy 2: $(1^2 + (-1)^2 + 2^2 + (-2)^2)/4 = 10/4 = \mathbf{2{,}5}$.<br />
+              • Kowariancja cech 1 i 2: $(2\cdot 1 + (-2)(-1) + 1\cdot 2 + (-1)(-2))/4 = 8/4 = \mathbf{2{,}0}$ (dodatnia — rosną razem!).
+              $$C = \begin{pmatrix} 2{,}5 & 2{,}0 \\ 2{,}0 & 2{,}5 \end{pmatrix}$$
+            </li>
+            <li>
+              <strong>Wartości i wektory własne $C$:</strong>
+              wzdłuż przekątnej $q_1 = (1,1)/\sqrt{2}$ dostajemy $\lambda_1 = 2{,}5 + 2{,}0 = \mathbf{4{,}5}$ (aż $90\%$ całego rozrzutu!),
+              a w poprzek $q_2 = (-1,1)/\sqrt{2}$ tylko $\lambda_2 = 2{,}5 - 2{,}0 = \mathbf{0{,}5}$ ($10\%$ rozrzutu)!
+            </li>
+            <li>
+              <strong>Sprawdźmy cienie na $q_1 = (1,1)/\sqrt{2}$:</strong>
+              iloczyny skalarne punktów z $q_1$ to $\frac{3}{\sqrt{2}}, -\frac{3}{\sqrt{2}}, \frac{3}{\sqrt{2}}, -\frac{3}{\sqrt{2}}$.
+              Średnia ich kwadratów: $\frac{1}{4}\cdot 4 \cdot \frac{9}{2} = \mathbf{4{,}5 = \lambda_1}$! Dokładnie co do ułamka!
+            </li>
+          </ol>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dwie klasyczne pułapki przy macierzy kowariancji!</div>
+          <p>
+            <strong>1. Zapomnienie wyśrodkowania:</strong> jeśli nie odejmiesz średniej od kolumn przed policzeniem $X^\top X$,
+            to wektor własny zamiast pokazywać kształt chmury, pokaże po prostu… strzałkę z punktu $(0,0)$ w stronę przesuniętego środka chmury!
+          </p>
+          <p>
+            <strong>2. Sławna pułapka <code>np.cov(X)</code> w NumPy:</strong> domyślnie <code>np.cov</code> zakłada <code>rowvar=True</code>
+            (czyli traktuje <em>wiersze</em> jako cechy!). Jeśli masz macierz <code>X</code> o kształcie <code>(500, 2)</code> (500 przykładów, 2 cechy)
+            i napiszesz <code>np.cov(X)</code> bez flagi, NumPy bez żadnego ostrzeżenia zwróci ogromną macierz <strong><code>500 × 500</code> zamiast <code>2 × 2</code></strong>!
+            Zawsze pisz:
+          </p>
+          <pre><code>C = np.cov(X, rowvar=False)        # 2x2 (dzieli przez n - 1, automatycznie wyśrodkowuje!)
+lam, Q = np.linalg.eigh(C)         # lam[0] = najmniejsza, lam[-1] = NAJWIĘKSZA (PC1!)</code></pre>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Zapowiedź Sesji 10 i 12: właśnie zrozumiałeś serce PCA!</div>
+          <p>
+            Algorytm <strong>PCA (Analiza Głównych Składowych)</strong>, używany w AI do kompresji danych, wizualizacji i odszumiania obrazów
+            (jak cyfry w Twoich labach `lab04` i `hw02`), robi dokładnie to, co przed chwilą zobaczyłeś: wyśrodkowuje chmurę punktów i zostawia
+            tylko kilka kierunków własnych macierzy kowariancji o <strong>największych wartościach własnych $\lambda_i$</strong>,
+            wyrzucając „chude” kierunki, w których siedzi głównie szum!
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 5: INTERAKTYWNY WIDGET JS — Polowanie na wektor własny!
+           ================================================================ -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Plac zabaw: 🎯 Polowanie na wektor własny!</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Kręć wektorem $v$ i znajdź uparte kierunki!</span>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-primary" type="button" data-mat="miska">Miska [[3,1],[1,3]]</button>
+              <button class="btn btn-sm" type="button" data-mat="siodlo">Siodło [[1,2],[2,1]]</button>
+              <button class="btn btn-sm" type="button" data-mat="obrot">Obrót 90° [[0,-1],[1,0]]</button>
+            </div>
+          </div>
+          <p>
+            Przesuwaj suwak kąta $\theta$ i obserwuj niebieską strzałkę wektora jednostkowego <strong>$v$</strong> oraz jej obraz
+            <strong>$Av$</strong>. Spróbuj ustawić je <strong>dokładnie w jednej linii</strong> (kąt $0^\circ$ lub $180^\circ$) —
+            gdy trafisz w wektor własny, obie strzałki zaświecą się na <strong>zielono</strong>! Zwróć też uwagę na wartość formy
+            kwadratowej $v^\top A v$ w ramce pod wykresem.
+          </p>
+          <div class="widget-controls">
+            <label style="flex:1;min-width:240px;">
+              Kąt wektora $v$: <span id="w9-angle-val" style="color:var(--primary);font-weight:800;">15°</span>
+              <input id="w9-angle" type="range" min="0" max="360" step="1" value="15" />
+            </label>
+            <button class="btn btn-sm" type="button" id="w9-step-minus">−1°</button>
+            <button class="btn btn-sm" type="button" id="w9-step-plus">+1°</button>
+            <button class="btn btn-sm" type="button" id="w9-random">🎲 Losowy kąt</button>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="w9-canvas" width="660" height="390"></canvas>
+          </div>
+          <div class="widget-readout" id="w9-readout">
+            Przesuń suwak, aby rozpocząć polowanie na wektor własny.
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 6: 5 interaktywnych sprawdzeń wiedzy (3x MCQ + 2x otwarte)
+           ================================================================ -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz</h2>
+
+        <!-- Pytanie 1 (MCQ — M2-D1) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 z 5 • Wybierz odpowiedź (M2-D1)</span>
+          <p class="check-question">
+            Po przemnożeniu wektora $v = (1, 2)$ przez pewną macierz $A$ otrzymaliśmy wektor $Av = (-3, -6)$.
+            Czy $v$ jest wektorem własnym macierzy $A$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Ujemna wartość własna jest w pełni legalna! Wektor $(-3, -6)$ leży dokładnie na tej samej prostej co $(1, 2)$, tylko ma zwrot odwrócony o $180^\circ$ i jest $3$ razy dłuższy — to wciąż skalowanie przez jedną liczbę $\lambda = -3$.">
+              A) Nie, bo wektor odwrócił zwrot w przeciwną stronę (wyszły minusy).
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! $(-3, -6) = (-3) \cdot (1, 2)$, więc macierz nie skręciła wektora w bok — tylko przeskalowała go przez liczbę $\lambda = -3$ (odwrócenie zwrotu + wydłużenie $3\times$).">
+              B) Tak! Jest wektorem własnym z wartością własną $\lambda = -3$.
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Sprawdź mnożenie: $3 \cdot (1, 2) = (3, 6)$, a my dostaliśmy $(-3, -6)$, czyli ze znakiem minus! Wartość własna musi uwzględniać znak: $\lambda = -3$.">
+              C) Tak, z wartością własną $\lambda = +3$, bo długość wzrosła $3$ razy.
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 2 (MCQ — M2-D2 + NumPy) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 z 5 • Wybierz odpowiedź (M2-D2)</span>
+          <p class="check-question">
+            Masz w NumPy macierz kowariancji <code>C</code> (wiadomo, że jest symetryczna: $C^\top = C$).
+            Którą funkcję powinieneś wywołać, żeby najpewniej i najwygodniej dostać jej wartości i wektory własne?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="<code>np.linalg.eig</code> zadziała, ale nie wykorzystuje symetrii: nie sortuje wartości własnych, od NumPy 2.5 zwraca typ zespolony i przy błędach zaokrągleń wektory mogą nie być idealnie prostopadłe.">
+              A) <code>np.linalg.eig(C)</code>, bo działa tak samo dobrze i zawsze sortuje wynik.
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Świetnie! <code>np.linalg.eigh(C)</code> korzysta z twierdzenia spektralnego: zawsze zwraca zwykłe liczby rzeczywiste posortowane rosnąco (więc <code>lam[-1]</code> to największa!) oraz idealnie prostopadłe (ortonormalne) kolumny <code>Q</code>.">
+              B) <code>np.linalg.eigh(C)</code> — gwarantuje rzeczywiste, posortowane wartości własne i prostopadłe kolumny $Q$.
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="<code>np.linalg.solve</code> służy do rozwiązywania układu równań $Ax = b$, a nie do szukania wartości i wektorów własnych.">
+              C) <code>np.linalg.solve(C, np.eye(d))</code>, bo wartości własne są na przekątnej macierzy odwrotnej.
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3 (MCQ — M2-D3) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 z 5 • Wybierz odpowiedź (M2-D3)</span>
+          <p class="check-question">
+            Symetryczna macierz $A$ rozmiaru $2 \times 2$ ma wartości własne $\lambda_1 = +5$ oraz $\lambda_2 = -2$.
+            Jaki kształt ma powierzchnia formy kwadratowej $f(x) = x^\top A x$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Miska (poziomice będące elipsami) powstaje wyłącznie wtedy, gdy WSZYSTKIE wartości własne są dodatnie ($\lambda_1 > 0$ i $\lambda_2 > 0$). Tutaj jedna jest ujemna!">
+              A) Głęboka miska z jednym minimum w zerze (poziomice to elipsy).
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Odwrócona miska (górka z maksimum w zerze) wymagałaby obu wartości własnych ujemnych ($\lambda_1 < 0, \lambda_2 < 0$). Tutaj $\lambda_1 = +5$ ciągnie teren w górę!">
+              B) Odwrócona miska (górka) z maksimum w zerze.
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Znaki mieszane ($\lambda_1 > 0, \lambda_2 < 0$) oznaczają macierz nieokreśloną: wzdłuż osi $q_1$ teren rośnie ($+5z_1^2$), a wzdłuż prostopadłej osi $q_2$ spada ($-2z_2^2$). To dokładnie kształt siodła (chipsa Pringles) z hiperbolicznymi poziomicami!">
+              C) Siodło jak chips Pringles (poziomice to hiperbole: w jedną stronę w górę, w prostopadłą w dół).
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (Otwarte — M2-D1 + M2-D3: ślad, wyznacznik, Ridge) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 4 z 5 • Pomyśl chwilkę (M2-D1 + M2-D3)</span>
+          <p class="check-question">
+            Macierz $G = X^\top X$ rozmiaru $2 \times 2$ ma wartości własne $\lambda_1 = 10$ i $\lambda_2 = 0$ (czyli jest rynną, bo dwie cechy były identyczne).
+            Co stanie się z wartościami własnymi, jeśli w regularyzacji grzbietowej (Ridge) dodamy do niej $0{,}5\,I$, tworząc $G_{\text{ridge}} = G + 0{,}5\,I$?
+            Czy nowa macierz będzie dodatnio określona?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-s09-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-s09-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-s09-4">
+            Sprawdź, co dzieje się z wektorem własnym $v$ (dla którego $Gv = \lambda v$), gdy pomnożysz go przez $(G + 0{,}5\,I)v = Gv + 0{,}5\,v = \dots$
+          </div>
+          <div class="reveal-panel" id="ans-s09-4">
+            <strong>Nowe wartości własne to $\mathbf{10{,}5}$ i $\mathbf{0{,}5}$</strong> (każda rośnie dokładnie o $+0{,}5$, a wektory własne w ogóle się nie zmieniają: $(G + 0{,}5\,I)v = (\lambda + 0{,}5)v$).
+            Ponieważ teraz <strong>wszystkie wartości własne są ostro dodatnie</strong> ($10{,}5 > 0$ i $0{,}5 > 0$), macierz $G + 0{,}5\,I$ staje się
+            <strong>dodatnio określona</strong> — płaska rynna zamienia się w bezpieczną miskę, więc układ równań ma teraz jedno stabilne rozwiązanie!
+          </div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte — M2-D4: kowariancja i PCA) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 z 5 • Pomyśl chwilkę (M2-D4)</span>
+          <p class="check-question">
+            Masz zbiór danych <code>X</code> o kształcie <code>(200, 3)</code> (200 obiektów, 3 cechy).
+            Chcesz znaleźć kierunek jednostkowy $u \in \mathbb{R}^3$, na którym cienie wyśrodkowanej chmury punktów mają
+            <strong>największy możliwy rozrzut (wariancję)</strong>. Jakie dokładnie 2 linijki kodu w NumPy to policzą — i na jaką pułapkę w <code>np.cov</code> musisz uważać?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-s09-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-s09-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-s09-5">
+            Pamiętaj: cechy stoją w <strong>kolumnach</strong> (jaki argument trzeba podać do <code>np.cov</code>?), a <code>np.linalg.eigh</code> sortuje wartości własne <strong>rosnąco</strong> (gdzie jest największa?).
+          </div>
+          <div class="reveal-panel" id="ans-s09-5">
+            <p>Wystarczą dwie linijki (i wyciągnięcie ostatniej kolumny):</p>
+            <pre><code>C = np.cov(X, rowvar=False)   # macierz 3x3 (rowvar=False jest kluczowe!)
+lam, Q = np.linalg.eigh(C)    # posortowane rosnąco: lam[-1] = max wariancja
+u_best = Q[:, -1]             # ostatnia kolumna = kierunek max rozrzutu (PC1!)</code></pre>
+            <p>
+              <strong>Pułapka:</strong> bez <code>rowvar=False</code> funkcja <code>np.cov(X)</code> potraktowałaby 200 wierszy jako cechy
+              i bez błędu zwróciła macierz $200 \times 200$ zamiast $3 \times 3$!
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 7: Słowniczek „z matematycznego na polski”
+           ================================================================ -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Wektor własny</strong><br /><small>(eigenvector)</small></td>
+              <td>Uparty niezerowy kierunek, którego macierz NIE obraca — zostawia go na tej samej prostej.</td>
+              <td>$v \ne 0$, np. $(1,1)$ dla $S=[[2,1],[1,2]]$</td>
+            </tr>
+            <tr>
+              <td><strong>Wartość własna</strong><br /><small>(eigenvalue)</small></td>
+              <td>Mnożnik mówiący, ile razy macierz wydłuża ($>1$), skraca ($<1$) lub odwraca ($<0$) dany wektor własny.</td>
+              <td>$\lambda$ w równaniu $Av = \lambda v$</td>
+            </tr>
+            <tr>
+              <td><strong>Ślad macierzy</strong><br /><small>(trace)</small></td>
+              <td>Suma liczb na głównej przekątnej macierzy; zawsze równa sumie wszystkich wartości własnych!</td>
+              <td>$\operatorname{tr} A = \sum_i A_{ii} = \sum_i \lambda_i$</td>
+            </tr>
+            <tr>
+              <td><strong>Macierz symetryczna</strong><br /><small>(symmetric matrix)</small></td>
+              <td>Macierz kwadratowa będąca swoim lustrzanym odbiciem względem przekątnej; ma same rzeczywiste $\lambda$ i prostopadłe osie własne.</td>
+              <td>$A^\top = A$, np. $X^\top X$ lub $C$</td>
+            </tr>
+            <tr>
+              <td><strong>Twierdzenie spektralne</strong><br /><small>(spectral theorem)</small></td>
+              <td>Każda macierz symetryczna to kolejno: obrót do osi własnych ($Q^\top$) $\to$ rozciągnięcie wzdłuż osi ($\Lambda$) $\to$ obrót z powrotem ($Q$).</td>
+              <td>$A = Q \Lambda Q^\top$<br /><code>lam, Q = np.linalg.eigh(A)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Forma kwadratowa</strong><br /><small>(quadratic form)</small></td>
+              <td>Funkcja zamieniająca punkt $x$ w wysokość terenu; w osiach własnych to prosta suma $\sum \lambda_i z_i^2$.</td>
+              <td>$f(x) = x^\top A x$</td>
+            </tr>
+            <tr>
+              <td><strong>Dodatnio określona</strong><br /><small>(positive definite)</small></td>
+              <td>Wszystkie $\lambda_i > 0$: teren ma kształt <strong>miski</strong> (poziomice = elipsy), jedno pewne dno w zerze.</td>
+              <td>$x^\top A x > 0$ dla $x \ne 0$<br />(np. $X^\top X + \alpha I$)</td>
+            </tr>
+            <tr>
+              <td><strong>Dodatnio półokreślona</strong><br /><small>(positive semidefinite)</small></td>
+              <td>Wszystkie $\lambda_i \ge 0$ (może być zero): kształt <strong>rynny</strong> — nigdzie poniżej zera, ale może być płasko.</td>
+              <td>$x^\top A x \ge 0$<br />(np. $X^\top X$, $C$)</td>
+            </tr>
+            <tr>
+              <td><strong>Nieokreślona</strong><br /><small>(indefinite)</small></td>
+              <td>Część $\lambda_i > 0$, część $\lambda_i < 0$: kształt <strong>siodła (chipsa Pringles)</strong>, poziomice = hiperbole.</td>
+              <td>$\lambda_1 = +3, \lambda_2 = -1$</td>
+            </tr>
+            <tr>
+              <td><strong>Macierz kowariancji</strong><br /><small>(covariance matrix)</small></td>
+              <td>Symetryczna tabela rozrzutu i współzależności cech wyśrodkowanej chmury danych; $u^\top C u$ to wariancja cieni na kierunek $u$.</td>
+              <td>$C = \frac{1}{n} X_c^\top X_c$ (lub $\frac{1}{n-1}$)<br /><code>np.cov(X, rowvar=False)</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 09!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli którykolwiek fragment jest wciąż niejasny — zapytaj w czacie, wytłumaczę jeszcze prościej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_08.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 08: Cień na podłodze: rzut ortogonalny i najmniejsze kwadraty</strong>
+        </a>
+        <a class="nav-next" href="sesja_10.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 10: Rozkład SVD — każda macierz to 3 proste ruchy</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("w9-canvas");
+      if (!canvas) return;
+      var ctx = canvas.getContext("2d");
+      var slider = document.getElementById("w9-angle");
+      var angleLabel = document.getElementById("w9-angle-val");
+      var readout = document.getElementById("w9-readout");
+      var btnMinus = document.getElementById("w9-step-minus");
+      var btnPlus = document.getElementById("w9-step-plus");
+      var btnRandom = document.getElementById("w9-random");
+      var matBtns = document.querySelectorAll("[data-mat]");
+
+      var MATRICES = {
+        miska: {
+          name: "Miska (symetryczna, dodatnio określona)",
+          A: [[3, 1], [1, 3]],
+          text: "[[3, 1], [1, 3]]",
+          scale: 38,
+          maxR: 4.5,
+          hint: "Podpowiedź: szukaj w okolicach 45° / 225° (λ = 4) oraz 135° / 315° (λ = 2)."
+        },
+        siodlo: {
+          name: "Siodło Pringles (symetryczna, nieokreślona)",
+          A: [[1, 2], [2, 1]],
+          text: "[[1, 2], [2, 1]]",
+          scale: 48,
+          maxR: 3.6,
+          hint: "Podpowiedź: przy 45° wydłuża 3× (λ = +3), a przy 135° ODWRACA zwrot (λ = −1)!"
+        },
+        obrot: {
+          name: "Obrót o 90° (niesymetryczna — brak rzeczywistych wektorów własnych!)",
+          A: [[0, -1], [1, 0]],
+          text: "[[0, −1], [1, 0]]",
+          scale: 92,
+          maxR: 1.8,
+          hint: "Spróbuj trafić! Kąt między v a Av wynosi ZAWSZE 90° — żaden kierunek nie zostaje na swojej prostej!"
+        }
+      };
+
+      var currentKey = "miska";
+
+      function matVec(A, v) {
+        return [
+          A[0][0] * v[0] + A[0][1] * v[1],
+          A[1][0] * v[0] + A[1][1] * v[1]
+        ];
+      }
+
+      function drawArrow(x1, y1, x2, y2, color, lw, headLen) {
+        var dx = x2 - x1;
+        var dy = y2 - y1;
+        var len = Math.hypot(dx, dy);
+        if (len < 1) return;
+        var ux = dx / len;
+        var uy = dy / len;
+        var hl = Math.min(headLen || 13, len * 0.45);
+        var hw = hl * 0.52;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = lw;
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2 - ux * hl * 0.72, y2 - uy * hl * 0.72);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - ux * hl - uy * hw, y2 - uy * hl + ux * hw);
+        ctx.lineTo(x2 - ux * hl + uy * hw, y2 - uy * hl - ux * hw);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function render() {
+        var cfg = MATRICES[currentKey];
+        var A = cfg.A;
+        var deg = parseFloat(slider.value);
+        angleLabel.textContent = deg + "°";
+
+        var rad = (deg * Math.PI) / 180;
+        var v = [Math.cos(rad), Math.sin(rad)];
+        var Av = matVec(A, v);
+        var lenAv = Math.hypot(Av[0], Av[1]);
+
+        // Iloczyn skalarny v^T A v (forma kwadratowa dla ||v|| = 1!)
+        var quadForm = v[0] * Av[0] + v[1] * Av[1];
+        // Kąt między v a Av
+        var cosAng = lenAv > 1e-9 ? Math.max(-1, Math.min(1, quadForm / lenAv)) : 0;
+        var angleBetweenDeg = (Math.acos(cosAng) * 180) / Math.PI;
+
+        // Czy trafiliśmy w wektor własny? (kąt ~ 0° lub ~ 180°)
+        var isSameDir = lenAv > 1e-9 && angleBetweenDeg <= 2.2;
+        var isOppDir = lenAv > 1e-9 && angleBetweenDeg >= 177.8;
+        var isEigen = isSameDir || isOppDir;
+        var lambdaEst = isSameDir ? lenAv : (isOppDir ? -lenAv : quadForm);
+
+        var W = canvas.width;
+        var H = canvas.height;
+        var cx = W / 2;
+        var cy = H / 2;
+        var sc = cfg.scale;
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Siatka współrzędnych
+        ctx.strokeStyle = "#f1f5f9";
+        ctx.lineWidth = 1;
+        var step = sc;
+        for (var gx = cx % step; gx < W; gx += step) {
+          ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+        }
+        for (var gy = cy % step; gy < H; gy += step) {
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+        }
+
+        // Główne osie
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(16, cy); ctx.lineTo(W - 16, cy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx, 16); ctx.lineTo(cx, H - 16); ctx.stroke();
+
+        // Obraz okręgu jednostkowego (elipsa wszystkich możliwych Av)
+        ctx.save();
+        ctx.beginPath();
+        for (var i = 0; i <= 180; i++) {
+          var t = (i / 180) * 2 * Math.PI;
+          var p = matVec(A, [Math.cos(t), Math.sin(t)]);
+          var px = cx + p[0] * sc;
+          var py = cy - p[1] * sc;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = isEigen ? "rgba(22, 163, 74, 0.08)" : "rgba(37, 99, 235, 0.07)";
+        ctx.fill();
+        ctx.strokeStyle = isEigen ? "rgba(22, 163, 74, 0.45)" : "rgba(37, 99, 235, 0.38)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+
+        // Okrąg jednostkowy (||v|| = 1)
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, sc, 0, 2 * Math.PI);
+        ctx.stroke();
+        ctx.restore();
+
+        // Linia prowadząca kierunku v
+        ctx.save();
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = isEigen ? "rgba(22, 163, 74, 0.55)" : "rgba(148, 163, 184, 0.5)";
+        ctx.lineWidth = isEigen ? 2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - v[0] * 320, cy + v[1] * 320);
+        ctx.lineTo(cx + v[0] * 320, cy - v[1] * 320);
+        ctx.stroke();
+        ctx.restore();
+
+        var vx = cx + v[0] * sc;
+        var vy = cy - v[1] * sc;
+        var avx = cx + Av[0] * sc;
+        var avy = cy - Av[1] * sc;
+
+        // Łuk kąta między v a Av, gdy nie są w jednej linii
+        if (!isEigen && lenAv > 1e-6) {
+          var a1 = Math.atan2(-v[1], v[0]);
+          var a2 = Math.atan2(-Av[1], Av[0]);
+          var diff = a2 - a1;
+          while (diff > Math.PI) diff -= 2 * Math.PI;
+          while (diff < -Math.PI) diff += 2 * Math.PI;
+          ctx.save();
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, sc * 0.62, a1, a1 + diff, diff < 0);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Poświata sukcesu przy trafieniu w wektor własny
+        if (isEigen) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(34, 197, 94, 0.25)";
+          ctx.lineWidth = 14;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(avx, avy);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Rysujemy najpierw Av, potem v (żeby v było wyraźnie widoczne na wierzchu!)
+        var colorAv = isEigen ? "#16a34a" : "#dc2626";
+        var colorV = isEigen ? "#15803d" : "#2563eb";
+
+        drawArrow(cx, cy, avx, avy, colorAv, isEigen ? 4.2 : 3.4, 14);
+        drawArrow(cx, cy, vx, vy, colorV, isEigen ? 4.0 : 3.2, 12);
+
+        // Środek układu
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4, 0, 2 * Math.PI);
+        ctx.fill();
+
+        // Etykiety strzałek
+        ctx.font = "bold 13px system-ui, sans-serif";
+        ctx.fillStyle = colorV;
+        ctx.fillText("v", vx + v[0] * 12 - 4, vy - v[1] * 12 + 4);
+
+        ctx.fillStyle = colorAv;
+        var avNormX = lenAv > 1e-6 ? Av[0] / lenAv : 1;
+        var avNormY = lenAv > 1e-6 ? Av[1] / lenAv : 0;
+        ctx.fillText("Av", avx + avNormX * 14 - 8, avy - avNormY * 14 + 4);
+
+        // Baner na górze canvasu przy trafieniu
+        if (isEigen) {
+          var badgeText = "🎯 Trafiłeś w wektor własny!  λ = " + lambdaEst.toFixed(2);
+          ctx.save();
+          ctx.font = "bold 14px system-ui, sans-serif";
+          var tw = ctx.measureText(badgeText).width + 28;
+          var bx = (W - tw) / 2;
+          ctx.fillStyle = "#dcfce7";
+          ctx.strokeStyle = "#16a34a";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(bx, 12, tw, 34, 10) : ctx.rect(bx, 12, tw, 34);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#15803d";
+          ctx.textAlign = "center";
+          ctx.fillText(badgeText, W / 2, 34);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.font = "600 12.5px system-ui, sans-serif";
+          ctx.fillStyle = "#64748b";
+          ctx.textAlign = "left";
+          ctx.fillText("Macierz A = " + cfg.text, 14, 24);
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#b45309";
+          ctx.fillText("Skręt między v i Av: " + angleBetweenDeg.toFixed(1) + "°", W - 14, 24);
+          ctx.restore();
+        }
+
+        // Żywy opis tekstowy w .widget-readout
+        var qSign = quadForm > 0.005 ? "dodatnia (w górę!)" : (quadForm < -0.005 ? "ujemna (w dół!)" : "bliska zera");
+        var statusHtml;
+        if (isEigen) {
+          var dirDesc = isOppDir
+            ? "Strzałka Av leży dokładnie na tej samej prostej, ale ma <strong>odwrócony zwrot (180°)</strong>!"
+            : "Strzałki <strong>v</strong> i <strong>Av</strong> celują w <strong>dokładnie ten sam kierunek</strong> (0° skrętu)!";
+          statusHtml =
+            "<div style='color:var(--ok);font-weight:800;font-size:1.02rem;margin-bottom:0.35rem;'>" +
+            "🎯 Trafiłeś w wektor własny! λ = " + lambdaEst.toFixed(2) + "</div>" +
+            dirDesc + "<br/>" +
+            "<strong>Wektor v:</strong> (" + v[0].toFixed(2) + ", " + v[1].toFixed(2) + ") &nbsp;→&nbsp; " +
+            "<strong>Obraz Av:</strong> (" + Av[0].toFixed(2) + ", " + Av[1].toFixed(2) + ")<br/>" +
+            "<strong>Forma kwadratowa vᵀAv:</strong> <strong style='color:var(--ok);'>" + quadForm.toFixed(2) + "</strong> " +
+            "(dokładnie równa wartości własnej λ — tu forma osiąga ekstremum!)";
+        } else {
+          statusHtml =
+            "<strong>Macierz:</strong> " + cfg.name + " &nbsp;|&nbsp; " +
+            "<strong>Kąt między v a Av:</strong> <span style='color:var(--accent-trap);font-weight:700;'>" + angleBetweenDeg.toFixed(1) + "°</span> (macierz skręciła wektor!)<br/>" +
+            "<strong>Wektor v:</strong> (" + v[0].toFixed(2) + ", " + v[1].toFixed(2) + ") &nbsp;→&nbsp; " +
+            "<strong>Obraz Av:</strong> (" + Av[0].toFixed(2) + ", " + Av[1].toFixed(2) + ") &nbsp;|&nbsp; " +
+            "<strong>Forma kwadratowa vᵀAv:</strong> <strong>" + quadForm.toFixed(2) + "</strong> (" + qSign + ")<br/>" +
+            "<span style='color:var(--text-soft);font-size:0.86rem;'>" + cfg.hint + "</span>";
+        }
+        readout.innerHTML = statusHtml;
+      }
+
+      slider.addEventListener("input", render);
+
+      btnMinus.addEventListener("click", function () {
+        var v = (parseInt(slider.value, 10) - 1 + 360) % 360;
+        slider.value = String(v);
+        render();
+      });
+
+      btnPlus.addEventListener("click", function () {
+        var v = (parseInt(slider.value, 10) + 1) % 360;
+        slider.value = String(v);
+        render();
+      });
+
+      btnRandom.addEventListener("click", function () {
+        slider.value = String(Math.floor(Math.random() * 360));
+        render();
+      });
+
+      matBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          currentKey = btn.getAttribute("data-mat");
+          matBtns.forEach(function (b) {
+            b.classList.toggle("btn-primary", b === btn);
+          });
+          render();
+        });
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

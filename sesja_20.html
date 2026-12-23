@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 20: Prawo wielkich liczb, Centralne Twierdzenie Graniczne i metoda Monte Carlo — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <style>
+    .code-block {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 0.95rem 1.15rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.87rem;
+      line-height: 1.55;
+      margin: 0.9rem 0;
+      border: 1px solid #334155;
+    }
+    .code-block .cm { color: #94a3b8; }
+    .code-block .kw { color: #93c5fd; font-weight: 600; }
+    .code-block .fn { color: #c4b5fd; }
+    .code-block .num { color: #86efac; }
+    .mode-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0.6rem 0 0.85rem;
+      align-items: center;
+    }
+    .mode-btn {
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .mode-btn.is-active { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+    .mode-btn.btn-go { background: #16a34a; border-color: #15803d; color: #ffffff; }
+    .mode-btn.btn-go:hover { background: #15803d; }
+  </style>
+</head>
+<body data-session-id="sesja_20">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#pwl">1. Prawo Wielkich Liczb i reguła 1/√N</a></li>
+        <li><a href="#ctg">2. Centralne Twierdzenie Graniczne (skąd dzwon?)</a></li>
+        <li><a href="#monte-carlo">3. Metoda Monte Carlo i przekleństwo wymiarowości</a></li>
+        <li><a href="#testowanie">4. Porównywanie modeli i testowanie kodu losowego</a></li>
+        <li><a href="#plac-zabaw">5. Dwa interaktywne laboratoria: CTG i Lotki π</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M4 + SI</span>
+          <span>Sesja 20 • Finał kursu!</span>
+          <span>•</span>
+          <span>Zakres: M4-E1..E3, SI-13 • lab06</span>
+        </div>
+        <h1>Prawo wielkich liczb, Centralne Twierdzenie Graniczne i metoda Monte Carlo</h1>
+        <p class="lesson-lead">
+          Jak z chaosu pojedynczych rzutów rodzi się przewidywalna pewność? Na wielki finał Modułu M4 poznasz dwa najważniejsze twierdzenia statystyki oraz genialną metodę rzucania losowych lotek (Monte Carlo), dzięki której AI radzi sobie w setkach wymiarów!
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>Dlaczego średnia z próby stabilizuje się wokół prawdy (<strong>Prawo Wielkich Liczb</strong>), czemu zmniejszenie błędu 10× kosztuje aż <strong>100× więcej próbek</strong> ($\sigma/\sqrt{N}$) i dlaczego dla rozkładu Cauchy’ego to się psuje!</li>
+            <li>Dlaczego <strong>Centralne Twierdzenie Graniczne</strong> zamienia średnie z <em>dowolnego</em> skośnego rozkładu w znajomy dzwon Gaussa — i gdzie siedzi haczyk w ogonach przy małym $N$.</li>
+            <li>Jak działa <strong>metoda Monte Carlo</strong>, dlaczego wygrywa ze zwykłą siatką od $D \ge 4$ wymiarów (<strong>przekleństwo wymiarowości</strong>) oraz jak porządnie testować kod losowy i porównywać dwa klasyfikatory.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 1 -->
+      <section class="lesson-section" id="pwl">
+        <h2>1. Prawo Wielkich Liczb i złota reguła $1/\sqrt{N}$</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Prawo Wielkich Liczb</strong> mówi, że choć pojedynczy rzut kostką jest nieprzewidywalny, to <strong>średnia z wielu niezależnych rzutów</strong> coraz ciaśniej przytula się do prawdziwej wartości oczekiwanej $\mu$ — a rozrzut tej średniej (<em>błąd standardowy</em>) kurczy się jak $\sigma/\sqrt{N}$.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: rzucanie lotek na ślepo, żeby zmierzyć pole koła</div>
+          <p>
+            Wyobraź sobie kwadratową drewnianą tablicę z namalowanym wewnątrz kołem — chcesz zmierzyć pole koła, ale nie znasz wzoru $\pi r^2$! Zawiązujesz oczy i rzucasz w tablicę setki losowych lotek (każde miejsce w kwadracie jest równie prawdopodobne). Jeśli w koło wbiło się np. <strong>78,5% lotek</strong>, to pole koła stanowi ok. 78,5% pola kwadratu! Przy 10 lotkach wynik jest bardzo niepewny, przy 1000 już niezły, a przy 100 000 zbliża się do dokładnego $\pi/4$! To właśnie <strong>Prawo Wielkich Liczb w akcji</strong> — i zarazem cała idea <strong>metody Monte Carlo</strong>.
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s20_analogia_lotki_montecarlo.png" alt="Ilustracja analogii: kwadratowa tarcza z wpisanym kołem i losowo wbitymi zielonymi oraz pomarańczowymi lotkami" />
+          <figcaption><strong>Rysunek 1:</strong> Metoda Monte Carlo w najczystszej postaci: udział zielonych lotek wewnątrz koła przybliża stosunek jego pola do pola kwadratu ($\pi/4$), a pomnożony przez 4 daje liczbę $\pi$!</figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Prawo Wielkich Liczb, Czebyszew i błąd standardowy $\text{SE}$</div>
+          <div class="formula-display">$$\lim_{N\to\infty} P\big(\lvert \bar{X}_N - \mu\rvert &gt; \varepsilon\big) = 0, \qquad P\big(\lvert \bar{X}_N - \mu\rvert \ge \varepsilon\big) \le \frac{\sigma^2}{N\varepsilon^2}, \qquad \text{SE} = \frac{\sigma}{\sqrt{N}} \approx \frac{s}{\sqrt{N}}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Im większe $N$, tym mniejsza szansa, że Twoja średnia $\bar{X}_N$ pomyli się o więcej niż wybrane $\varepsilon$. Dla częstości zdarzenia (np. trafności klasyfikatora $p$ na $N$ obrazach testowych) błąd standardowy wynosi $\sqrt{p(1-p)/N}$. <strong>Cena dokładności:</strong> przez pierwiastek w mianowniku, aby zmniejszyć błąd standardowy <strong>10 razy</strong>, musisz zebrać aż <strong>$10^2 = 100$ razy więcej próbek!</strong></p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>Słabe vs Mocne PWL</strong> — słabe: szansa dużego błędu przy dużym $N$ dąży do 0; mocne: pojedynczy ciąg średnich zbiega do $\mu$ z szansą 1</div>
+            <div class="symbol-chip"><strong>Nierówność Czebyszewa</strong> — działa dla <em>każdego</em> rozkładu o skończonej wariancji (dlatego jej ograniczenie bywa bardzo luźne)</div>
+            <div class="symbol-chip"><strong>Kontrprzykład Cauchy’ego!</strong> — gęstość $\frac{1}{\pi(1+x^2)}$ ma tak grube ogony, że nie ma skończonego $\mathbb{E}[X]$ — średnia z 10 000 prób skacze tak samo szalenie jak 1 próba!</div>
+            <div class="symbol-chip"><strong>Pułapka z SGD (mini-batch)!</strong> — dokładności mini-batcha NIE uzasadnia PWL (bo rozmiar batcha jest mały i stały!), lecz <em>nieobciążoność</em> z liniowości $\mathbb{E}$ i spadek wariancji $\propto 1/B$!</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 2 -->
+      <section class="lesson-section" id="ctg">
+        <h2>2. Centralne Twierdzenie Graniczne (CTG) — dlaczego wszędzie widać dzwon?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            <strong>Centralne Twierdzenie Graniczne</strong> to prawdziwa magia matematyki: weź <em>jakikolwiek</em> dziwaczny rozkład (kostkę, skośną zjeżdżalnię wykładniczą, dwa garby — byle miał skończoną wariancję $\sigma^2$), wylosuj z niego $N$ niezależnych liczb i policz ich średnią. Gdy powtórzysz to wiele razy, <strong>histogram tych średnich ułoży się w idealny dzwon Gaussa $\mathcal{N}(\mu, \sigma^2/N)$!</strong>
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s20_wykres_lln_ctg.png" alt="Prawo wielkich liczb dla rzutów kostką w pasie 2 sigma przez pierwiastek z N oraz Centralne Twierdzenie Graniczne dla rozkładu wykładniczego" />
+          <figcaption><strong>Wykres 1:</strong> <strong>Lewo:</strong> Prawo Wielkich Liczb — bieżąca średnia rzutów kostką uspokaja się w zwężającym się tunelu $3{,}5 \pm 2\sigma/\sqrt{N}$. <strong>Prawo:</strong> Centralne Twierdzenie Graniczne — pojedynczy wynik z rozkładu wykładniczego (pomarańczowa przerywana) jest skrajnie skośny, ale już średnie z $N = 30$ wyników tworzą niemal idealny fioletowy dzwon Gaussa!</figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzór Centralnego Twierdzenia Granicznego</div>
+          <div class="formula-display">$$\lim_{N\to\infty} P\!\left(\frac{\bar{X}_N - \mu}{\sigma / \sqrt{N}} \le z\right) = \Phi(z) \qquad\Longrightarrow\qquad \bar{X}_N \approx \mathcal{N}\!\left(\mu,\; \frac{\sigma^2}{N}\right)$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Z tego twierdzenia bierze się słynna reguła w raportach naukowych i AI: dla dużego $N$ wynik $\bar{X}_N$ mieści się w odległości $\pm 1{,}96 \cdot \text{SE}$ (w przybliżeniu <strong>$\pm 2$ błędy standardowe</strong>) od prawdy w ok. <strong>95% przypadków</strong>!</p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Mały haczyk przy skośnych rozkładach (z lab06 C1!)</div>
+          <p>
+            Dla rozkładu silnie skośnego (jak wykładniczy) przy $N = 30$ cały przedział 95% działa nieźle, ale <strong>ogony są nadal lekko niesymetryczne</strong> (ok. 3,4% powyżej i 1,4% poniżej, zamiast po 2,5%). Co więcej, gdy nie znasz $\sigma$ i wstawiasz $s$ policzone z <em>tej samej</em> małej próby (np. $N=8$ czy $N=16$), średnia i $s$ są skorelowane (mała średnia → za małe $s$ → za wąski przedział!) i poza $\pm 2\text{SE}$ wypada aż 10–14% prób zamiast 5%! Reguła 5% działa dokładnie dopiero przy większych $N$.
+          </p>
+        </div>
+      </section>
+
+      <!-- SEKCJA 3 -->
+      <section class="lesson-section" id="monte-carlo">
+        <h2>3. Metoda Monte Carlo i przekleństwo wymiarowości</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            <strong>Metoda Monte Carlo</strong> zamienia każdą całkę albo wartość oczekiwaną $\mathbb{E}[g(X)]$ w zwykłą <strong>średnią z $N$ losowo rzuconych punktów</strong>. W 1 wymiarze przegrywa z kwadraturą <code>quad</code> czy trapezami — ale w wielu wymiarach ($D \ge 4$) bezlitośnie je deklasuje!
+          </p>
+        </div>
+
+        <!-- Schemat SVG: 1/sqrt(N) i Kwadratura vs Monte Carlo -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 235" role="img" aria-label="Porównanie kwadratury na siatce i metody Monte Carlo oraz złota reguła 1 przez pierwiastek z N">
+            <rect width="100%" height="100%" rx="12" fill="#ffffff" />
+            <text x="380" y="25" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#0f172a">Kiedy używać kwadratury, a kiedy Monte Carlo? + Cena dokładności</text>
+
+            <!-- Lewa karta: Siatka / Kwadratura -->
+            <rect x="20" y="44" width="230" height="172" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.8" />
+            <text x="135" y="67" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#b91c1c">Siatka / Trapezy / quad</text>
+            <text x="135" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">1D: błąd spada jak N⁻² (ekstra!)</text>
+            <text x="135" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">W D wymiarach: siatka ma mᴰ pkt!</text>
+            <rect x="38" y="118" width="194" height="36" rx="7" fill="#ffffff" stroke="#fecaca" />
+            <text x="135" y="140" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#dc2626">Błąd ~ N^(−2 / D)</text>
+            <text x="135" y="174" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#7f1d1d">D = 10 i 10⁶ pkt → tylko m = 4 pkt/oś!</text>
+            <text x="135" y="194" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">Przekleństwo wymiarowości!</text>
+
+            <!-- Środkowa karta: Monte Carlo -->
+            <rect x="265" y="44" width="230" height="172" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8" />
+            <text x="380" y="67" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#1d4ed8">Metoda Monte Carlo</text>
+            <text x="380" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">Losujemy N punktów i uśredniamy</text>
+            <text x="380" y="106" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">Nie trzeba nawet znać gęstości!</text>
+            <rect x="283" y="118" width="194" height="36" rx="7" fill="#ffffff" stroke="#bfdbfe" />
+            <text x="380" y="140" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#2563eb">Błąd ~ σ / √N = N^(−1/2)</text>
+            <text x="380" y="174" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#15803d">✅ Ten sam wykładnik w 10 i 1000D!</text>
+            <text x="380" y="194" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">Wygrywa z trapezami od D &gt; 4!</text>
+
+            <!-- Prawa karta: Reguła 10x -> 100x -->
+            <rect x="510" y="44" width="230" height="172" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8" />
+            <text x="625" y="67" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#15803d">Złota tabela 1 / √N</text>
+            <text x="530" y="96" font-family="monospace" font-size="11.2" font-weight="700" fill="#334155">N =     100  → błąd ~ 10%</text>
+            <text x="530" y="119" font-family="monospace" font-size="11.2" font-weight="700" fill="#334155">N =   1 000  → błąd ~ 3,2%</text>
+            <text x="530" y="142" font-family="monospace" font-size="11.2" font-weight="700" fill="#15803d">N =  10 000  → błąd ~ 1,0%</text>
+            <text x="530" y="165" font-family="monospace" font-size="11.2" font-weight="700" fill="#15803d">N = 100 000  → błąd ~ 0,32%</text>
+            <text x="625" y="196" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" font-weight="800" fill="#166534">10× mniejszy błąd = 100× więcej N!</text>
+          </svg>
+          <figcaption><strong>Schemat 1:</strong> Dlaczego metoda Monte Carlo jest królem wysokich wymiarów i uczenia maszynowego: wykładnik $-1/2$ NIE zależy od wymiaru $D$, podczas gdy siatka o $m$ punktach na oś rozrasta się wykładniczo jak $m^D$!</figcaption>
+        </figure>
+
+        <figure class="figure">
+          <img src="img/s20_wykres_mc_wymiary.png" alt="Wyznaczanie liczby pi metodą Monte Carlo oraz porównanie błędu siatki i Monte Carlo w D wymiarach" />
+          <figcaption><strong>Wykres 2:</strong> <strong>Lewo:</strong> Losowe lotki w kwadracie $[-1, 1]^2$ wyznaczające $\pi$. <strong>Prawo (z lab06 B3!):</strong> Objętość kuli jednostkowej w $D$ wymiarach przy budżecie ok. $10^6$ punktów — dla $D = 10$ na każdą oś siatki przypadają zaledwie 4 punkty (błąd <strong>61%</strong>!), podczas gdy Monte Carlo trzyma błąd standardowy ok. <strong>2%</strong>!</figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Mały haczyk w bardzo wysokich wymiarach (np. $D = 20$)</div>
+          <p>
+            Wymiar $D$ nie psuje wykładnika $1/\sqrt{N}$, ale <strong>może zwiększać wariancję względną</strong>! W 20 wymiarach kula jednostkowa zajmuje zaledwie $2{,}5 \cdot 10^{-8}$ objętości sześcianu $[-1, 1]^{20}$ — więc wśród miliona losowych lotek w sześcianie średnio trafia w nią zaledwie <code>0,025</code> lotki (czyli prawie zawsze ZERO!). Rozwiązanie: zamiast losować jednostajnie po całym pustym sześcianie, losuje się z rozkładu skupionego tam, gdzie funkcja nie jest zerem (tzw. <em>importance sampling</em>) — dokładnie tak, jak w AI losujemy próbki wprost z rozkładu danych!
+          </p>
+        </div>
+      </section>
+
+      <!-- SEKCJA 4 -->
+      <section class="lesson-section" id="testowanie">
+        <h2>4. Praktyka w AI: porównywanie modeli i testowanie kodu losowego</h2>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Trzy super-umiejętności z <code>lab06</code> (C1–C3), które odróżniają profesjonalistę od amatora</div>
+          <ol>
+            <li><strong>Każdy wynik podawaj z błędem standardowym!</strong> Jeśli model A ma dokładność <code>92,5%</code>, a model B <code>89,2%</code> na zbiorze 360 obrazów, skąd wiesz, że to nie łut szczęścia?
+              <ul>
+                <li>Dla <strong>niezależnych</strong> prób błąd standardowy różnicy to $\sqrt{\text{SE}_1^2 + \text{SE}_2^2}$.</li>
+                <li>Dla <strong>tego samego</strong> zbioru testowego (wyniki są zależne — ten sam trudny obrazek myli oba modele!) policz różnicę dla każdego obrazka osobno: <code>diff = ok_A.astype(float) - ok_B</code>, a potem jej średnią i <code>diff.std(ddof=1) / np.sqrt(N)</code>! Dopiero gdy różnica przekracza ok. <strong>2 błędy standardowe</strong>, masz silny dowód, że model A naprawdę wygrywa!</li>
+              </ul>
+            </li>
+            <li><strong>Symulacja ratuje, gdy wzór zawodzi (<code>lab06 C2</code>):</strong> zamiast wyprowadzać skomplikowane wzory (np. dla zależnych testów medycznych), losujesz milion scenariuszy wektorowo w NumPy i wybierasz maską logiczną te, które spełniają warunek: <code>p = np.mean(event[condition])</code>, a jej błąd to $\sqrt{p(1-p)/k}$, gdzie $k = \texttt{condition.sum()}$!</li>
+            <li><strong>Jak pisać testy jednostkowe funkcji losujących (<code>lab06 C3</code>):</strong> nigdy nie sprawdzaj <code>assert wynik == 7.01234</code> z jednego uruchomienia (zepsuje się po aktualizacji NumPy!). Zamiast tego:
+              <ul>
+                <li>Ustal ziarno (<code>default_rng(0)</code>), żeby test był powtarzalny.</li>
+                <li>Sprawdź średnią z tolerancją np. <strong>4 błędów standardowych</strong>: <code>abs(m - expected) / se &lt; 4</code> (szansa fałszywego alarmu dla poprawnego kodu to zaledwie $6 \cdot 10^{-5}$!).</li>
+                <li>Sprawdź własności pewne <strong>bez żadnej tolerancji</strong> — np. zakres <code>sums.min() &gt;= 2 and sums.max() &lt;= 12</code> (to natychmiast złapie błąd kostki 0..7, która ma tę samą średnią 3,5 co kostka 1..6!).</li>
+              </ul>
+            </li>
+          </ol>
+          <pre class="code-block"><span class="kw">def</span> <span class="fn">test_roll_sums</span>():
+    rng = np.random.<span class="fn">default_rng</span>(<span class="num">0</span>)
+    sums = rng.<span class="fn">integers</span>(<span class="num">1</span>, <span class="num">7</span>, size=(<span class="num">100_000</span>, <span class="num">2</span>)).<span class="fn">sum</span>(axis=<span class="num">1</span>)
+    se = sums.<span class="fn">std</span>(ddof=<span class="num">1</span>) / np.<span class="fn">sqrt</span>(<span class="fn">len</span>(sums))
+    <span class="kw">assert</span> <span class="fn">abs</span>(sums.<span class="fn">mean</span>() - <span class="num">7.0</span>) / se &lt; <span class="num">4</span>    <span class="cm"># test średniej w jednostkach SE</span>
+    <span class="kw">assert</span> sums.<span class="fn">min</span>() &gt;= <span class="num">2</span> <span class="kw">and</span> sums.<span class="fn">max</span>() &lt;= <span class="num">12</span>  <span class="cm"># test zakresu bez tolerancji!</span></pre>
+        </div>
+      </section>
+
+      <!-- SEKCJA 5: DWA INTERAKTYWNE WIDGETY -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Dwa interaktywne laboratoria: Narodziny Dzwonu (CTG) i Lotki Monte Carlo</h2>
+
+        <!-- WIDGET 1: CTG -->
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Laboratorium 1: Centralne Twierdzenie Graniczne na żywo</span>
+          </div>
+          <p>
+            Wybierz kształt pojedynczego losowania (nawet skrajnie skośny albo dwugarbny!), ustaw liczbę uśrednianych próbek $N$ i obserwuj, jak histogram 2000 średnich zwęża się jak $1/\sqrt{N}$ i zamienia w idealny fioletowy <strong>dzwon Gaussa</strong>!
+          </p>
+          <div class="mode-bar">
+            <button class="mode-btn is-active" type="button" data-s20-dist="expon">📉 Skośny (wykładniczy)</button>
+            <button class="mode-btn" type="button" data-s20-dist="dice">🎲 Płaski (kostka 1–6)</button>
+            <button class="mode-btn" type="button" data-s20-dist="bimodal">🐫 Dwugarbny (0 lub 10)</button>
+            <button class="mode-btn btn-go" type="button" id="s20-clt-roll">🔄 Wylosuj nowe 2000 średnich</button>
+          </div>
+          <div class="widget-controls">
+            <label>
+              Liczba uśrednianych próbek $N$: <strong id="s20-val-cltn">1</strong>
+              <input id="s20-clt-n" type="range" min="1" max="30" step="1" value="1" />
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="s20-clt-canvas" width="680" height="270"></canvas>
+          </div>
+          <div class="widget-readout" id="s20-clt-readout">Przesuń suwak N od 1 do 30, aby zobaczyć narodziny dzwonu Gaussa!</div>
+        </div>
+
+        <!-- WIDGET 2: Monte Carlo pi -->
+        <div class="widget" style="margin-top: 1.4rem;">
+          <div class="widget-header">
+            <span class="widget-title">🎯 Laboratorium 2: Rzucaj lotkami Monte Carlo i wyznacz liczbę $\pi$!</span>
+          </div>
+          <p>
+            Klikaj przyciski, aby dorzucać losowe lotki w kwadrat $[0, 1]^2$ z wpisaną ćwiartką koła. Zobacz, jak przybliżenie $\hat{\pi} = 4 \cdot \frac{\text{zielone}}{N}$ zbliża się do <code>3.14159</code>, a błąd standardowy spada jak $1/\sqrt{N}$!
+          </p>
+          <div class="mode-bar">
+            <button class="mode-btn btn-go" type="button" id="s20-mc-100">🎯 +100 lotek</button>
+            <button class="mode-btn btn-go" type="button" id="s20-mc-1000">🚀 +1000 lotek</button>
+            <button class="mode-btn" type="button" id="s20-mc-5000">⚡ +5000 lotek</button>
+            <button class="mode-btn" type="button" id="s20-mc-reset">↺ Wyczyść tarczę</button>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="s20-mc-canvas" width="680" height="290"></canvas>
+          </div>
+          <div class="widget-readout" id="s20-mc-readout">Kliknij „+100 lotek”, aby rozpocząć symulację Monte Carlo!</div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 6: QUIZ -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz</h2>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Cena dokładności $1/\sqrt{N}$</span>
+          <p class="check-question">Twoje oszacowanie Monte Carlo po $N = 1000$ próbkach ma błąd standardowy równy $0{,}05$. Chcesz zmniejszyć ten błąd <strong>10 razy</strong> (do $0{,}005$). Ile próbek $N$ potrzebujesz?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Uwaga na pierwiastek! Przy 10× większym N błąd spada tylko √10 ≈ 3,16 razy, a nie 10 razy!">A) 10 000 próbek (10 razy więcej).</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Ponieważ SE = σ / √N, żeby mianownik √N wzrósł 10 razy, samo N musi wzrosnąć 10² = 100 razy — czyli z 1000 do 100 000 próbek!">B) 100 000 próbek (100 razy więcej).</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="1000× to za dużo (dałoby √1000 ≈ 31,6 razy mniejszy błąd). Wystarczy kwadrat współczynnika: 10² = 100×.">C) 1 000 000 próbek (1000 razy więcej).</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Kontrprzykład Cauchy’ego</span>
+          <p class="check-question">Losujesz $N = 10\,000$ liczb z rozkładu Cauchy’ego i liczysz ich średnią. Czy średnia ustabilizuje się bardzo blisko zera (środka symetrii) i ułoży w dzwon Gaussa?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Pułapka! Zarówno PWL jak i CTG mają ważne założenia: PWL wymaga skończonej wartości oczekiwanej, a CTG skończonej wariancji. Rozkład Cauchy'ego nie spełnia żadnego z nich!">A) Tak — Prawo Wielkich Liczb i CTG działają bez wyjątku dla każdego rozkładu.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Rozkład Cauchy'ego ma tak ciężkie ogony, że nie ma wartości oczekiwanej ani wariancji — co chwilę pojawia się ekstremalny skok, który wywraca całą średnią. Średnia 10 000 liczb ma dokładnie ten sam rozkład Cauchy'ego co jedna liczba!">B) Nie — rozkład Cauchy’ego nie ma skończonej wartości oczekiwanej ani wariancji, więc średnia z 10 000 liczb skacze dokładnie tak samo jak pojedyncza obserwacja!</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie, nawet dla miliarda próbek średnia z rozkładu Cauchy'ego nie stabilizuje się — nigdy nie zbiega do zera.">C) Stabilizuje się, ale wymaga co najmniej $N = 1\,000\,000$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Przekleństwo wymiarowości</span>
+          <p class="check-question">Masz do policzenia całkę w $D = 10$ wymiarach z budżetem $1\,000\,000$ wywołań funkcji. Dlaczego metoda Monte Carlo bije tu na głowę regularną siatkę / złożony wzór trapezów?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Strzał w dziesiątkę! W 10 wymiarach milion punktów siatki to zaledwie m = 1000000^(1/10) ≈ 4 punkty na każdą oś (ogromne odstępy i błąd 61%!). Tymczasem błąd Monte Carlo nadal spada jak 1/√N = 1/1000 niezależnie od D!">A) Na siatce w 10 wymiarach milion punktów daje zaledwie ~4 punkty na każdą oś (błąd $N^{-2/D}$), podczas gdy wykładnik błędu Monte Carlo $N^{-1/2}$ nie zależy od wymiaru $D$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie w każdym wymiarze! W 1 wymiarze kwadratura (quad / trapezy) miażdży Monte Carlo o wiele rzędów wielkości — Monte Carlo wygrywa dopiero w wyższych wymiarach (od D > 4 dla trapezów).">B) Bo Monte Carlo jest zawsze dokładniejsze od kwadratury w każdym wymiarze, także w 1D.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wzór trapezów działa w dowolnym wymiarze, tylko wymaga wykładniczo dużo punktów m^D, co czyni go bezużytecznym przy dużym D.">C) Bo wzór trapezów matematycznie istnieje tylko dla $D = 1$ i $D = 2$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 4 • Jak testować funkcję losującą (lab06 C3)</span>
+          <p class="check-question">Napisałeś funkcję <code>roll_sums(N, rng)</code> symulującą sumę dwóch kostek. Jaki zestaw testów w <code>pytest</code> jest najlepszy i najbezpieczniejszy?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Kruchy test! NumPy nie gwarantuje identycznego ciągu liczb losowych w kolejnych wersjach biblioteki, więc twarde == na jednej próbie może się zepsuć nawet dla idealnego kodu.">A) Uruchomić raz z ziarnem 0, zapisać wynik <code>7.00412</code> i sprawdzać <code>assert sums.mean() == 7.00412</code>.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Profesjonalne podejście z lab06 C3! Ustalasz ziarno dla powtarzalności, testujesz średnią w granicach kilku (np. 4) błędów standardowych oraz sprawdzasz twarde własności pewne (zakres [2, 12]) bez żadnej tolerancji — dzięki temu złapiesz np. błędną kostkę 0..7!">B) Ustalić ziarno, sprawdzić czy średnia leży w granicach np. 4 błędów standardowych od 7,0 ORAZ bez tolerancji sprawdzić zakres <code>2 &lt;= min, max &lt;= 12</code>.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Kod losowy można i trzeba testować! Przy stałym ziarnie i progu 4 SE szansa fałszywego błędu to tylko 0,006%.">C) Funkcji losujących w ogóle nie da się testować automatycznie.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę (most do M3 / SGD!)</span>
+          <p class="check-question">W Sesji 14 (SGD) liczyliśmy gradient na małym, losowym <em>mini-batchu</em> np. $B = 32$ przykładów. Ktoś mówi: „Mini-batch działa dzięki Prawu Wielkich Liczb!”. Dlaczego to zdanie jest nieścisłe i jakie dwie własności z Sesji 18 tak naprawdę uzasadniają SGD?</p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="s20-hint-1" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="s20-ans-1" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="s20-hint-1">
+            Prawo Wielkich Liczb mówi o granicy, gdy $N \to \infty$, a mini-batch ma stały, niewielki rozmiar (np. 32). Co wiemy o <strong>wartości oczekiwanej</strong> i <strong>wariancji</strong> średniej już dla stałego, małego $B$?
+          </div>
+          <div class="reveal-panel" id="s20-ans-1">
+            Rozmiar mini-batcha $B$ nie dąży do nieskończoności, więc PWL go nie dotyczy! SGD uzasadniają dwie własności działające już dla małego $B$:
+            <ol>
+              <li><strong>Nieobciążoność (liniowość $\mathbb{E}$):</strong> wartość oczekiwana gradientu z losowego mini-batcha jest <em>dokładnie równa</em> prawdziwemu gradientowi na całym zbiorze (średnio idziemy w dobrą stronę!).</li>
+              <li><strong>Kontrola szumu (wariancja średniej):</strong> przy niezależnym losowaniu wariancja każdej współrzędnej gradientu maleje odwrotnie proporcjonalnie do rozmiaru batcha ($1/B$).</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 7: SŁOWNICZEK -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Prawo Wielkich Liczb (PWL)</strong></td>
+              <td>Średnia z coraz większej liczby niezależnych losowań zbliża się do prawdziwego $\mu$ (o ile $\mu$ istnieje!).</td>
+              <td>$P(\lvert\bar{X}_N - \mu\rvert &gt; \varepsilon) \to 0$</td>
+            </tr>
+            <tr>
+              <td><strong>Błąd standardowy (SE)</strong></td>
+              <td>Odchylenie standardowe <em>średniej</em> z próby — pokazuje niepewność Twojego pomiaru!</td>
+              <td>$\text{SE} = s/\sqrt{N}$ lub $\sqrt{p(1-p)/N}$</td>
+            </tr>
+            <tr>
+              <td><strong>Centralne Twierdzenie Graniczne (CTG)</strong></td>
+              <td>Średnia z wielu niezależnych losowań z dowolnego rozkładu (o skończonej wariancji) układa się w dzwon Gaussa!</td>
+              <td>$\bar{X}_N \approx \mathcal{N}(\mu, \sigma^2/N)$</td>
+            </tr>
+            <tr>
+              <td><strong>Rozkład Cauchy’ego</strong></td>
+              <td>Słynny „buntownik” bez skończonej średniej i wariancji — psuje PWL i CTG!</td>
+              <td>$p(x) = \frac{1}{\pi(1+x^2)}$</td>
+            </tr>
+            <tr>
+              <td><strong>Metoda Monte Carlo</strong></td>
+              <td>Szacowanie całki lub $\mathbb{E}[g(X)]$ przez średnią w $N$ losowych punktach.</td>
+              <td>$\hat{I}_N = \frac{1}{N}\sum_{n=1}^N g(x_n)$</td>
+            </tr>
+            <tr>
+              <td><strong>Przekleństwo wymiarowości</strong></td>
+              <td>Wykładniczy wzrost liczby punktów siatki ($m^D$) przy wzroście wymiaru $D$ — dlatego w wielu wymiarach rządzi Monte Carlo.</td>
+              <td>Siatka: $N^{-2/D}$ vs MC: $N^{-1/2}$</td>
+            </tr>
+            <tr>
+              <td><strong>Porównanie parowane (paired diff)</strong></td>
+              <td>Porównywanie 2 modeli na tym samym zbiorze testowym przez różnicę trafień na każdym przykładzie i jej SE.</td>
+              <td><code>diff = ok_A - ok_B</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>🎉 Gratulacje! Dotarłeś do końca Sesji 20 i całego kursu PySI (M1–M4)!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Masz już w głowie komplet fundamentów matematyki AI. Jeśli chcesz sprawdzić się przed egzaminem, napisz w czacie: <em>„Zrób mi quiz z Zakresu quizu 3”</em>!</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_19.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 19: Rozkłady łączne, twierdzenie Bayesa i Naiwny Klasyfikator Bayesa</strong>
+        </a>
+        <a class="nav-next" href="index.html">
+          <span class="nav-label">Powrót na start →</span>
+          <strong>📚 Mapa całego kursu (Sesje 01–20)</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    /* =========================================================================
+       Widget 1 Sesji 20: Laboratorium Centralnego Twierdzenia Granicznego (CTG)
+       ========================================================================= */
+    (function () {
+      "use strict";
+      var canvas = document.getElementById("s20-clt-canvas");
+      var readout = document.getElementById("s20-clt-readout");
+      var sliderN = document.getElementById("s20-clt-n");
+      var valN = document.getElementById("s20-val-cltn");
+      var btnRoll = document.getElementById("s20-clt-roll");
+      var distBtns = document.querySelectorAll("[data-s20-dist]");
+      if (!canvas || !readout || !sliderN) return;
+      var ctx = canvas.getContext("2d");
+
+      var distType = "expon";
+      var TRIALS = 2000;
+
+      function sampleOne() {
+        if (distType === "expon") {
+          var u = Math.max(1e-9, 1.0 - Math.random());
+          return -2.0 * Math.log(u); // Exp(scale=2), mu=2, sig=2
+        } else if (distType === "dice") {
+          return 1 + Math.floor(Math.random() * 6); // 1..6, mu=3.5, sig=sqrt(35/12)
+        } else {
+          return Math.random() < 0.5 ? (Math.random() * 1.5) : (8.5 + Math.random() * 1.5); // mu=5, sig≈4.27
+        }
+      }
+
+      function distParams() {
+        if (distType === "expon") return { mu: 2.0, sig: 2.0, xMin: 0.0, xMax: 8.0, label: "wykładniczy (skośna zjeżdżalnia)" };
+        if (distType === "dice") return { mu: 3.5, sig: Math.sqrt(35.0 / 12.0), xMin: 0.5, xMax: 6.5, label: "kostka 1–6 (płaski)" };
+        return { mu: 5.0, sig: 4.272, xMin: -0.5, xMax: 10.5, label: "dwugarbny (0–1,5 lub 8,5–10)" };
+      }
+
+      function runAndDraw() {
+        var n = parseInt(sliderN.value, 10);
+        valN.textContent = String(n);
+        var p = distParams();
+
+        var means = new Float64Array(TRIALS);
+        var sumAll = 0;
+        for (var t = 0; t < TRIALS; t++) {
+          var s = 0;
+          for (var i = 0; i < n; i++) s += sampleOne();
+          var m = s / n;
+          means[t] = m;
+          sumAll += m;
+        }
+        var empMean = sumAll / TRIALS;
+        var sq = 0;
+        for (var k = 0; k < TRIALS; k++) {
+          var d = means[k] - empMean;
+          sq += d * d;
+        }
+        var empStd = Math.sqrt(sq / (TRIALS - 1));
+        var theoSe = p.sig / Math.sqrt(n);
+
+        // Histogram
+        var bins = 36;
+        var counts = new Array(bins).fill(0);
+        var bw = (p.xMax - p.xMin) / bins;
+        for (var j = 0; j < TRIALS; j++) {
+          var idx = Math.floor((means[j] - p.xMin) / bw);
+          if (idx >= 0 && idx < bins) counts[idx]++;
+        }
+        var densities = counts.map(function (c) { return c / (TRIALS * bw); });
+        var maxD = 0.1;
+        densities.forEach(function (v) { if (v > maxD) maxD = v; });
+        var gaussPeak = 1.0 / (theoSe * Math.sqrt(2 * Math.PI));
+        var yMax = Math.max(maxD, n >= 3 ? gaussPeak : 0) * 1.18;
+
+        var W = canvas.width, H = canvas.height;
+        var padL = 48, padR = 20, padT = 22, padB = 36;
+        var plotW = W - padL - padR, plotH = H - padT - padB;
+        function toX(x) { return padL + ((x - p.xMin) / (p.xMax - p.xMin)) * plotW; }
+        function toY(y) { return padT + plotH - (y / yMax) * plotH; }
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Słupki histogramu
+        ctx.fillStyle = "rgba(59, 130, 246, 0.32)";
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 1;
+        for (var b = 0; b < bins; b++) {
+          var x0 = toX(p.xMin + b * bw);
+          var x1 = toX(p.xMin + (b + 1) * bw);
+          var y0 = toY(densities[b]);
+          ctx.fillRect(x0, y0, x1 - x0 - 1, toY(0) - y0);
+          ctx.strokeRect(x0, y0, x1 - x0 - 1, toY(0) - y0);
+        }
+
+        // Teoretyczny dzwon Gaussa N(mu, sig^2/n)
+        ctx.strokeStyle = "#7c3aed";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (var sIdx = 0; sIdx <= 240; sIdx++) {
+          var xs = p.xMin + ((p.xMax - p.xMin) * sIdx) / 240;
+          var z = (xs - p.mu) / theoSe;
+          var ys = Math.exp(-0.5 * z * z) / (theoSe * Math.sqrt(2 * Math.PI));
+          var px = toX(xs), py = toY(Math.min(ys, yMax));
+          if (sIdx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Linia średniej mu
+        ctx.save();
+        ctx.strokeStyle = "#16a34a";
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(toX(p.mu), padT);
+        ctx.lineTo(toX(p.mu), padT + plotH);
+        ctx.stroke();
+        ctx.restore();
+
+        // Osie
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(padL, padT);
+        ctx.lineTo(padL, padT + plotH);
+        ctx.lineTo(W - padR, padT + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = "#334155";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        for (var tick = 0; tick <= 6; tick++) {
+          var xv = p.xMin + ((p.xMax - p.xMin) * tick) / 6;
+          ctx.fillText(xv.toFixed(1), toX(xv), padT + plotH + 18);
+        }
+
+        var note = n === 1
+          ? "Przy <strong>N = 1</strong> widzisz jeszcze oryginalny kształt („" + p.label + "”), który w ogóle nie przypomina fioletowego dzwonu!"
+          : (n < 8
+            ? "Przy <strong>N = " + n + "</strong> skrajne wartości już się uśredniają — garby zlewają się w środek!"
+            : "✨ <strong>Magia CTG!</strong> Przy <strong>N = " + n + "</strong> histogram niemal idealnie pokrywa się z fioletowym dzwonem Gaussa N(" + p.mu.toFixed(1) + ", " + theoSe.toFixed(2) + "²)!");
+
+        readout.innerHTML =
+          "<strong>Rozkład bazowy:</strong> " + p.label + " (μ = " + p.mu.toFixed(1) + ", σ = " + p.sig.toFixed(2) + ").<br />" +
+          "<strong>Rozrzut średnich z N=" + n + ":</strong> z symulacji <strong>" + empStd.toFixed(3) + "</strong> vs teoria σ/√N = <strong>" + theoSe.toFixed(3) + "</strong>.<br />" + note;
+      }
+
+      distBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          distType = btn.getAttribute("data-s20-dist") || "expon";
+          distBtns.forEach(function (b) { b.classList.remove("is-active"); });
+          btn.classList.add("is-active");
+          runAndDraw();
+        });
+      });
+      sliderN.addEventListener("input", runAndDraw);
+      if (btnRoll) btnRoll.addEventListener("click", runAndDraw);
+      runAndDraw();
+    })();
+
+    /* =========================================================================
+       Widget 2 Sesji 20: Rzucanie lotek Monte Carlo (wyznaczanie pi)
+       ========================================================================= */
+    (function () {
+      "use strict";
+      var canvas = document.getElementById("s20-mc-canvas");
+      var readout = document.getElementById("s20-mc-readout");
+      if (!canvas || !readout) return;
+      var ctx = canvas.getContext("2d");
+
+      var btn100 = document.getElementById("s20-mc-100");
+      var btn1000 = document.getElementById("s20-mc-1000");
+      var btn5000 = document.getElementById("s20-mc-5000");
+      var btnReset = document.getElementById("s20-mc-reset");
+
+      var total = 0;
+      var inside = 0;
+      var drawnPts = []; // przechowujemy do 4500 kropek do szybkiego rysowania
+      var history = [];
+
+      function addDarts(count) {
+        for (var i = 0; i < count; i++) {
+          var x = Math.random();
+          var y = Math.random();
+          var ok = (x * x + y * y) <= 1.0;
+          total += 1;
+          if (ok) inside += 1;
+          if (drawnPts.length < 4500) {
+            drawnPts.push({ x: x, y: y, ok: ok });
+          }
+          if (total <= 200 || total % 50 === 0) {
+            history.push({ n: total, pi: 4.0 * inside / total });
+          }
+        }
+        if (history.length === 0 || history[history.length - 1].n !== total) {
+          history.push({ n: total, pi: 4.0 * inside / total });
+        }
+        draw();
+      }
+
+      function draw() {
+        var W = canvas.width, H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Lewa strona: kwadrat [0,1]x[0,1] z ćwiartką koła
+        var sqSize = 230;
+        var sqX = 24, sqY = 30;
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(sqX, sqY, sqSize, sqSize);
+
+        // Kropki
+        for (var i = 0; i < drawnPts.length; i++) {
+          var pt = drawnPts[i];
+          ctx.fillStyle = pt.ok ? "rgba(22, 163, 74, 0.72)" : "rgba(217, 119, 6, 0.72)";
+          ctx.fillRect(sqX + pt.x * sqSize - 1.5, sqY + (1 - pt.y) * sqSize - 1.5, 3, 3);
+        }
+
+        // Łuk ćwiartki koła
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(sqX, sqY + sqSize, sqSize, -Math.PI / 2, 0, false);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(sqX, sqY, sqSize, sqSize);
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Tarcza [0,1]² (ćwiartka koła)", sqX + sqSize / 2, 20);
+
+        // Prawa strona: wykres zbiegania pi_hat do 3.14159
+        var gx = 300, gy = 30, gw = W - gx - 24, gh = 230;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(gx, gy, gw, gh);
+        ctx.fillStyle = "#0f172a";
+        ctx.textAlign = "center";
+        ctx.fillText("Zbieganie oszacowania π̂ do 3,14159...", gx + gw / 2, 20);
+
+        var yMin = 2.6, yMax = 3.7;
+        function toGY(v) {
+          var clamped = Math.max(yMin, Math.min(yMax, v));
+          return gy + gh - ((clamped - yMin) / (yMax - yMin)) * gh;
+        }
+
+        // Linia prawdziwego pi
+        var yPi = toGY(Math.PI);
+        ctx.save();
+        ctx.strokeStyle = "#16a34a";
+        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(gx, yPi);
+        ctx.lineTo(gx + gw, yPi);
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = "#15803d";
+        ctx.font = "bold 11px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText("π = 3,1416", gx + gw - 4, yPi - 5);
+
+        // Krzywa historii
+        if (history.length > 1) {
+          var maxN = Math.max(10, total);
+          ctx.strokeStyle = "#2563eb";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (var h = 0; h < history.length; h++) {
+            var hx = gx + (history[h].n / maxN) * gw;
+            var hy = toGY(history[h].pi);
+            if (h === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+          }
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(gx, gy, gw, gh);
+        ctx.fillStyle = "#64748b";
+        ctx.font = "10.5px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        [2.7, 3.0, 3.3, 3.6].forEach(function (yv) {
+          ctx.fillText(yv.toFixed(1), gx - 6, toGY(yv) + 4);
+        });
+
+        if (total === 0) {
+          readout.innerHTML = "Kliknij <strong>„+100 lotek”</strong> lub <strong>„+1000 lotek”</strong>, aby rzucić lotkami i oszacować liczbę π!";
+        } else {
+          var pHat = inside / total;
+          var piHat = 4.0 * pHat;
+          var err = Math.abs(piHat - Math.PI);
+          var se = 4.0 * Math.sqrt(Math.max(1e-9, pHat * (1.0 - pHat) / total));
+          readout.innerHTML =
+            "<strong>Rzucone lotki:</strong> N = <strong>" + total + "</strong> (w kole: <span style='color:#15803d;font-weight:700;'>" + inside + "</span>, poza: <span style='color:#b45309;font-weight:700;'>" + (total - inside) + "</span>).<br />" +
+            "<strong>Oszacowanie π̂ = 4 · (" + inside + "/" + total + ") = </strong><strong style='color:#1d4ed8;'>" + piHat.toFixed(5) + "</strong> " +
+            "(prawdziwe π = 3.14159 | błąd = <strong>" + err.toFixed(5) + "</strong> | błąd standardowy SE = <strong>±" + se.toFixed(5) + "</strong>).";
+        }
+      }
+
+      if (btn100) btn100.addEventListener("click", function () { addDarts(100); });
+      if (btn1000) btn1000.addEventListener("click", function () { addDarts(1000); });
+      if (btn5000) btn5000.addEventListener("click", function () { addDarts(5000); });
+      if (btnReset) btnReset.addEventListener("click", function () {
+        total = 0; inside = 0; drawnPts = []; history = []; draw();
+      });
+
+      addDarts(200);
+    })();
+  </script>
+</body>
+</html>

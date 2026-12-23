@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 15: Gradient straty, regresja logistyczna i Softmax — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <style>
+    .cm-table {
+      width: 100%;
+      max-width: 560px;
+      margin: 1rem auto;
+      border-collapse: collapse;
+      font-size: 0.93rem;
+      background: var(--surface);
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+    }
+    .cm-table th, .cm-table td {
+      border: 1px solid var(--border);
+      padding: 0.65rem 0.8rem;
+      text-align: center;
+    }
+    .cm-table thead th {
+      background: var(--surface-alt);
+      font-weight: 700;
+    }
+    .cm-ok { background: var(--ok-bg); color: var(--ok); font-weight: 700; }
+    .cm-fp { background: var(--accent-trap-bg); color: var(--accent-trap); font-weight: 700; }
+    .cm-fn { background: var(--err-bg); color: var(--err); font-weight: 700; }
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      margin-top: 0.4rem;
+    }
+    .class-btn {
+      padding: 0.36rem 0.78rem;
+      border-radius: 999px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.86rem;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .class-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body data-session-id="sesja_15">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Po co nam to w ogóle?</a></li>
+        <li><a href="#gradient-mse">2. Gradient liniowy, kwadratowy i MSE</a></li>
+        <li><a href="#regresja-logistyczna">3. Logit, szansa (odds) i Sigmoida</a></li>
+        <li><a href="#entropia-krzyzowa">4. Entropia krzyżowa i cudowny gradient</a></li>
+        <li><a href="#granica-prog">5. Granica, próg i macierz pomyłek</a></li>
+        <li><a href="#softmax">6. Wiele klas: Softmax i schemat przepływu</a></li>
+        <li><a href="#plac-zabaw">7. Kalkulator Softmax + Cross-Entropy</a></li>
+        <li><a href="#quiz">8. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">9. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M3 + SI</span>
+          <span>Sesja 15</span>
+          <span>•</span>
+          <span>Zakres: M3-B1..B4, SI-09</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 22 min</span>
+        </div>
+        <h1>Gradient straty, regresja logistyczna i Softmax</h1>
+        <p class="lesson-lead">Jak nauczyć komputer nie tylko przewidywać ceny mieszkań, ale też pewnie odpowiadać „Tak / Nie” albo „Kot / Pies / Lis” — i dlaczego w obu światach wzór na naukę wygląda prawie identycznie.</p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>skąd bierze się słynny, prosty wzór na gradient błędu MSE: „błąd razy wejście”,</li>
+            <li>czemu zwykła prosta regresja psuje się przy pytaniach Tak/Nie i jak ratują ją <strong>logit</strong> oraz <strong>sigmoida</strong>,</li>
+            <li>dlaczego <strong>entropia krzyżowa</strong> bezlitośnie karze pewność siebie w pomyłce, a mimo to daje ten sam bajecznie prosty gradient $(p - y)$,</li>
+            <li>jak działa <strong>granica decyzyjna</strong>, dlaczego lekarz obniża próg z $0.5$ na $0.2$ oraz jak <strong>Softmax</strong> rozszerza wszystko na wiele klas bez wybuchania liczb.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 1: Po co to w ogóle?                                       -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Po co to w ogóle wymyślono?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>W poprzednich sesjach uczyliśmy model zgadywać liczby (np. cenę domu). Dziś nauczymy go <strong>podejmować decyzje i podawać uczciwe procenty pewności</strong> — od „zdrowy czy chory?” (regresja logistyczna) po „kot, pies czy lis?” (Softmax) — oraz pokażemy, jak policzyć dla tego kierunek poprawy wag (gradient).</p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: Sędzia i lejek procentów</div>
+          <p>Wyobraź sobie lekarza albo sędziego na konkursie, który najpierw <strong>zbiera punkty za i przeciw</strong>: duży promień komórki daje $+3$ punkty, nieregularny kształt $+2$ punkty, a gładki brzeg $-1$ punkt. Razem wychodzi surowy wynik, np. $+4$ albo $-7$. Taki wynik może być dowolną liczbą — od minus nieskończoności do plus nieskończoności.</p>
+          <p>Ale pacjent nie pyta: <em>„Panie doktorze, czy mam plus cztery punkty?”</em> Pacjent pyta: <strong>„Jakie jest prawdopodobieństwo w procentach?”</strong> Dlatego między surowym wynikiem a ostateczną decyzją stawiamy specjalny <strong>lejek (sigmoidę lub Softmax)</strong>, który elegancko wciska dowolne punkty w przedział od $0\%$ do $100\%$, tak żeby wszystkie opcje zawsze sumowały się do równych $100\%$.</p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s15_analogia_logit_granica.png" alt="Ilustracja analogii: po lewej płaszczyzna z dwoma kolorami kulek rozdzielonymi granicą decyzyjną i wektorem prostopadłym; po prawej lejek z krzywą sigmoidalną zamieniający surowe słupki punktów na pasek 100% prawdopodobieństw." />
+          <figcaption><strong>Rysunek 1:</strong> Dwie strony tej samej monety. <strong>Po lewej:</strong> klasyfikator rysuje prostą linię (granicę decyzyjną) oddzielającą niebieskie kulki od czerwonych, a fioletowa strzałka wag wskazuje prostopadle stronę „TAK”. <strong>Po prawej:</strong> surowe punkty modelu (mogą być i na minusie, i na plusie) wpadają do lejka z krzywą „S” (sigmoida / Softmax) i wychodzą jako czyste prawdopodobieństwa wypełniające dokładnie $100\%$ paska.</figcaption>
+        </figure>
+
+        <h3>Dlaczego zwykła regresja liniowa NIE nadaje się do pytań Tak / Nie?</h3>
+        <p>Załóżmy, że chcemy rozpoznać, czy e-mail to spam ($y = 1$), czy zwykła wiadomość ($y = 0$). Kuszące byłoby użycie zwykłej prostej $\hat{y} = w_0 + w_1 x$ z Sesji 8. Niestety szybko pojawiają się dwa kłopoty:</p>
+        <ul>
+          <li><strong>Wyniki z kosmosu:</strong> prosta biegnie w nieskończoność. Dla bardzo długiego maila wypluje np. $\hat{y} = +12.4$, a dla krótkiego $\hat{y} = -5.1$. Co to w ogóle znaczy „szansa spamu wynosi $-510\%$” albo „$+1240\%$”? Nic!</li>
+          <li><strong>Jeden skrajny przykład psuje granicę:</strong> jeśli pojawi się jeden ekstremalny spam z tysiącem wykrzykników, zwykła regresja (minimalizująca kwadrat błędu) panikuje, że jej prosta jest za wysoko nad jedynką, i „przechyla” całą linię, psując decyzje dla normalnych maili pośrodku!</li>
+        </ul>
+        <p>Zanim zbudujemy lepszy model dla decyzji, weźmy na warsztat szybki klucz do wszystkich dzisiejszych gradientów: <strong>jak liczy się pochodne wyrażeń z wektorami i macierzami</strong>.</p>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 2: Gradient liniowy, kwadratowy i MSE                      -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="gradient-mse">
+        <h2>2. Dwa fundamenty i elegancki gradient błędu MSE</h2>
+
+        <p>Pamiętasz ze szkoły, że pochodna funkcji liniowej $a \cdot x$ to po prostu $a$, a pochodna kwadratu $a \cdot x^2$ to $2ax$? W świecie wektorów i macierzy działa <strong>dokładnie ta sama reguła</strong> — tylko zamiast pojedynczej liczby mamy cały wektor liczb naraz!</p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Dwa złote wzory na gradient wektorowy (M3-B1)</div>
+          <div class="formula-display">$$\nabla_{\boldsymbol{x}}(\boldsymbol{a}^\top \boldsymbol{x}) = \boldsymbol{a} \qquad\text{oraz}\qquad \nabla_{\boldsymbol{x}}(\boldsymbol{x}^\top \boldsymbol{A} \boldsymbol{x}) = 2\boldsymbol{A}\boldsymbol{x} \;\; (\text{gdy } \boldsymbol{A} = \boldsymbol{A}^\top)$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Jeśli wynik to ważona suma zmiennych (np. cena $\times$ liczba sztuk), to kierunek najszybszego wzrostu to po prostu wektor tych wag $\boldsymbol{a}$. A jeśli mamy „miskę kwadratową” z symetryczną macierzą $\boldsymbol{A}$ (gdzie elementy po obu stronach przekątnej są takie same), to dwójka z kwadratu spada przed macierz dokładnie tak jak w $(ax^2)' = 2ax$!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\boldsymbol{a}^\top \boldsymbol{x}$</strong> — zwykła ważona suma $a_1 x_1 + a_2 x_2 + \dots$</div>
+            <div class="symbol-chip"><strong>$\boldsymbol{x}^\top \boldsymbol{A} \boldsymbol{x}$</strong> — forma kwadratowa (uogólnione $ax^2$ dla wielu zmiennych)</div>
+            <div class="symbol-chip"><strong>$\boldsymbol{A} = \boldsymbol{A}^\top$</strong> — macierz symetryczna (lustrzana względem przekątnej)</div>
+            <div class="symbol-chip"><strong>$q(\boldsymbol{x}) = \frac{1}{2}\boldsymbol{x}^\top \boldsymbol{S}\boldsymbol{x} - \boldsymbol{b}^\top \boldsymbol{x}$</strong> — typowa „miska” w AI: jej gradient to po prostu $\boldsymbol{S}\boldsymbol{x} - \boldsymbol{b}$ (ułamek $\frac{1}{2}$ zjada dwójkę!)</div>
+          </div>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Mały haczyk z niesymetryczną macierzą</div>
+          <p>Gdyby macierz $\boldsymbol{A}$ nie była symetryczna, ogólny wzór brzmi $\nabla(\boldsymbol{x}^\top \boldsymbol{A} \boldsymbol{x}) = (\boldsymbol{A} + \boldsymbol{A}^\top)\boldsymbol{x}$. Gdy $\boldsymbol{A} = \boldsymbol{A}^\top$, wyrażenie $\boldsymbol{A} + \boldsymbol{A}^\top$ po prostu upraszcza się do $2\boldsymbol{A}$. A w uczeniu maszynowym macierze w funkcjach straty (jak $\boldsymbol{X}^\top \boldsymbol{X}$) są zawsze symetryczne!</p>
+        </div>
+
+        <h3>Z tego natychmiast wynika słynny gradient błędu MSE!</h3>
+        <p>Spójrz na błąd średniokwadratowy (MSE — średni kwadrat pomyłek) z regresji liniowej: $L(\boldsymbol{w}) = \frac{1}{n}\|\boldsymbol{X}\boldsymbol{w} - \boldsymbol{y}\|^2$. Po rozpisaniu nawiasu to po prostu „miska kwadratowa” względem wag $\boldsymbol{w}$ (z symetryczną macierzą $\boldsymbol{S} = \frac{2}{n}\boldsymbol{X}^\top \boldsymbol{X}$ i wektorem $\boldsymbol{b} = \frac{2}{n}\boldsymbol{X}^\top \boldsymbol{y}$). Kiedy więc policzymy jego gradient, dostajemy jeden z najbardziej eleganckich wzorów w całej sztucznej inteligencji:</p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Gradient błędu MSE: „błąd razy wejście!” (M3-B2, lab05-A1)</div>
+          <div class="formula-display">$$\nabla_{\boldsymbol{w}} \mathrm{MSE}(\boldsymbol{w}) = \frac{2}{n}\boldsymbol{X}^\top (\boldsymbol{X}\boldsymbol{w} - \boldsymbol{y}) = \frac{2}{n}\sum_{i=1}^{n} \underbrace{(\hat{y}_i - y_i)}_{\text{błąd (reszta } r_i\text{)}} \cdot \underbrace{\boldsymbol{x}_i}_{\text{wejście}}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Dla każdego przykładu bierzemy to, <strong>o ile model się pomylił</strong> (predykcja minus prawda), mnożymy przez <strong>cechy wejściowe</strong> tego przykładu, uśredniamy po wszystkich danych i mnożymy przez $2$.</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\boldsymbol{X}$</strong> — macierz cech (wiersze to przykłady, kolumny to cechy)</div>
+            <div class="symbol-chip"><strong>$\boldsymbol{w}$</strong> — aktualne wagi modelu, które chcemy poprawić</div>
+            <div class="symbol-chip"><strong>$\boldsymbol{r} = \boldsymbol{X}\boldsymbol{w} - \boldsymbol{y}$</strong> — wektor reszt (pomyłek: za wysoko = plus, za nisko = minus)</div>
+            <div class="symbol-chip"><strong>$\frac{2}{n}$</strong> — uśrednienie przez liczbę przykładów $n$ i dwójka z kwadratu</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (4 punkty z wykładu M3-B2)</div>
+          <p>Dopasowujemy prostą $\hat{y} = w_0 + w_1 x$ do czterech punktów: $(0, 1)$, $(1, 3)$, $(2, 4)$, $(3, 7)$. Załóżmy, że startujemy z kiepskimi wagami $\boldsymbol{w} = [2.5,\; 0.5]^\top$:</p>
+          <ol>
+            <li><strong>Predykcje $\hat{y} = 2.5 + 0.5x$:</strong> dostajemy $[2.5,\; 3.0,\; 3.5,\; 4.0]$.</li>
+            <li><strong>Reszty (błędy) $r = \hat{y} - y$:</strong> $[2.5-1,\; 3-3,\; 3.5-4,\; 4-7] = [+1.5,\; 0,\; -0.5,\; -3.0]$.</li>
+            <li><strong>Wkład każdego przykładu $2 r_i \boldsymbol{x}_i$</strong> (gdzie $\boldsymbol{x}_i = [1, x_i]$):
+              <ul>
+                <li>Punkt 1 ($x=0$, błąd $+1.5$): $2 \cdot 1.5 \cdot [1, 0] = [3, 0]$.</li>
+                <li>Punkt 2 ($x=1$, błąd $0$): $2 \cdot 0 \cdot [1, 1] = [0, 0]$ — <em>trafiony punkt nic nie ciągnie!</em></li>
+                <li>Punkt 3 ($x=2$, błąd $-0.5$): $2 \cdot (-0.5) \cdot [1, 2] = [-1, -2]$.</li>
+                <li>Punkt 4 ($x=3$, błąd $-3.0$): $2 \cdot (-3) \cdot [1, 3] = [-6, -18]$ — <em>największy błąd i duże $x$ rządzą!</em></li>
+              </ul>
+            </li>
+            <li><strong>Średnia (gradient):</strong> $\frac{1}{4}([3,0] + [0,0] + [-1,-2] + [-6,-18]) = \mathbf{[-1,\; -5]^\top}$.</li>
+          </ol>
+          <p>Skoro gradient jest ujemny ($[-1, -5]$), to schodzenie w dół ($\boldsymbol{w} - \eta \nabla$) <strong>zwiększa obie wagi</strong> — przede wszystkim nachylenie $w_1$, bo prosta była o wiele za płaska! A gdy gradient osiągnie zero ($\boldsymbol{X}^\top \boldsymbol{X}\boldsymbol{w} = \boldsymbol{X}^\top \boldsymbol{y}$), trafiamy w dokładnie to samo rozwiązanie co równania normalne z Sesji 8.</p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Jedna linijka w NumPy (lab05, punkt A1)</div>
+          <p>W Pythonie cały ten wzór dla setek pacjentów (np. 442 chorych na cukrzycę w <code>load_diabetes</code>) to jedno błyskawiczne wyrażenie bez żadnej pętli:</p>
+          <pre><code>r = X1 @ w - y                 # błędy (reszty) wszystkich przykładów naraz
+grad = (2 / N) * X1.T @ r      # gradient o dokładnie takim samym kształcie jak w!</code></pre>
+        </div>
+
+        <!-- Szybkie sprawdzenie wiedzy 1 -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Szybkie sprawdzenie</span>
+          <p class="check-question">Jeśli dla pewnego przykładu model przewidział dokładnie tyle, ile wynosi prawda ($\hat{y}_i = y_i$), to jaki jest wkład tego przykładu do gradientu MSE?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Składnik w gradiencie to $2(\hat{y}_i - y_i)\boldsymbol{x}_i$. Gdy $\hat{y}_i = y_i$, nawias daje zero, a zero pomnożone przez dowolne wejście daje zero!">A) Jest równy wektorowi cech $\boldsymbol{x}_i$ tego przykładu.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Ponieważ reszta $r_i = \hat{y}_i - y_i = 0$, ten przykład mnoży swoje cechy przez zero i w ogóle nie domaga się zmiany wag — przecież model już na nim trafił!">B) Jest równy dokładnie zeru — trafiony przykład nie ciągnie wag w żadną stronę.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Dwójka mnoży całą resztę $r_i$. Skoro reszta wynosi $0$, to $2 \cdot 0 = 0$, a nie $2$.">C) Jest równy $2$, bo we wzorze na MSE stoi czynnik $2$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 3: Regresja logistyczna: Logit, Odds i Sigmoida            -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="regresja-logistyczna">
+        <h2>3. Regresja logistyczna: Logit, szansa (odds) i Sigmoida</h2>
+
+        <p>Wracamy do pytań „Tak / Nie” (czyli klasyfikacji dwóch klas: $y = 1$ np. guz złośliwy albo spam, $y = 0$ guz łagodny albo zwykły mail). Skoro nie chcemy wyrzucać prostego, szybkiego wzoru liniowego $\boldsymbol{w}^\top \boldsymbol{x} + b$, zróbmy z niego <strong>dwa proste kroki</strong>:</p>
+
+        <ol>
+          <li><strong>Krok 1 — Surowe punkty (Logit):</strong> model najpierw liczy zwykłą ważoną sumę cech $z = \boldsymbol{w}^\top \boldsymbol{x} + b$ (albo krócej $z = \boldsymbol{x}^\top \boldsymbol{w}$, jeśli dokleiliśmy kolumnę jedynek). Tę surową liczbę nazywamy <strong>logitem</strong>.</li>
+          <li><strong>Krok 2 — Przepuszczenie przez lejek (Sigmoida):</strong> wciskamy logit $z$ w gładką funkcję w kształcie litery „S”, czyli <strong>sigmoidę</strong> $\sigma(z)$, która każdą liczbę od $-\infty$ do $+\infty$ zamienia na grzeczne prawdopodobieństwo $p \in (0, 1)$.</li>
+        </ol>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Anatomia regresji logistycznej (lab05-C1, C2)</div>
+          <div class="formula-display">$$z = \boldsymbol{w}^\top \boldsymbol{x} + b \qquad\longrightarrow\qquad p = \sigma(z) = \frac{1}{1 + e^{-z}}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Najpierw zsumuj dowody za i przeciw (logit $z$). Potem przepuść je przez sigmoidę: gdy $z = 0$, dostajesz równe $50\%$; duży plus daje prawie $100\%$, a duży minus prawie $0\%$.</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$z$ (logit)</strong> — surowy wynik punktowy modelu, od $-\infty$ do $+\infty$</div>
+            <div class="symbol-chip"><strong>$\sigma(z)$ (sigmoida)</strong> — funkcja logistyczna (w SciPy: <code>scipy.special.expit</code>)</div>
+            <div class="symbol-chip"><strong>$p \in (0, 1)$</strong> — prawdopodobieństwo klasy TAK ($y = 1$)</div>
+            <div class="symbol-chip"><strong>$e \approx 2.718$</strong> — podstawa logarytmu naturalnego (liczba Eulera)</div>
+          </div>
+        </div>
+
+        <h3>Skąd w ogóle wzięła się dziwna nazwa „logit”? Poznaj szansę (odds)!</h3>
+        <div class="box box-analogy">
+          <div class="box-title">🎲 Analogia bukmacherska: Prawdopodobieństwo vs Szansa (odds)</div>
+          <p>Prawdopodobieństwo $p$ siedzi w ciasnej klatce między $0$ a $1$. Bukmacherzy wolą mówić o <strong>szansie (odds)</strong>, czyli stosunku „ile razy się uda do ile razy się nie uda”: $\text{odds} = \frac{p}{1 - p}$.</p>
+          <ul>
+            <li>Gdy $p = 0.5$ (rzut monetą), szansa to $\frac{0.5}{0.5} = \mathbf{1}$ (czyli $1 : 1$).</li>
+            <li>Gdy $p = 0.9$ ($90\%$), szansa to $\frac{0.9}{0.1} = \mathbf{9}$ (czyli $9 : 1$ — dziewięć razy bardziej prawdopodobne, że tak!).</li>
+            <li>Gdy $p = 0.99$, szansa to aż $\mathbf{99}$ ($99 : 1$).</li>
+          </ul>
+          <p>Szansa uciekła już w górę aż do $+\infty$, ale wciąż nie może być ujemna. Wystarczy wziąć jej <strong>logarytm naturalny</strong> — i dostajemy liczbę z całej osi $(-\infty, +\infty)$! Ten „logarytm szansy” (<em>log-odds</em>) nazwano właśnie <strong>logitem</strong>:</p>
+          <div class="formula-display">$$\operatorname{logit}(p) = \ln\left(\frac{p}{1 - p}\right) = z \qquad\Longleftrightarrow\qquad p = \sigma(z) = \frac{1}{1 + e^{-z}}$$</div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Małe liczby „na palcach” (jak działa logit i sigmoida)</div>
+          <ul>
+            <li><strong>$z = 0$</strong> → $\sigma(0) = \frac{1}{1 + e^0} = \frac{1}{2} = \mathbf{0.50}$ ($50\%$ — kompletne wahanie).</li>
+            <li><strong>$z = +2.2$</strong> → $p \approx \mathbf{0.90}$ ($90\%$, szansa $9:1$).</li>
+            <li><strong>$z = +4.6$</strong> → $p \approx \mathbf{0.99}$ ($99\%$, szansa $99:1$).</li>
+            <li><strong>$z = -4.6$</strong> → $p \approx \mathbf{0.01}$ ($1\%$, idealna symetria: zamiana znaku logitu zamienia $p$ na $1 - p$!).</li>
+          </ul>
+          <p><strong>Fajna zasada kciuka:</strong> zwiększenie logitu $z$ o dokładnie $+1$ zawsze <strong>mnoży szansę (odds) przez $e \approx 2.72$</strong> — niezależnie od tego, czy zaczynaliśmy od $50\%$, czy od $90\%$! Dlatego w medycynie wagi cech (po standaryzacji) mają jasny sens: jeśli waga promienia guza to $w_1 = 3.82$ (jak w <code>lab05</code>), to guz większy o jedno odchylenie standardowe ma aż $e^{3.82} \approx 45.5$ razy większą szansę być złośliwym!</p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Pułapka liczb w komputerze: dlaczego sieci neuronowe zwracają LOGITY, a nie procenty?</div>
+          <p>W standardowej arytmetyce <code>float64</code> wartości $\sigma(40)$ i $\sigma(50)$ zaokrąglają się do <strong>dokładnie równego <code>1.0</code></strong>! Komputer przestaje je rozróżniać, bo zabrakło mu miejsc po przecinku. Natomiast jako logity liczby <code>40</code> i <code>50</code> są wciąż wyraźnie różne! Dlatego w PyTorchu ostatnia warstwa modelu zwraca zawsze surowe <strong>logity</strong>, a sigmoidę dokładamy dopiero wtedy, gdy chcemy pokazać wynik człowiekowi.</p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 4: Entropia krzyżowa i cudownie prosty gradient            -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="entropia-krzyzowa">
+        <h2>4. Bezlitosna kara (Entropia krzyżowa) i cudownie prosty gradient</h2>
+
+        <p>Mamy już model, który podaje prawdopodobieństwo $p = \sigma(z)$. Jak mamy go teraz <strong>oceniać i karać</strong> podczas uczenia, żeby wiedział, czy poprawia swoje wagi?</p>
+        <p>Pierwsza myśl: <em>„Policzmy po prostu, w ilu przykładach się pomylił!”</em> Brzmi rozsądnie, ale niestety <strong>nie działa z metodą gradientu</strong>. Liczba błędów to funkcja „schodkowa” — kiedy lekko zmieniasz wagi, liczba pomyłek albo nie zmienia się wcale (pochodna = $0$, model nie wie, gdzie iść!), albo nagle przeskakuje o $1$ (pochodna nie istnieje!).</p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🎯 Analogia z teleturnieju: Kara za zarozumiałość</div>
+          <p>Wyobraź sobie egzamin, w którym przy pytaniu „Prawda / Fałsz” nie tylko zaznaczasz odpowiedź, ale też stawiasz na nią swoją <strong>pewność siebie</strong>:</p>
+          <ul>
+            <li>Prawda to TAK, a Ty mówisz: <em>„Jestem pewien na $95\%$”</em> → dostajesz prawie zero kary ($0.05$). Brawo!</li>
+            <li>Prawda to TAK, a Ty mówisz: <em>„Nie wiem, $50/50$”</em> → dostajesz skromną, uczciwą karę ($\ln 2 \approx 0.69$).</li>
+            <li>Prawda to TAK, a Ty krzyczysz: <em>„Jestem na $99\%$ pewien, że to NIE!”</em> (czyli dajesz klasie TAK ledwie $p = 0.01$) → <strong>dostajesz gigantyczną karę ($4.61$)!</strong> A im bliżej $0\%$ byłeś przy prawdziwej klasie, tym kara rośnie aż do nieskończoności!</li>
+          </ul>
+          <p>Dokładnie tak działa <strong>entropia krzyżowa (Binary Cross-Entropy, BCE)</strong>: to po prostu <strong>ujemny logarytm prawdopodobieństwa, które model przypisał prawdziwej klasie</strong>!</p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s15_wykres_cross_entropy_kara.png" alt="Wykres funkcji kary entropii krzyżowej: niebieska krzywa -ln(p) dla y=1 oraz fioletowa przerywana -ln(1-p) dla y=0 z zaznaczonymi punktami p=0.95, 0.50, 0.05 i 0.01." />
+          <figcaption><strong>Wykres 1:</strong> Entropia krzyżowa w akcji. Niebieska krzywa pokazuje karę, gdy prawdziwa odpowiedź to <strong>TAK ($y=1$)</strong>: trafienie z $p=0.95$ kosztuje zaledwie $0.05$, wahanie $50/50$ kosztuje $\ln 2 \approx 0.69$, ale uparta pomyłka ($p=0.01$) winduje karę do $4.61$ i dalej w nieskończoność! Fioletowa krzywa to lustrzane odbicie dla klasy <strong>NIE ($y=0$)</strong>.</figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzór na binarną entropię krzyżową (M3-B3, lab05-C3)</div>
+          <div class="formula-display">$$\ell(p, y) = -\Big[\, y \ln(p) \;+\; (1 - y)\ln(1 - p) \,\Big]$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> To sprytny „przełącznik” dla dwóch przypadków w jednej linijce: gdy $y = 1$, zostaje samo $-\ln(p)$; gdy $y = 0$, zostaje samo $-\ln(1 - p)$. Zawsze bierzemy $-\ln(\text{szansa, jaką dałeś prawdziwej klasie})$!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$y \in \{0, 1\}$</strong> — prawdziwa etykieta przykładu (0 = NIE, 1 = TAK)</div>
+            <div class="symbol-chip"><strong>$p = \sigma(z)$</strong> — prawdopodobieństwo klasy 1 podane przez model</div>
+            <div class="symbol-chip"><strong>$1 - p$</strong> — prawdopodobieństwo klasy 0 podane przez model</div>
+            <div class="symbol-chip"><strong>$\ln(2) \approx 0.693$</strong> — kara startowa dla wag zerowych ($p=0.5$): idealny test poprawności kodu!</div>
+          </div>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Trik numeryczny: NIGDY nie licz tego wprost z prawdopodobieństwa <code>p</code>!</div>
+          <p>Co się stanie, gdy na początku nauki model palnie duży logit $z = 40$ dla przykładu klasy $y = 0$? Komputer policzy $p = \sigma(40) = 1.0$, potem $1 - p = 0.0$, a potem <strong><code>-log(0.0) = inf</code> (nieskończoność!)</strong>. Jedna taka próbka psuje całą średnią stratę!</p>
+          <p>Dlatego w prawdziwym kodzie podstawiamy $p = \sigma(z)$ algebraicznie <strong>zanim</strong> wrzucimy liczby do komputera i dostajemy bezpieczny wzór zależny wprost od logitu $z$:</p>
+          <div class="formula-display">$$\ell(z, y) = \ln(1 + e^{z}) - y \cdot z$$</div>
+          <p>W NumPy liczymy to przez <code>np.logaddexp(0.0, z) - y * z</code> (dla $z = 40, y = 0$ daje uczciwe <code>40.0</code> zamiast <code>inf</code>!), a w PyTorchu używamy klasy <strong><code>torch.nn.BCEWithLogitsLoss</code></strong> (która bierze surowe logity), zamiast niebezpiecznego <code>BCELoss(sigmoid(z))</code>!</p>
+        </div>
+
+        <h3>Cudowny fakt: Gradient entropii krzyżowej ma IDENTYCZNĄ prostą postać jak w MSE!</h3>
+        <p>Można by się bać, że logarytmy i funkcja wykładnicza $e^{-z}$ dadzą po zróżniczkowaniu potworny, trzykilometrowy wzór. Dzieje się jednak <strong>matematyczny cud</strong>: pochodna $\ln(1 + e^z)$ to dokładnie $\frac{e^z}{1 + e^z} = \sigma(z) = p$! Wszystko się skraca, więc pochodna straty po logicie to po prostu <strong>$\ell'(z) = p - y$</strong>!</p>
+
+        <div class="box box-formula">
+          <div class="box-title">✨ Najpiękniejsza niespodzianka w ML: Gradient regresji logistycznej (M3-B3, lab05-C4)</div>
+          <div class="formula-display">$$\nabla_{\boldsymbol{w}} L(\boldsymbol{w}) = \frac{1}{n}\boldsymbol{X}^\top \big(\sigma(\boldsymbol{X}\boldsymbol{w}) - \boldsymbol{y}\big) = \frac{1}{n}\sum_{i=1}^{n} \underbrace{(p_i - y_i)}_{\text{błąd w szansie!}} \cdot \underbrace{\boldsymbol{x}_i}_{\text{wejście}}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Porównaj to z gradientem MSE z Sekcji 2: $\frac{2}{n}\boldsymbol{X}^\top(\hat{\boldsymbol{y}} - \boldsymbol{y})$! Wzór jest <strong>kropka w kropkę taki sam</strong> — jedyna różnica to brak dwójki i fakt, że zamiast zwykłej predykcji $\hat{y}$ stoi tu prawdopodobieństwo $p = \sigma(\boldsymbol{X}\boldsymbol{w})$!</p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Jedna różnica: tu nie ma gotowego <code>lstsq</code>, więc schodzimy z góry!</div>
+          <p>W regresji liniowej przyrównanie gradientu do zera dawało układ równań liniowych, który rozwiązuje jedna komenda <code>np.linalg.lstsq</code>. Tutaj w środku siedzi nieliniowa sigmoida $\sigma(\boldsymbol{X}\boldsymbol{w})$, więc nie da się wyliczyć wag jednym wzorem. Dobra wiadomość? Entropia krzyżowa w regresji logistycznej jest <strong>funkcją wypukłą</strong> (ma kształt jednej gładkiej miski, bez fałszywych dołków!), więc zwykła pętla metody gradientu prostego <code>w = w - lr * (X.T @ (expit(X @ w) - y) / N)</code> pewnie zjeżdża w dół ku najlepszemu rozwiązaniu!</p>
+        </div>
+
+        <!-- Szybkie sprawdzenie wiedzy 2 -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Sprawdź intuicję</span>
+          <p class="check-question">Dlaczego w PyTorchu zaleca się <code>BCEWithLogitsLoss</code> (przyjmujące surowe logity $z$) zamiast osobno robić <code>sigmoid(z)</code> i potem <code>BCELoss</code>?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Obie liczą tę samą matematyczną funkcję straty (binarną entropię krzyżową) — różnica dotyczy bezpieczeństwa rachunków zmiennoprzecinkowych!">A) Bo <code>BCEWithLogitsLoss</code> liczy błąd MSE zamiast entropii krzyżowej.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Dla dużych logitów (np. $z=40$) komputer zaokrągla $\sigma(z)$ do $1.0$, a potem liczy $\ln(1 - 1) = \ln(0) = -\infty$. Wzór na logitach $\ln(1+e^z) - yz$ omija to dzielenie i utratę cyfr znaczących!">B) Bo dla dużych logitów $\sigma(z)$ zaokrągla się w komputerze do $0$ lub $1$, co powoduje $\ln(0) = -\infty$ lub utratę dokładności, a liczenie wprost z logitów jest stabilne numerycznie.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Przeciwnie — <code>BCEWithLogitsLoss</code> jest stworzone właśnie do klasyfikacji binarnej (2 klas). Dla wielu klas używa się <code>CrossEntropyLoss</code>.">C) Bo <code>BCEWithLogitsLoss</code> działa tylko wtedy, gdy mamy co najmniej 10 klas.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 5: Granica decyzyjna, próg i macierz pomyłek               -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="granica-prog">
+        <h2>5. Granica decyzyjna, próg (0.5 vs 0.2!) i macierz pomyłek</h2>
+
+        <p>Załóżmy, że model już się nauczył i mamy gotowe wagi $\boldsymbol{w}$. Teraz musimy zamienić prawdopodobieństwo $p$ w konkretną decyzję: <em>„wysyłamy pacjenta na biopsję czy do domu?”</em></p>
+
+        <h3>Czym jest granica decyzyjna?</h3>
+        <p>Domyślnie mówimy „klasa 1 (TAK)”, gdy $p \ge 0.5$. Ponieważ $\sigma(z) = 0.5$ dokładnie wtedy, gdy $z = 0$, punkty graniczne spełniają proste równanie:</p>
+        <div class="box box-formula">
+          <div class="box-title">🔬 Równanie granicy decyzyjnej (lab05-C5)</div>
+          <div class="formula-display">$$\boldsymbol{w}^\top \boldsymbol{x} + b = 0 \qquad (\text{dla 2 cech: } w_0 + w_1 x_1 + w_2 x_2 = 0)$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Dla dwóch cech granica to zwykła <strong>linia prosta</strong> na wykresie (dla trzech — płaszczyzna, dla wielu — hiperpłaszczyzna). Po jednej jej stronie model mówi „TAK” ($z > 0$, $p > 0.5$), po drugiej „NIE” ($z < 0$, $p < 0.5$).</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>Wektor wag $\boldsymbol{w}$</strong> — zawsze stoi <strong>prostopadle ($90^\circ$)</strong> do granicy i wskazuje stronę klasy 1!</div>
+            <div class="symbol-chip"><strong>Długość $\|\boldsymbol{w}\|$</strong> — im dłuższy wektor wag, tym szybciej prawdopodobieństwo skacze z $0$ na $1$ (węższy pas niepewności).</div>
+          </div>
+        </div>
+
+        <h3>Próg decyzyjny: dlaczego w medycynie $0.5$ bywa złym pomysłem?</h3>
+        <div class="box box-analogy">
+          <div class="box-title">🏥 Analogia medyczna: Przeoczenie vs Fałszywy alarm</div>
+          <p>Wyobraź sobie system wspomagający onkologa (dokładnie zbiór <code>load_breast_cancer</code> z Twojego <code>lab05</code>!). Model może popełnić dwa zupełnie różne błędy:</p>
+          <ul>
+            <li><strong>Fałszywy alarm (False Positive, FP):</strong> guz jest łagodny ($y=0$), a model mówi „złośliwy” ($\hat{y}=1$). Pacjent idzie na dodatkowe, szczegółowe badanie — koszt: stres i trochę pieniędzy.</li>
+            <li><strong>Przeoczenie (False Negative, FN):</strong> guz jest złośliwy ($y=1$), a model mówi „zdrowy, idź do domu” ($\hat{y}=0$). Koszt: <strong>ogromny, zagrożenie życia!</strong></li>
+          </ul>
+          <p>Czy przy prawdopodobieństwie nowotworu $p = 0.25$ ($25\%$) lekarz powie „poniżej $50\%$, czyli zdrowy”? Nigdy! Obniżamy <strong>próg decyzyjny</strong> np. do $t = 0.2$ (albo $0.3$). Co ważne: <strong>nie musimy uczyć modelu od nowa!</strong> Zmiana progu na $t$ oznacza po prostu warunek $z \ge \ln\frac{t}{1 - t}$, co <strong>przesuwa linię graniczną równolegle w stronę klasy 0</strong> (zobacz zieloną przerywaną linię na Wykresie 2 poniżej!).</p>
+        </div>
+
+        <h3>Macierz pomyłek, Precision i Recall — na prawdziwych liczbach z <code>lab05</code></h3>
+        <p>Zamiast jednej ogólnej „dokładności” (która miesza oba błędy w jeden worek), inżynierowie patrzą na małą tabelkę $2 \times 2$ zwaną <strong>macierzą pomyłek (confusion matrix)</strong>. Oto prawdziwy wynik regresji logistycznej na 114 testowych guzach piersi z <code>lab05</code> (przy standardowym progu $t = 0.5$):</p>
+
+        <table class="cm-table" aria-label="Macierz pomyłek z lab05 dla progu 0.5">
+          <thead>
+            <tr>
+              <th>Prawda \ Decyzja modelu</th>
+              <th>Model mówi: 0 (Łagodny)</th>
+              <th>Model mówi: 1 (Złośliwy)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Prawda: 0 (Łagodny)</th>
+              <td class="cm-ok">TN = 73<br /><small>Dobrze rozpoznani zdrowi</small></td>
+              <td class="cm-fp">FP = 3<br /><small>Fałszywe alarmy</small></td>
+            </tr>
+            <tr>
+              <th>Prawda: 1 (Złośliwy)</th>
+              <td class="cm-fn">FN = 6<br /><small>Przeoczone przypadki!</small></td>
+              <td class="cm-ok">TP = 32<br /><small>Wykryte złośliwe</small></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Dwie kluczowe miary: Precision (Precyzja) i Recall (Czułość)</div>
+          <ul>
+            <li><strong>Precision (Precyzja)</strong> = $\frac{\text{TP}}{\text{TP} + \text{FP}} = \frac{32}{32 + 3} \approx \mathbf{91.4\%}$<br />
+              <em>Po ludzku:</em> „Kiedy model już podniesie alarm, jak często ma rację?” (ważne np. w filtrze spamu — nie chcesz, żeby ważny mail od szefa trafił do kosza!).</li>
+            <li><strong>Recall (Czułość)</strong> = $\frac{\text{TP}}{\text{TP} + \text{FN}} = \frac{32}{32 + 6} \approx \mathbf{84.2\%}$<br />
+              <em>Po ludzku:</em> „Jaką część wszystkich naprawdę chorych pacjentów model zdołał wyłapać?” (kluczowe w medycynie i wykrywaniu oszustw!).</li>
+          </ul>
+          <p><strong>Co się stało w <code>lab05</code>, gdy obniżyliśmy próg z $0.5$ do $0.3$?</strong> Liczba przeoczeń (FN) spadła z $6$ aż do <strong>$2$</strong> (czułość Recall podskoczyła do $36/38 = 94.7\%$!), kosztem wzrostu fałszywych alarmów (FP) z $3$ do $10$ (precyzja spadła do $36/46 = 78.3\%$). To odwieczny kompromis: <em>obniżasz próg → łapiesz więcej chorych (Recall w górę), ale masz więcej fałszywych alarmów (Precision w dół)</em>. Próg zawsze dobiera się na zbiorze <strong>walidacyjnym</strong>, nigdy testowym!</p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 6: Wiele klas: Softmax i wieloklasowa entropia krzyżowa    -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="softmax">
+        <h2>6. Więcej niż dwie klasy? Poznaj Softmax!</h2>
+
+        <p>Świetnie radzimy sobie z pytaniem „Tak / Nie”. A co, jeśli rozpoznajemy zdjęcia 3 zwierząt (<strong>Kot / Pies / Lis</strong>), 10 odręcznych cyfr (<code>0..9</code> w <code>load_digits</code>), albo 50 000 możliwych kolejnych słów w modelu językowym typu ChatGPT?</p>
+        <p>Zamiast jednego wektora wag $\boldsymbol{w}$ mamy teraz <strong>po jednej kolumnie wag na każdą klasę</strong> (całą macierz wag $\boldsymbol{W}$). Dla zdjęcia wejściowego $\boldsymbol{x}$ każda klasa dostaje swój własny surowy wynik — logit: $z_1, z_2, \dots, z_K$. Jak zamienić taki worek dowolnych liczb (np. $[-1.0,\; +2.0,\; +0.5]$) na uczciwe prawdopodobieństwa, które są dodatnie i sumują się dokładnie do $100\%$?</p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Funkcja Softmax — gładki wybór zwycięzcy (M3-B4, lab05-D1)</div>
+          <div class="formula-display">$$p_k = \operatorname{softmax}(\boldsymbol{z})_k = \frac{e^{z_k}}{\sum_{j=1}^{K} e^{z_j}} \qquad (k = 1, \dots, K)$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Zrób dwa proste kroki: (1) podnieś $e$ do potęgi każdego logitu — dzięki temu nawet ujemne punkty stają się dodatnie, a lider mocno odskakuje reszcie; (2) podziel każdą z tych liczb przez ich wspólną sumę, żeby wszystkie razem dały dokładnie $1$ ($100\%$).</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$e^{z_k}$</strong> — zawsze $> 0$, zachowuje kolejność i podkreśla największy wynik</div>
+            <div class="symbol-chip"><strong>$\sum_j e^{z_j}$</strong> — suma wszystkich $e^{z_j}$ (wspólny mianownik, gwarantuje $\sum p_k = 1$)</div>
+            <div class="symbol-chip"><strong>Dla $K = 2$</strong> — Softmax zwija się dokładnie do zwykłej sigmoidy $\sigma(z_1 - z_0)$!</div>
+            <div class="symbol-chip"><strong>Dlaczego „soft-max”?</strong> — bo to gładka („miękka”) wersja <code>argmax</code>, która ma niezerowy gradient!</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s15_wykres_granica_softmax.png" alt="Dwa panele: po lewej 2D granica decyzyjna regresji logistycznej z mapą prawdopodobieństwa, progiem 0.5 i progiem medycznym 0.2; po prawej logity [-1.0, +2.0, +0.5] zamienione przez Softmax na 3.9%, 78.6% i 17.5%." />
+          <figcaption><strong>Wykres 2:</strong> <strong>Panel A (po lewej):</strong> mapa prawdopodobieństwa w regresji logistycznej 2D — ciemna linia to granica $p=0.5$, fioletowa strzałka to prostopadły wektor wag $\boldsymbol{w}$, a zielona przerywana linia to granica przesunięta dla ostrożnego progu medycznego $p=0.2$. <strong>Panel B (po prawej):</strong> surowe logity $[-1.0,\; +2.0,\; +0.5]$ przechodzą przez Softmax i zamieniają się w szansę $3.9\% + 78.6\% + 17.5\% = 100\%$.</figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Trik odejmowania maksimum (<code>z - max(z)</code>) — ratunek przed wybuchem (overflow)!</div>
+          <p>Spróbuj wpisać w kalkulatorze $e^{1000}$. Liczba jest tak kosmicznie wielka (ponad $10^{434}$!), że komputer wyrzuca <code>inf</code> (przepełnienie, <em>overflow</em>), a potem dzieli <code>inf / inf = NaN</code> — i całe uczenie sieci pada!</p>
+          <p><strong>Genialny ratunek:</strong> dodanie lub odjęcie <em>tej samej liczby</em> $m$ od wszystkich logitów <strong>w ogóle nie zmienia wyniku Softmax</strong>, bo czynnik $e^{-m}$ skraca się w liczniku i mianowniku:</p>
+          <div class="formula-display">$$\frac{e^{z_k - m}}{\sum_j e^{z_j - m}} = \frac{e^{-m} \cdot e^{z_k}}{e^{-m} \cdot \sum_j e^{z_j}} = \frac{e^{z_k}}{\sum_j e^{z_j}}$$</div>
+          <p>Wybieramy więc $m = \max(\boldsymbol{z})$ i liczymy <code>e^(z - max(z))</code>! Wtedy największy wykładnik to zawsze bezpieczne $0$ ($e^0 = 1$), a wszystkie pozostałe są ujemne (między $0$ a $1$). Zero ryzyka <code>inf</code> i zero <code>NaN</code>!</p>
+        </div>
+
+        <h3>Wieloklasowa entropia krzyżowa i… ten sam cudowny gradient!</h3>
+        <p>Gdy prawdziwa klasa przykładu to np. klasa $c$ (zapisana jako wektor „one-hot” $\boldsymbol{y}$ z jedną jedynką na pozycji $c$ i zerami na reszcie), kara to znów po prostu <strong>$-\ln(p_c)$</strong> — ujemny logarytm prawdopodobieństwa, które Softmax przyznał właściwej klasie (w wersji stabilnej z logitów: $\ln\sum_j e^{z_j} - z_c$, czyli <code>logsumexp(z) - z[c]</code>).</p>
+        <p>A jaki jest gradient tej straty względem logitów $\boldsymbol{z}$ oraz całej macierzy wag $\boldsymbol{W}$? Zgadnij — <strong>znów ten sam bajecznie prosty wzór!</strong></p>
+
+        <div class="box box-formula">
+          <div class="box-title">✨ Ten sam gradient dla dowolnej liczby klas $K$ (M3-B4, lab05-D2)</div>
+          <div class="formula-display">$$\nabla_{\boldsymbol{z}} \ell = \boldsymbol{p} - \boldsymbol{y} \qquad\Longrightarrow\qquad \nabla_{\boldsymbol{W}} L(\boldsymbol{W}) = \frac{1}{n}\boldsymbol{X}^\top (\boldsymbol{P} - \boldsymbol{Y})$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Dla <strong>prawdziwej klasy</strong> ($y_c = 1$) gradient $p_c - 1$ jest <strong>ujemny</strong> — więc krok w stronę $-\nabla$ <strong>podnosi</strong> jej logit i wagi. Dla wszystkich <strong>pozostałych klas</strong> ($y_k = 0$) gradient $p_k - 0 = p_k$ jest <strong>dodatni</strong> — więc krok w stronę $-\nabla$ <strong>obniża</strong> ich logity, tym mocniej, im bardziej model się na nich pomylił!</p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Słaby punkt w PyTorchu, na którym łapią się nawet doświadczeni (lab05-D2)</div>
+          <p>Klasa <code>torch.nn.CrossEntropyLoss</code> (oraz <code>F.cross_entropy</code>) <strong>sama w środku nakłada Softmax</strong> — więc wymaga surowych <strong>logitów</strong>! Jeśli przez pomyłkę najpierw przepuścisz wynik przez <code>torch.softmax(...)</code> i dopiero potem wrzucisz go do <code>CrossEntropyLoss</code>, zastosujesz Softmax <strong>dwukrotnie</strong>. Python nie rzuci żadnego błędu, ale gradient skurczy się 10-krotnie, a dokładność spadnie (w <code>lab05</code> na cyfrach <code>load_digits</code> z $96.9\%$ na marne $85.8\%$!).</p>
+        </div>
+
+        <!-- Kolorowy schemat SVG inline na białym tle -->
+        <figure class="figure">
+          <svg viewBox="0 0 780 315" role="img" aria-label="Schemat przepływu danych: od cech x, przez logit z = w^T x + b, sigmoidę lub Softmax, prawdopodobieństwo p i karę Cross-Entropy aż do prostego gradientu (p - y).">
+            <defs>
+              <marker id="s15-arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+              <marker id="s15-arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="#7c3aed" />
+              </marker>
+              <marker id="s15-arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="#16a34a" />
+              </marker>
+            </defs>
+            <rect width="780" height="315" rx="14" fill="#ffffff" />
+
+            <!-- Nagłówek -->
+            <text x="390" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#1e293b">
+              Przepływ od cech do decyzji: Regresja logistyczna (2 klasy) vs Softmax (K klas)
+            </text>
+
+            <!-- Etykiety ścieżek -->
+            <rect x="16" y="46" width="748" height="96" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.2" />
+            <text x="28" y="65" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#1d4ed8">ŚCIEŻKA A: REGRESJA LOGISTYCZNA (2 klasy: TAK / NIE)</text>
+
+            <rect x="16" y="154" width="748" height="96" rx="10" fill="#f5f3ff" stroke="#ddd6fe" stroke-width="1.2" />
+            <text x="28" y="173" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#6d28d9">ŚCIEŻKA B: KLASYFIKATOR SOFTMAX (K klas: np. Kot / Pies / Lis)</text>
+
+            <!-- GÓRNY RZĄD (Regresja logistyczna) -->
+            <!-- Krok 1 -->
+            <rect x="28" y="76" width="102" height="54" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" />
+            <text x="79" y="98" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Cechy x</text>
+            <text x="79" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">np. promień, tekstura</text>
+            <line x1="130" y1="103" x2="152" y2="103" stroke="#2563eb" stroke-width="2" marker-end="url(#s15-arr-blue)" />
+
+            <!-- Krok 2 -->
+            <rect x="155" y="76" width="122" height="54" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" />
+            <text x="216" y="98" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">1 logit: z</text>
+            <text x="216" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#2563eb">z = wᵀx + b ∈ ℝ</text>
+            <line x1="277" y1="103" x2="299" y2="103" stroke="#2563eb" stroke-width="2" marker-end="url(#s15-arr-blue)" />
+
+            <!-- Krok 3 -->
+            <rect x="302" y="76" width="114" height="54" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8" />
+            <text x="359" y="98" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#1e40af">Sigmoida σ(z)</text>
+            <text x="359" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#1e3a8a">1 / (1 + e⁻ᶻ)</text>
+            <line x1="416" y1="103" x2="438" y2="103" stroke="#2563eb" stroke-width="2" marker-end="url(#s15-arr-blue)" />
+
+            <!-- Krok 4 -->
+            <rect x="441" y="76" width="118" height="54" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" />
+            <text x="500" y="98" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Szansa p</text>
+            <text x="500" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">p ∈ (0, 1), próg t</text>
+            <line x1="559" y1="103" x2="581" y2="103" stroke="#2563eb" stroke-width="2" marker-end="url(#s15-arr-blue)" />
+
+            <!-- Krok 5 -->
+            <rect x="584" y="76" width="168" height="54" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6" />
+            <text x="668" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#b91c1c">Kara BCE (z logitu!)</text>
+            <text x="668" y="115" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#7f1d1d">ln(1 + eᶻ) − y·z</text>
+
+            <!-- DOLNY RZĄD (Softmax) -->
+            <!-- Krok 1 -->
+            <rect x="28" y="184" width="102" height="54" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" />
+            <text x="79" y="206" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Cechy x</text>
+            <text x="79" y="224" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">np. piksele obrazka</text>
+            <line x1="130" y1="211" x2="152" y2="211" stroke="#7c3aed" stroke-width="2" marker-end="url(#s15-arr-purple)" />
+
+            <!-- Krok 2 -->
+            <rect x="155" y="184" width="122" height="54" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" />
+            <text x="216" y="206" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">K logitów: z</text>
+            <text x="216" y="224" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#7c3aed">z = Wᵀx + b ∈ ℝᴷ</text>
+            <line x1="277" y1="211" x2="299" y2="211" stroke="#7c3aed" stroke-width="2" marker-end="url(#s15-arr-purple)" />
+
+            <!-- Krok 3 -->
+            <rect x="302" y="184" width="114" height="54" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8" />
+            <text x="359" y="206" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#5b21b6">Softmax(z)</text>
+            <text x="359" y="224" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#4c1d95">e^(zₖ−m) / Σe^(zⱼ−m)</text>
+            <line x1="416" y1="211" x2="438" y2="211" stroke="#7c3aed" stroke-width="2" marker-end="url(#s15-arr-purple)" />
+
+            <!-- Krok 4 -->
+            <rect x="441" y="184" width="118" height="54" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" />
+            <text x="500" y="206" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">Wektor p</text>
+            <text x="500" y="224" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">Σ pₖ = 100%, argmax</text>
+            <line x1="559" y1="211" x2="581" y2="211" stroke="#7c3aed" stroke-width="2" marker-end="url(#s15-arr-purple)" />
+
+            <!-- Krok 5 -->
+            <rect x="584" y="184" width="168" height="54" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6" />
+            <text x="668" y="205" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#b91c1c">Kara Cross-Entropy</text>
+            <text x="668" y="223" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#7f1d1d">−ln(p_prawdziwa)</text>
+
+            <!-- WSPÓLNY FINAŁ NA DOLE: Prosty gradient -->
+            <path d="M 668 130 L 668 145 M 668 238 L 668 260" stroke="#16a34a" stroke-width="2" />
+            <line x1="668" y1="260" x2="668" y2="262" stroke="#16a34a" stroke-width="2" marker-end="url(#s15-arr-green)" />
+
+            <rect x="64" y="264" width="652" height="40" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+            <text x="390" y="289" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#15803d">
+              WSPÓLNY CUDOWNY GRADIENT:  ∂L / ∂z = (p − y)   →   ∇W = (1/n) · Xᵀ (P − Y)   („błąd × wejście!”)
+            </text>
+          </svg>
+          <figcaption><strong>Schemat 1:</strong> Cała dzisiejsza lekcja na jednym obrazku. Niezależnie od tego, czy wybierasz między 2 klasami (sigmoida), czy między $K$ klasami (Softmax), koniec drogi jest dokładnie taki sam: gradient po logicie to zawsze różnica <strong>(przewidywana szansa $-$ prawdziwa etykieta)</strong>!</figcaption>
+        </figure>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 7: Interaktywny widget JS (Kalkulator Softmax + CE)        -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>7. Pobaw się na żywo: Kalkulator Softmax + Entropia krzyżowa</h2>
+
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Laboratorium Softmax, straty i gradientu $(p_k - y_k)$</span>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+              <button class="btn btn-sm" type="button" id="w-shift-btn">➕ Dodaj +1000 do wszystkich (test triku!)</button>
+              <button class="btn btn-sm" type="button" id="w-reset-btn">↺ Resetuj [-1, 2, 0.5]</button>
+            </div>
+          </div>
+          <p>Przesuwaj suwaki surowych punktów (<strong>logitów</strong> $z_1, z_2, z_3$) dla zdjęcia zwierzaka i wybierz, co <strong>naprawdę</strong> jest na zdjęciu. Obserwuj, jak Softmax pilnuje sumy $100\%$, jak wybucha kara Cross-Entropy przy pewnej siebie pomyłce oraz w którą stronę gradient $(p_k - y_k)$ każe przesunąć wagi każdej klasy!</p>
+
+          <div class="widget-controls">
+            <label>
+              🐱 Logit Kot ($z_1$): <strong id="w-z1-val">-1.0</strong>
+              <input id="w-z1" type="range" min="-4" max="4" step="0.1" value="-1.0" />
+            </label>
+            <label>
+              🐶 Logit Pies ($z_2$): <strong id="w-z2-val">+2.0</strong>
+              <input id="w-z2" type="range" min="-4" max="4" step="0.1" value="2.0" />
+            </label>
+            <label>
+              🦊 Logit Lis ($z_3$): <strong id="w-z3-val">+0.5</strong>
+              <input id="w-z3" type="range" min="-4" max="4" step="0.1" value="0.5" />
+            </label>
+            <div style="min-width:210px;">
+              <div style="font-size:0.86rem;font-weight:700;margin-bottom:0.25rem;">Prawdziwa klasa na zdjęciu ($y$):</div>
+              <div class="pill-row" id="w-true-buttons">
+                <button type="button" class="class-btn" data-true-class="0">🐱 Kot</button>
+                <button type="button" class="class-btn active" data-true-class="1">🐶 Pies</button>
+                <button type="button" class="class-btn" data-true-class="2">🦊 Lis</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="widget-canvas-wrap">
+            <canvas id="w-softmax-canvas" width="700" height="310" aria-label="Interaktywny wykres Softmax oraz gradientu p minus y"></canvas>
+          </div>
+
+          <div class="widget-readout" id="w-readout">Przesuń suwak lub zmień prawdziwą klasę, aby zobaczyć wynik na żywo.</div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 8: Sprawdź, czy już to czujesz (pytania 3, 4, 5)           -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="quiz">
+        <h2>8. Sprawdź, czy już to czujesz</h2>
+        <p>Masz już za sobą 2 szybkie pytania z trakcie lekcji — przed Tobą jeszcze 3 kluczowe sprawdziany (zamknięte i otwarte), które utrwalą najważniejsze intuicje z całej Sesji 15.</p>
+
+        <!-- Pytanie 3 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Wybierz odpowiedź</span>
+          <p class="check-question">Model wieloklasowy wypluł trzy logity: $\boldsymbol{z} = [100,\; 102,\; 101]$. Co się stanie z prawdopodobieństwami Softmax, jeśli odejmiemy od każdego logitu liczbę $102$ (dostając $[-2,\; 0,\; -1]$)?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Logity po odjęciu stałej przesuwają się razem — ich różnice ($z_k - z_j$) pozostają identyczne, więc proporcje prawdopodobieństw się nie odwracają ani nie zmieniają!">A) Największa klasa zamieni się miejscami z najmniejszą, bo wyniki stały się ujemne.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! W ułamku $\frac{e^{z_k - 102}}{\sum_j e^{z_j - 102}}$ czynnik $e^{-102}$ skraca się z góry i z dołu! Prawdopodobieństwa są identyczne co do ostatniego przecinka, ale komputer nie musi liczyć gigantycznego $e^{102}$!">B) Prawdopodobieństwa pozostaną dokładnie takie same, ale rachunek będzie bezpieczny przed przepełnieniem (overflow).</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Ujemne logity nie dają ujemnych prawdopodobieństw! Funkcja wykładnicza $e^{-2} \approx 0.135$ jest zawsze dodatnia.">C) Prawdopodobieństwa staną się ujemne i nie będą się sumować do $100\%$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 4 • Pomyśl chwilkę (próg w praktyce)</span>
+          <p class="check-question">Budujesz system wykrywania rzadkiej, ale bardzo groźnej awarii silnika w samolocie. Model zwraca prawdopodobieństwo awarii $p \in (0, 1)$. Czy ustawisz próg alarmu <strong>wyżej</strong> (np. $t = 0.8$), czy <strong>niżej</strong> (np. $t = 0.15$) niż domyślne $0.5$? Jak wpłynie to na Recall (czułość) i Precision (precyzję)?</p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-4">
+            Zastanów się, który błąd kosztuje więcej: <strong>przeoczenie prawdziwej awarii (FN)</strong> czy niepotrzebne sprawdzenie sprawnego silnika przez mechanika na ziemi (FP)?
+          </div>
+          <div class="reveal-panel" id="ans-4">
+            <strong>Ustawisz próg znacznie niżej, np. $t = 0.15$!</strong><br />
+            Przeoczenie prawdziwej awarii (False Negative) jest katastrofalne, więc wolimy sprawdzić silnik nawet przy $15\%$ ryzyka. Obniżenie progu przesuwa granicę decyzyjną w stronę klasy 0: <strong>Recall (czułość) rośnie</strong> (wyłapujemy niemal wszystkie realne awarie), ale <strong>Precision (precyzja) spada</strong> (mechanicy dostaną więcej fałszywych alarmów do weryfikacji). I pamiętaj: nie trzeba przez to na nowo uczyć wag modelu!
+          </div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Policz w głowie (gradient Softmax)</span>
+          <p class="check-question">Dla zdjęcia <strong>Lisa</strong> (klasa 3, czyli $\boldsymbol{y} = [0,\; 0,\; 1]$) model Softmax wypluł prawdopodobieństwa $\boldsymbol{p} = [0.10,\; 0.70,\; 0.20]$ (pomylił lisa z psem!). Ile wynosi wektor gradientu $\nabla_{\boldsymbol{z}} \ell = \boldsymbol{p} - \boldsymbol{y}$ i którą klasę krok uczenia ($\boldsymbol{z} - \eta \nabla$) obniży najmocniej, a którą podniesie?</p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-5">
+            Odejmij po prostu po kolei: $[0.10 - 0,\; 0.70 - 0,\; 0.20 - 1]$. Pamiętaj, że uczenie idzie w stronę <strong>przeciwną do gradientu</strong> ($-\nabla$)!
+          </div>
+          <div class="reveal-panel" id="ans-5">
+            Gradient to $\boldsymbol{p} - \boldsymbol{y} = [\mathbf{+0.10},\; \mathbf{+0.70},\; \mathbf{-0.80}]$.<br />
+            Ponieważ uczenie odejmuje gradient ($z_k \leftarrow z_k - \eta(p_k - y_k)$):
+            <ul>
+              <li><strong>Lis (prawdziwa klasa):</strong> gradient $-0.80$ → po odjęciu daje <strong>$+0.80 \eta$</strong>, więc wynik Lisa mocno <strong>rośnie</strong>!</li>
+              <li><strong>Pies (główna pomyłka):</strong> gradient $+0.70$ → wynik Psa mocno <strong>spada</strong> (o $-0.70 \eta$).</li>
+              <li><strong>Kot:</strong> gradient $+0.10$ → wynik Kota lekko <strong>spada</strong> (o $-0.10 \eta$).</li>
+            </ul>
+            Zauważ też ładną własność kontrolną: suma składowych gradientu to zawsze $0.10 + 0.70 - 0.80 = \mathbf{0}$!
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 9: Słowniczek i ściągawka                                  -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>9. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Forma kwadratowa</strong></td>
+              <td>Wielowymiarowy odpowiednik $ax^2$ — jej wykres (dla dodatnio określonej macierzy) wygląda jak gładka miska.</td>
+              <td>$\boldsymbol{x}^\top \boldsymbol{A} \boldsymbol{x}$, gradient $= 2\boldsymbol{A}\boldsymbol{x}$</td>
+            </tr>
+            <tr>
+              <td><strong>Gradient MSE</strong></td>
+              <td>Przepis, jak zmienić wagi regresji liniowej: „weź błąd, pomnóż przez wejście i uśrednij”.</td>
+              <td>$\frac{2}{n}\boldsymbol{X}^\top(\boldsymbol{X}\boldsymbol{w} - \boldsymbol{y})$</td>
+            </tr>
+            <tr>
+              <td><strong>Logit</strong></td>
+              <td>Surowy wynik punktowy modelu przed zamianą na procenty (dowolna liczba z $(-\infty, +\infty)$); matematycznie to logarytm szansy.</td>
+              <td>$z = \boldsymbol{w}^\top \boldsymbol{x} + b = \ln\frac{p}{1-p}$</td>
+            </tr>
+            <tr>
+              <td><strong>Szansa (Odds)</strong></td>
+              <td>Stosunek „za do przeciw”, jak u bukmachera (np. $9:1$ dla $p = 0.9$). Wzrost logitu o $+1$ mnoży szansę przez $e \approx 2.72$.</td>
+              <td>$\frac{p}{1 - p}$</td>
+            </tr>
+            <tr>
+              <td><strong>Sigmoida (funkcja logistyczna)</strong></td>
+              <td>Gładka krzywa w kształcie litery „S”, która wciska dowolny logit $z$ w przedział prawdopodobieństw $(0, 1)$.</td>
+              <td>$\sigma(z) = \frac{1}{1+e^{-z}}$, w SciPy: <code>expit(z)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Entropia krzyżowa (Cross-Entropy)</strong></td>
+              <td>Bezlitosna kara za bycie pewnym siebie w pomyłce: ujemny logarytm szansy, jaką model dał prawdziwej klasie.</td>
+              <td>$-\ln(p_{\text{prawdziwa}})$; dla 2 klas: <code>BCEWithLogitsLoss</code></td>
+            </tr>
+            <tr>
+              <td><strong>Granica decyzyjna</strong></td>
+              <td>Linia (lub płaszczyzna) dzieląca świat na decyzję „TAK” i „NIE”. Wektor wag $\boldsymbol{w}$ jest zawsze prostopadły do niej!</td>
+              <td>$\boldsymbol{w}^\top \boldsymbol{x} + b = 0$ (czyli $p = 0.5$)</td>
+            </tr>
+            <tr>
+              <td><strong>Próg decyzyjny (Threshold)</strong></td>
+              <td>Poziom pewności $t$, od którego ogłaszamy klasę 1 (np. $0.2$ w medycynie zamiast $0.5$). Przesuwa granicę równolegle bez ponownego uczenia!</td>
+              <td>$p \ge t \iff z \ge \ln\frac{t}{1-t}$</td>
+            </tr>
+            <tr>
+              <td><strong>Macierz pomyłek (Precision / Recall)</strong></td>
+              <td>Tabelka $2\times 2$ rozdzielająca trafienia (TP, TN) od fałszywych alarmów (FP) i przeoczeń (FN). Precision = trafność alarmów, Recall = odsetek wyłapanych chorych.</td>
+              <td>$\text{Prec} = \frac{\text{TP}}{\text{TP}+\text{FP}}$, $\text{Rec} = \frac{\text{TP}}{\text{TP}+\text{FN}}$</td>
+            </tr>
+            <tr>
+              <td><strong>Softmax + trik <code>z - max(z)</code></strong></td>
+              <td>Uogólnienie sigmoidy na $K$ klas: zamienia wektor logitów w prawdopodobieństwa sumujące się do $100\%$. Odjęcie maksimum chroni przed <code>inf / inf = NaN</code>.</td>
+              <td>$p_k = \frac{e^{z_k - m}}{\sum_j e^{z_j - m}}$, gradient $= \boldsymbol{p} - \boldsymbol{y}$</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 15!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli któryś kawałek (np. logit, odds, albo trik w Softmax) wciąż jest mętny — zapytaj w czacie, wytłumaczę jeszcze prościej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_14.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 14: Krzywizna (Hesjan), siodła i schodzenie z góry (GD i SGD)</strong>
+        </a>
+        <a class="nav-next" href="sesja_16.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 16: Graf obliczeń, propagacja wsteczna i torch.autograd</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var labels = ["Kot", "Pies", "Lis"];
+      var emojis = ["🐱", "🐶", "🦊"];
+      var barColors = ["#2563eb", "#7c3aed", "#0d9488"];
+
+      var sliders = [
+        document.getElementById("w-z1"),
+        document.getElementById("w-z2"),
+        document.getElementById("w-z3")
+      ];
+      var valSpans = [
+        document.getElementById("w-z1-val"),
+        document.getElementById("w-z2-val"),
+        document.getElementById("w-z3-val")
+      ];
+      var trueButtons = Array.prototype.slice.call(
+        document.querySelectorAll("#w-true-buttons .class-btn")
+      );
+      var shiftBtn = document.getElementById("w-shift-btn");
+      var resetBtn = document.getElementById("w-reset-btn");
+      var canvas = document.getElementById("w-softmax-canvas");
+      var readout = document.getElementById("w-readout");
+
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext("2d");
+
+      var trueClass = 1; // domyślnie Pies
+      var shiftOffset = 0; // demonstracja triku +1000
+
+      function formatSigned(v) {
+        return (v >= 0 ? "+" : "") + v.toFixed(1);
+      }
+
+      function computeSoftmax(z) {
+        var maxZ = Math.max(z[0], z[1], z[2]);
+        var exps = z.map(function (v) { return Math.exp(v - maxZ); });
+        var sumE = exps[0] + exps[1] + exps[2];
+        return exps.map(function (e) { return e / sumE; });
+      }
+
+      function computeCrossEntropy(z, c) {
+        var maxZ = Math.max(z[0], z[1], z[2]);
+        var sumExp = Math.exp(z[0] - maxZ) + Math.exp(z[1] - maxZ) + Math.exp(z[2] - maxZ);
+        var lse = maxZ + Math.log(sumExp);
+        return lse - z[c];
+      }
+
+      function drawRoundedRect(x, y, w, h, r) {
+        var rr = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+        var x0 = w >= 0 ? x : x + w;
+        var y0 = h >= 0 ? y : y + h;
+        var ww = Math.abs(w);
+        var hh = Math.abs(h);
+        if (ww < 1 || hh < 1) return;
+        ctx.beginPath();
+        ctx.moveTo(x0 + rr, y0);
+        ctx.lineTo(x0 + ww - rr, y0);
+        ctx.quadraticCurveTo(x0 + ww, y0, x0 + ww, y0 + rr);
+        ctx.lineTo(x0 + ww, y0 + hh - rr);
+        ctx.quadraticCurveTo(x0 + ww, y0 + hh, x0 + ww - rr, y0 + hh);
+        ctx.lineTo(x0 + rr, y0 + hh);
+        ctx.quadraticCurveTo(x0, y0 + hh, x0, y0 + hh - rr);
+        ctx.lineTo(x0, y0 + rr);
+        ctx.quadraticCurveTo(x0, y0, x0 + rr, y0);
+        ctx.closePath();
+      }
+
+      function render() {
+        var baseZ = sliders.map(function (s) { return parseFloat(s.value); });
+        var z = baseZ.map(function (v) { return v + shiftOffset; });
+        for (var i = 0; i < 3; i++) {
+          valSpans[i].textContent = formatSigned(z[i]);
+        }
+
+        var probs = computeSoftmax(z);
+        var loss = computeCrossEntropy(z, trueClass);
+        var grads = probs.map(function (p, idx) { return p - (idx === trueClass ? 1 : 0); });
+
+        var W = canvas.width;
+        var H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Linia rozdzielająca lewy i prawy panel
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(355, 16);
+        ctx.lineTo(355, H - 16);
+        ctx.stroke();
+
+        // ============================================================
+        // LEWY PANEL: Słupki prawdopodobieństw Softmax (0..100%)
+        // ============================================================
+        ctx.fillStyle = "#1e293b";
+        ctx.font = "bold 13.5px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("1. Prawdopodobieństwa Softmax (suma = 100%)", 178, 28);
+
+        var leftBaseY = 248;
+        var maxBarH = 178;
+        var leftXs = [72, 178, 284];
+        var barW = 58;
+
+        // Siatka pozioma 0%, 25%, 50%, 75%, 100%
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        for (var pct = 0; pct <= 100; pct += 25) {
+          var gy = leftBaseY - (pct / 100) * maxBarH;
+          ctx.strokeStyle = pct === 0 ? "#64748b" : "#e2e8f0";
+          ctx.lineWidth = pct === 0 ? 1.4 : 1;
+          ctx.beginPath();
+          ctx.moveTo(38, gy);
+          ctx.lineTo(332, gy);
+          ctx.stroke();
+          ctx.fillStyle = "#64748b";
+          ctx.fillText(pct + "%", 34, gy + 4);
+        }
+
+        for (var k = 0; k < 3; k++) {
+          var bh = Math.max(3, probs[k] * maxBarH);
+          var bx = leftXs[k] - barW / 2;
+          var by = leftBaseY - bh;
+
+          // Złota obwódka dla prawdziwej klasy
+          if (k === trueClass) {
+            ctx.fillStyle = "#fef9c3";
+            drawRoundedRect(bx - 7, 48, barW + 14, leftBaseY - 42, 10);
+            ctx.fill();
+            ctx.strokeStyle = "#eab308";
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = barColors[k];
+          drawRoundedRect(bx, by, barW, bh, 7);
+          ctx.fill();
+
+          // Procent nad słupkiem
+          ctx.fillStyle = "#1e293b";
+          ctx.font = "bold 12.5px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText((probs[k] * 100).toFixed(1) + "%", leftXs[k], by - 8);
+
+          // Etykieta klasy pod osią
+          ctx.fillStyle = k === trueClass ? "#15803d" : "#334155";
+          ctx.font = (k === trueClass ? "bold " : "") + "12.5px system-ui, sans-serif";
+          ctx.fillText(emojis[k] + " " + labels[k], leftXs[k], leftBaseY + 20);
+          if (k === trueClass) {
+            ctx.fillStyle = "#16a34a";
+            ctx.font = "bold 10.5px system-ui, sans-serif";
+            ctx.fillText("★ PRAWDA (y=1)", leftXs[k], leftBaseY + 36);
+          } else {
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "10.5px system-ui, sans-serif";
+            ctx.fillText("y = 0", leftXs[k], leftBaseY + 36);
+          }
+        }
+
+        // ============================================================
+        // PRAWY PANEL: Gradienty (p_k - y_k) i kierunek ruchu wag
+        // ============================================================
+        ctx.fillStyle = "#1e293b";
+        ctx.font = "bold 13.5px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("2. Gradient (p − y) → jak zmienią się wagi", 528, 28);
+
+        var zeroY = 158;
+        var gradScale = 86; // 1.0 -> 86 px
+        var rightXs = [434, 528, 622];
+        var gBarW = 54;
+
+        // Siatka dla gradientu: -1.0, -0.5, 0, +0.5, +1.0
+        ctx.font = "10.5px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        var ticks = [-1.0, -0.5, 0.0, 0.5, 1.0];
+        for (var t = 0; t < ticks.length; t++) {
+          var tv = ticks[t];
+          var ty = zeroY - tv * gradScale;
+          ctx.strokeStyle = tv === 0 ? "#475569" : "#e2e8f0";
+          ctx.lineWidth = tv === 0 ? 1.5 : 1;
+          ctx.beginPath();
+          ctx.moveTo(395, ty);
+          ctx.lineTo(672, ty);
+          ctx.stroke();
+          ctx.fillStyle = "#64748b";
+          ctx.fillText((tv > 0 ? "+" : "") + tv.toFixed(1), 390, ty + 4);
+        }
+
+        for (var j = 0; j < 3; j++) {
+          var g = grads[j];
+          var gh = Math.abs(g) * gradScale;
+          var gx = rightXs[j] - gBarW / 2;
+          // Ujemny gradient (prawdziwa klasa) -> zielony (uczenie zwiększy wagi!)
+          // Dodatni gradient (fałszywa klasa) -> czerwony (uczenie zmniejszy wagi!)
+          var isTrue = j === trueClass;
+          ctx.fillStyle = isTrue ? "#16a34a" : "#dc2626";
+          if (gh > 1) {
+            if (g >= 0) {
+              drawRoundedRect(gx, zeroY - gh, gBarW, gh, 6);
+            } else {
+              drawRoundedRect(gx, zeroY, gBarW, gh, 6);
+            }
+            ctx.fill();
+          }
+
+          ctx.textAlign = "center";
+          ctx.font = "bold 12px system-ui, sans-serif";
+          ctx.fillStyle = isTrue ? "#15803d" : "#b91c1c";
+          var valY = g >= 0 ? (zeroY - gh - 7) : (zeroY + gh + 15);
+          ctx.fillText((g >= 0 ? "+" : "") + g.toFixed(2), rightXs[j], valY);
+
+          // Opis kierunku kroku uczenia (-grad)
+          ctx.font = "bold 10.5px system-ui, sans-serif";
+          ctx.fillStyle = isTrue ? "#15803d" : "#b91c1c";
+          var dirText = isTrue ? "↑ wagi W GÓRĘ" : "↓ wagi W DÓŁ";
+          ctx.fillText(dirText, rightXs[j], H - 30);
+
+          ctx.fillStyle = "#334155";
+          ctx.font = "11.5px system-ui, sans-serif";
+          ctx.fillText(labels[j], rightXs[j], H - 12);
+        }
+
+        // ============================================================
+        // Żywy opis tekstowy po polsku
+        // ============================================================
+        var pTrue = probs[trueClass];
+        var winner = 0;
+        if (probs[1] > probs[winner]) winner = 1;
+        if (probs[2] > probs[winner]) winner = 2;
+
+        var verdict;
+        if (pTrue >= 0.85) {
+          verdict = "<span style='color:var(--ok);font-weight:700;'>✅ Świetne trafienie!</span> Kara jest malutka, a gradient bliski zeru — wagi prawie nie muszą się ruszać.";
+        } else if (winner === trueClass) {
+          verdict = "<span style='color:var(--primary);font-weight:700;'>👍 Dobry kierunek</span>, ale model wciąż się waha — uczenie dalej podbije logit klasy <strong>" + labels[trueClass] + "</strong>.";
+        } else {
+          verdict = "<span style='color:var(--err);font-weight:700;'>🚨 Pomyłka!</span> Model stawia na <strong>" + labels[winner] + "</strong> (" + (probs[winner] * 100).toFixed(1) + "%), a prawda to <strong>" + labels[trueClass] + "</strong> (" + (pTrue * 100).toFixed(1) + "%). Entropia krzyżowa wymierza mocną karę!";
+        }
+
+        var shiftInfo = shiftOffset > 0
+          ? "<br /><span style='color:var(--primary);'>🛡️ <strong>Trik <code>z - max(z)</code> aktywny:</strong> wszystkie logity przesunięte o <strong>+" + shiftOffset + "</strong>, ale prawdopodobieństwa, strata i gradient nie drgnęły nawet o jedną milionową (i nic nie wybuchło do <code>NaN</code>)!</span>"
+          : "";
+
+        readout.innerHTML =
+          "<strong>Strata Cross-Entropy:</strong> <code>-ln(" + pTrue.toFixed(4) + ") = " + loss.toFixed(3) + "</code> &nbsp;|&nbsp; " +
+          "<strong>Suma Softmax:</strong> <code>" + ((probs[0] + probs[1] + probs[2]) * 100).toFixed(1) + "%</code><br />" +
+          verdict + "<br />" +
+          "<span style='color:var(--text-muted);font-size:0.89rem;'>Pamiętaj: krok uczenia odejmuje gradient (<code>z - η·(p - y)</code>), więc ujemny gradient <strong>" + grads[trueClass].toFixed(2) + "</strong> dla klasy <strong>" + labels[trueClass] + "</strong> przesuwa jej wagi <strong>w górę</strong>, a dodatnie gradienty pozostałych klas pchają je <strong>w dół</strong>.</span>" +
+          shiftInfo;
+      }
+
+      sliders.forEach(function (s) {
+        s.addEventListener("input", render);
+      });
+
+      trueButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          trueClass = parseInt(btn.getAttribute("data-true-class"), 10);
+          trueButtons.forEach(function (b) { b.classList.remove("active"); });
+          btn.classList.add("active");
+          render();
+        });
+      });
+
+      shiftBtn.addEventListener("click", function () {
+        shiftOffset = shiftOffset === 0 ? 1000 : 0;
+        shiftBtn.textContent = shiftOffset === 0
+          ? "➕ Dodaj +1000 do wszystkich (test triku!)"
+          : "➖ Cofnij przesunięcie +1000";
+        render();
+      });
+
+      resetBtn.addEventListener("click", function () {
+        sliders[0].value = "-1.0";
+        sliders[1].value = "2.0";
+        sliders[2].value = "0.5";
+        trueClass = 1;
+        shiftOffset = 0;
+        shiftBtn.textContent = "➕ Dodaj +1000 do wszystkich (test triku!)";
+        trueButtons.forEach(function (b, idx) {
+          b.classList.toggle("active", idx === 1);
+        });
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

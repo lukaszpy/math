@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 12: PCA w praktyce — kompresja i odszumianie obrazów — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_12">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Najlepsze zdjęcie danych (intuicja i wyśrodkowanie)</a></li>
+        <li><a href="#pca-przez-svd">2. Jak SVD liczy PCA w 4 krokach</a></li>
+        <li><a href="#wariancja-i-blad">3. Wariancja wyjaśniona, błąd i znak osi</a></li>
+        <li><a href="#plac-zabaw">4. Plac zabaw: znajdź oś PC1!</a></li>
+        <li><a href="#odszumianie-i-knn">5. Odszumianie, kNN i zero wycieku</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M2 + SI</span>
+          <span>Sesja 12</span>
+          <span>•</span>
+          <span>Zakres: M2-E4, SI-07 (math02 E4, lab04 C1–C4, HW02)</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 22 min</span>
+        </div>
+        <h1>PCA w praktyce — kompresja i odszumianie obrazów</h1>
+        <p class="lesson-lead">
+          Jak ścisnąć obrazek złożony z 64 (albo tysiąca!) pikseli do kilkunastu liczb, zachowując prawie cały jego kształt — i przy okazji oczyścić go z losowego szumu?
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>dlaczego PCA działa jak fotograf szukający najlepszego kąta i czemu <strong>wyśrodkowanie</strong> $X_c = X - \mu$ jest absolutnie obowiązkowe,</li>
+            <li>jak wyznaczyć PCA przez <strong>SVD</strong> (bez budowania macierzy kowariancji $X_c^\top X_c$) oraz policzyć rzut $Z$ i rekonstrukcję $\hat X_k$,</li>
+            <li>skąd bierze się <strong>wariancja wyjaśniona</strong>, dokładny wzór na <strong>błąd rekonstrukcji</strong> $\sum_{i>k} \sigma_i^2$ oraz czemu znak składowych jest dowolny,</li>
+            <li>dlaczego krzywa odszumiania obrazów ma kształt litery <strong>U</strong> i jak łączyć PCA z klasyfikatorem kNN <strong>bez wycieku danych</strong>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 1: Problem z życia i intuicja fotografa -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Jak zrobić najlepsze zdjęcie chmurze danych?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>PCA</strong> (analiza głównych składowych) obraca kamerę wokół chmury danych tak, by spojrzeć na nią pod kątem, z którego punkty są <strong>najbardziej rozstrzelone</strong> — dzięki temu na płaskim „zdjęciu” o mniejszej liczbie wymiarów zachowasz maksimum informacji i stracisz jak najmniej szczegółów.
+          </p>
+        </div>
+
+        <p>
+          Wyobraź sobie, że pracujesz z obrazkami cyfr $8 \times 8$ pikseli (zbiór <code>load_digits</code> z Twoich laboratoriów). Każdy taki obrazek to rząd <strong>64 liczb</strong> — czyli pojedynczy punkt w 64-wymiarowej przestrzeni! Człowiek nie potrafi zobaczyć 64 wymiarów, a algorytmy uczące (np. kNN z Sesji 5) muszą liczyć odległości między wszystkimi 64 liczbami, z których wiele to puste białe rogi albo powtarzające się fragmenty tła.
+        </p>
+
+        <p>
+          Czy naprawdę potrzebujemy aż 64 liczb, żeby odróżnić cyfrę „3” od „8”? Oczywiście, że nie! Właśnie tutaj wchodzi <strong>redukcja wymiarowości</strong> metodą PCA: szukamy kilku nowych, sprytnie dobranych osi („kierunków głównych”), na których dane różnią się od siebie najmocniej.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: fotograf i rzeźba ryby w 3D</div>
+          <p>
+            Wyobraź sobie, że w muzeum wisi podłużna, kolorowa <strong>rzeźba ryby w 3D</strong>, a Ty masz zrobić jej jedno płaskie zdjęcie (czyli spłaszczyć 3D do 2D). Masz dwa pomysły:
+          </p>
+          <ul>
+            <li><strong>Ustawiasz się z boku ryby:</strong> na płaskim zdjęciu widać całą jej długość od ogona po pysk, wszystkie płetwy i paski. Punkty rzeźby rozkładają się szeroko w kadrze — <strong>rozrzut (wariancja) jest maksymalny</strong>!</li>
+            <li><strong>Ustawiasz się dokładnie na wprost jej nosa:</strong> długi tułów, ogon i płetwy chowają się jeden za drugim. Na zdjęciu zostaje tylko mała, ściśnięta kulka — <strong>straciłeś prawie cały kształt</strong>!</li>
+          </ul>
+          <p>
+            <strong>PCA to automatyczny, genialny fotograf:</strong> dla dowolnej chmury punktów (w 3D, 64D czy 10&nbsp;000D) sam oblicza ten jedyny kąt (pierwszą oś <strong>PC1</strong>), z którego chmura jest najszersza. Potem — trzymając się dokładnie kąta prostego $90^\circ$ — szuka drugiego najszerszego kierunku (<strong>PC2</strong>), trzeciego (<strong>PC3</strong>) i tak dalej.
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s12_analogia_fotograf_pca.png" alt="Porównanie dobrego i złego kąta fotografowania rzeźby ryby jako metafora PCA" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Metafora PCA. Po lewej aparat patrzy z boku na podłużną rybę (kierunek największego rozrzutu = <strong>PC1</strong>) — płaskie zdjęcie zachowuje cały kształt i szczegóły. Po prawej aparat patrzy od przodu wzdłuż długiej osi — cały kształt spłaszcza się w małą kropkę i informacja przepada.
+          </figcaption>
+        </figure>
+
+        <h3>Krok zero, o którym nie wolno zapomnieć: wyśrodkowanie ($X_c = X - \mu$)</h3>
+        <p>
+          Zanim nasz fotograf zacznie obracać aparat, musi stanąć <strong>dokładnie w środku chmury punktów</strong> — czyli przenieść jej środek ciężkości do punktu $(0, 0, \dots, 0)$. W matematyce nazywa się to <strong>wyśrodkowaniem</strong>: dla każdej kolumny (cechy / piksela) liczymy jej średnią $\mu$ i odejmujemy ją od każdego przykładu:
+        </p>
+        <div class="formula-display">$$X_c = X - \mu$$</div>
+        <p>
+          Dzięki temu średnia każdej kolumny w nowej macierzy $X_c$ wynosi dokładnie $0$, a każda prosta przechodząca przez zero $(0, 0)$ przecina środek naszych danych.
+        </p>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Pułapka: co się stanie, jeśli zapomnisz odjąć średnią $\mu$?</div>
+          <p>
+            Wyobraź sobie, że Twoja chmura punktów to mała, podłużna chmurka wisząca daleko od zera, np. wokół punktu $(100, 100)$. Jeśli nie wyśrodkujesz danych, oś startująca w $(0, 0)$ <strong>nie ułoży się wzdłuż chmurki</strong> — zamiast tego po prostu wyceluje prosto z $(0, 0)$ w jej środek $(100, 100)$, bo to daje największą „odległość od zera”!
+          </p>
+          <p>
+            W obrazkach cyfr z <code>lab04</code> (sekcja C1) oznacza to dokładnie tyle: <strong>bez wyśrodkowania pierwsza składowa PC1 pokazywałaby niemal sam „średni obrazek” zamiast kierunku, w którym cyfry najbardziej się od siebie różnią!</strong>
+          </p>
+        </div>
+      </section>
+
+      <!-- SEKCJA 2: SVD -> PCA w 4 krokach -->
+      <section class="lesson-section" id="pca-przez-svd">
+        <h2>2. Jak SVD liczy PCA w 4 krokach (bez macierzy kowariancji!)</h2>
+
+        <p>
+          W Sesji 10 poznałeś <strong>SVD</strong> (rozkład według wartości osobliwych) — supernarzędzie, które każdą macierz rozbija na „obrót $\to$ rozciągnięcie wzdłuż prostopadłych osi $\to$ obrót”. Okazuje się, że gdy wrzucisz do SVD naszą <strong>wyśrodkowaną</strong> tabelę danych $X_c$, SVD w jednym strzale odnajdzie za Ciebie dokładnie wszystkie osie główne PCA!
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzory PCA przez SVD na kawałki</div>
+          <div class="formula-display">
+            $$X_c = X - \mu \quad \xrightarrow{\text{SVD}} \quad X_c = U \Sigma V^\top$$
+          </div>
+          <div class="formula-display">
+            $$Z = X_c V_k, \qquad \hat X_k = \mu + Z V_k^\top, \qquad \lambda_i = \frac{\sigma_i^2}{n - 1}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Najpierw przesuwamy chmurę danych na zero ($X_c$). Rozkład SVD zwraca gotową listę najlepszych, wzajemnie prostopadłych osi (wiersze $V^\top$) oraz siłę rozrzutu wzdłuż każdej z nich ($\sigma_i$). Aby <strong>skompresować</strong> dane do $k$ liczb, rzucamy $X_c$ na $k$ pierwszych osi ($Z = X_c V_k$). Aby <strong>odtworzyć</strong> dane z powrotem w oryginalnej przestrzeni (np. z powrotem w pikselach), rozwijamy je tymi samymi osiami i dodajemy z powrotem średnią ($\hat X_k = \mu + Z V_k^\top$).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$X \in \mathbb{R}^{n \times d}$</strong> — tabela danych: $n$ przykładów (wierszy), $d$ cech/pikseli (kolumn)</div>
+            <div class="symbol-chip"><strong>$\mu \in \mathbb{R}^d$</strong> — średnia każdej kolumny (w NumPy: <code>X.mean(axis=0)</code>)</div>
+            <div class="symbol-chip"><strong>$X_c = X - \mu$</strong> — dane wyśrodkowane (każda kolumna ma średnią 0)</div>
+            <div class="symbol-chip"><strong>wiersze $V^\top$</strong> — kierunki główne PC1, PC2, ..., ułożone od największej wariancji (ortonormalne, czyli długość 1 i kąt $90^\circ$)</div>
+            <div class="symbol-chip"><strong>$V_k \in \mathbb{R}^{d \times k}$</strong> — pierwsze $k$ kolumn macierzy $V$ (czyli pierwsze $k$ kierunków PCA)</div>
+            <div class="symbol-chip"><strong>$Z = X_c V_k \in \mathbb{R}^{n \times k}$</strong> — nowe, krótsze współrzędne (kompresja z $d$ liczb do $k$ liczb!)</div>
+            <div class="symbol-chip"><strong>$\hat X_k = \mu + Z V_k^\top$</strong> — odtworzone dane w oryginalnych $d$ wymiarach</div>
+            <div class="symbol-chip"><strong>$\sigma_i$ i $\lambda_i = \frac{\sigma_i^2}{n-1}$</strong> — wartość osobliwa z $\Sigma$ oraz wariancja rzutów na $i$-tą oś</div>
+          </div>
+        </div>
+
+        <h3>Dlaczego SVD jest lepsze niż „szkolna” macierz kowariancji $C = \frac{1}{n-1} X_c^\top X_c$?</h3>
+        <p>
+          W starszych podręcznikach PCA liczy się przez budowę macierzy kowariancji $C = \frac{1}{n-1} X_c^\top X_c$ i szukanie jej wektorów własnych. Matematycznie daje to <strong>dokładnie te same kierunki</strong>, bo:
+        </p>
+        <div class="formula-display">
+          $$C = \frac{1}{n-1} X_c^\top X_c = \frac{1}{n-1} (U \Sigma V^\top)^\top (U \Sigma V^\top) = V \left(\frac{\Sigma^2}{n-1}\right) V^\top$$
+        </div>
+        <p>
+          Ale w komputerze (z pamięcią zmiennoprzecinkową z Sesji 4 i uwarunkowaniem z Sesji 7!) mnożenie macierzy przez samą siebie <strong>podnosi wskaźnik uwarunkowania do kwadratu</strong>: $\kappa(X_c^\top X_c) = \kappa(X_c)^2$. Małe wartości własne $\lambda_i$ potrafią przez to utonąć w błędach zaokrągleń! Rozkład <strong>SVD działa bezpośrednio na $X_c$</strong>, omijając tworzenie $X_c^\top X_c$ — jest więc dokładniejszy i szybszy, gdy cech jest dużo.
+        </p>
+
+        <!-- Kolorowy schemat SVG inline: Przepływ PCA w 4 krokach bez wycieku danych -->
+        <figure class="figure">
+          <svg viewBox="0 0 780 310" role="img" aria-label="Schemat przepływu PCA w 4 krokach bez wycieku danych">
+            <rect width="780" height="310" rx="12" fill="#ffffff" />
+
+            <!-- Nagłówek diagramu -->
+            <text x="390" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#1e293b">
+              Przepływ PCA w 4 krokach — bez wycieku danych (train vs walidacja / test)
+            </text>
+
+            <!-- Tło górnego toru: Zbiór uczący (FIT) -->
+            <rect x="18" y="44" width="744" height="148" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" />
+            <rect x="28" y="52" width="215" height="22" rx="11" fill="#dbeafe" />
+            <text x="135" y="67" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#1d4ed8">
+              TOR 1: ZBIÓR UCZĄCY (pca_fit)
+            </text>
+
+            <!-- Krok 1 -->
+            <rect x="30" y="84" width="155" height="92" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2" />
+            <text x="107" y="105" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#1d4ed8">1. Wyśrodkuj</text>
+            <text x="107" y="124" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#1e293b">μ = średnia(X_train)</text>
+            <text x="107" y="143" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#334155">X_c = X_train − μ</text>
+            <text x="107" y="163" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#2563eb" font-weight="600">(przesuń środek na 0)</text>
+
+            <!-- Strzałka 1->2 -->
+            <line x1="185" y1="130" x2="215" y2="130" stroke="#475569" stroke-width="2.2" />
+            <polygon points="215,125 224,130 215,135" fill="#475569" />
+
+            <!-- Krok 2 -->
+            <rect x="224" y="84" width="152" height="92" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" />
+            <text x="300" y="105" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#6d28d9">2. SVD na X_c</text>
+            <text x="300" y="125" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">X_c = U Σ Vᵀ</text>
+            <text x="300" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#334155">kierunki = wiersze Vᵀ</text>
+            <text x="300" y="163" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#7c3aed" font-weight="600">wariancja = σᵢ² / (n−1)</text>
+
+            <!-- Strzałka 2->3 -->
+            <line x1="376" y1="130" x2="406" y2="130" stroke="#475569" stroke-width="2.2" />
+            <polygon points="406,125 415,130 406,135" fill="#475569" />
+
+            <!-- Krok 3 -->
+            <rect x="415" y="84" width="155" height="92" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="2" />
+            <text x="492" y="105" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#0f766e">3. Rzut (kompresja)</text>
+            <text x="492" y="125" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#1e293b">Z = X_c V_k</text>
+            <text x="492" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#334155">z d cech → k liczb!</text>
+            <text x="492" y="163" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#0d9488" font-weight="600">(idealne wejście do kNN)</text>
+
+            <!-- Strzałka 3->4 -->
+            <line x1="570" y1="130" x2="598" y2="130" stroke="#475569" stroke-width="2.2" />
+            <polygon points="598,125 607,130 598,135" fill="#475569" />
+
+            <!-- Krok 4 -->
+            <rect x="607" y="84" width="145" height="92" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+            <text x="679" y="105" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#15803d">4. Rekonstrukcja</text>
+            <text x="679" y="125" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#1e293b">X̂ = μ + Z V_kᵀ</text>
+            <text x="679" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#334155">powrót do pikseli</text>
+            <text x="679" y="163" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#16a34a" font-weight="600">(obraz odszumiony!)</text>
+
+            <!-- Strzałki w dół: zamrożone μ i V_k trafiają do Test/Val -->
+            <line x1="107" y1="176" x2="107" y2="226" stroke="#2563eb" stroke-width="2" stroke-dasharray="5,3" />
+            <polygon points="102,223 107,232 112,223" fill="#2563eb" />
+            <rect x="52" y="195" width="112" height="19" rx="5" fill="#ffffff" stroke="#bfdbfe" />
+            <text x="108" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#1d4ed8">ta sama μ z train!</text>
+
+            <line x1="300" y1="176" x2="300" y2="226" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5,3" />
+            <polygon points="295,223 300,232 305,223" fill="#7c3aed" />
+            <rect x="234" y="195" width="132" height="19" rx="5" fill="#ffffff" stroke="#ddd6fe" />
+            <text x="300" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#6d28d9">te same osie V_k z train!</text>
+
+            <!-- Dolny tor: Walidacja / Test -->
+            <rect x="18" y="232" width="744" height="62" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8" />
+            <rect x="30" y="242" width="225" height="20" rx="10" fill="#fef3c7" />
+            <text x="142" y="256" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#b45309">
+              TOR 2: WALIDACJA / TEST (tylko transform!)
+            </text>
+            <text x="30" y="280" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e293b">
+              <tspan font-weight="700">ZERO ponownego SVD!</tspan>
+              <tspan> Używamy zamrożonych μ i V_k ze zbioru uczącego:  </tspan>
+              <tspan font-weight="700" fill="#0f766e">Z_new = (X_new − μ) V_k</tspan>
+              <tspan>  →  </tspan>
+              <tspan font-weight="700" fill="#15803d">X̂_new = μ + Z_new V_kᵀ</tspan>
+            </text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Cztery kroki PCA przez SVD. Zauważ pionowe przerywane strzałki: średnią $\mu$ oraz kierunki $V_k$ wyznaczamy <strong>wyłącznie raz na zbiorze uczącym</strong>, a nowe dane (walidacyjne i testowe) tylko przez nie przepuszczamy.
+          </figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (4 punkty w 2D — same równe liczby!)</div>
+          <p>
+            Mamy malutki zbiór 4 punktów w 2D (każdy punkt to jeden wiersz macierzy $X$):
+            $$(3, 1), \quad (1, 3), \quad (9, 7), \quad (7, 9)$$
+            Chcemy ścisnąć te 4 punkty z 2D do zaledwie <strong>1 liczby</strong> ($k = 1$) i sprawdzić, jak dokładnie je odtworzymy!
+          </p>
+          <ol>
+            <li>
+              <strong>Krok 1 — Wyśrodkowanie:</strong> Liczymy średnią osobno dla pierwszej i drugiej współrzędnej:
+              $$\mu_1 = \frac{3 + 1 + 9 + 7}{4} = 5, \qquad \mu_2 = \frac{1 + 3 + 7 + 9}{4} = 5 \implies \mu = (5, 5).$$
+              Odejmujemy $(5, 5)$ od każdego punktu i dostajemy wyśrodkowane dane $X_c$:
+              $$(-2, -4), \quad (-4, -2), \quad (4, 2), \quad (2, 4).$$
+            </li>
+            <li>
+              <strong>Krok 2 — Kierunki główne (SVD):</strong> Punkty leżą niemal wzdłuż przekątnej pod kątem $45^\circ$! Rozkład SVD daje:
+              <ul>
+                <li>pierwszą oś <strong>PC1</strong>: $v_1 = \left(\frac{1}{\sqrt 2},\; \frac{1}{\sqrt 2}\right)$ z kwadratem wartości osobliwej $\sigma_1^2 = 72$,</li>
+                <li>drugą oś <strong>PC2</strong> (pod kątem $90^\circ$): $v_2 = \left(-\frac{1}{\sqrt 2},\; \frac{1}{\sqrt 2}\right)$ z $\sigma_2^2 = 8$.</li>
+              </ul>
+              Cała „energia” (suma kwadratów) to $72 + 8 = 80$. Sama oś PC1 zabiera aż $\frac{72}{80} = \mathbf{90\%}$ wariancji!
+            </li>
+            <li>
+              <strong>Krok 3 — Kompresja (rzut na PC1):</strong> Mnożymy każdy wyśrodkowany punkt skalarnie przez $v_1$:
+              $$z_1 = \frac{-2 + (-4)}{\sqrt 2} = -3\sqrt 2, \quad z_2 = -3\sqrt 2, \quad z_3 = +3\sqrt 2, \quad z_4 = +3\sqrt 2.$$
+              Zamiast pary liczb $(x, y)$, każdy punkt ma teraz tylko jedną liczbę $z_i$!
+            </li>
+            <li>
+              <strong>Krok 4 — Rekonstrukcja ($\hat X_1 = \mu + Z v_1^\top$):</strong> Mnożymy $z_i$ przez $v_1 = \left(\frac{1}{\sqrt 2}, \frac{1}{\sqrt 2}\right)$ (pierwiastki $\sqrt 2$ pięknie się skracają!), a potem dodajemy z powrotem $\mu = (5, 5)$:
+              <ul>
+                <li>Punkt 1 i 2: $(-3, -3) + (5, 5) = \mathbf{(2, 2)}$</li>
+                <li>Punkt 3 i 4: $(+3, +3) + (5, 5) = \mathbf{(8, 8)}$</li>
+              </ul>
+            </li>
+            <li>
+              <strong>Sprawdzamy błąd rekonstrukcji na piechotę:</strong>
+              Różnice między oryginałem a rekonstrukcją to $(1,-1)$, $(-1,1)$, $(1,-1)$, $(-1,1)$. Kwadrat długości każdego z nich wynosi $1^2 + (-1)^2 = 2$. Łącznie dla 4 punktów:
+              $$\|X - \hat X_1\|_F^2 = 2 + 2 + 2 + 2 = \mathbf{8} = \sigma_2^2!$$
+              Zgadza się co do joty z odrzuconą wartością osobliwą!
+            </li>
+          </ol>
+        </div>
+
+        <!-- Szybkie sprawdzenie 1 -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 z 5 • Szybkie sprawdzenie</span>
+          <p class="check-question">
+            Masz zbiór zdjęć twarzy, na których wartości pikseli wynoszą od $0$ do $255$. Zapomniałeś odjąć średnią $\mu$ i od razu wywołałeś <code>np.linalg.svd(X)</code>. Co najbardziej prawdopodobnie pokaże pierwsza składowa?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie — SVD bez wyśrodkowania nie naprawi automatycznie przesunięcia chmury danych. Zacznie szukać kierunków od punktu (0, 0, ..., 0).">A) Dokładnie to samo co z wyśrodkowaniem, bo SVD samo odejmuje średnią.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Ponieważ wszystkie piksele są dodatnie, cała chmura wisi daleko od zera. Pierwsza oś wyceluje z (0, ..., 0) prosto w środek chmury — czyli pokaże po prostu „średnią twarz”, zamiast kierunku największych różnic między ludźmi.">B) Kierunek bardzo bliski „średniemu obrazkowi” (od zera do środka chmury), zamiast kierunku największych różnic między zdjęciami.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Zupełnie nie — wartości osobliwe będą nawet sztucznie OGROMNE (szczególnie pierwsza σ₁), bo zmierzą odległość całej chmury od punktu zero.">C) Wszystkie wartości osobliwe wyjdą równe zeru.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 3: Wariancja wyjaśniona, błąd rekonstrukcji i pułapka znaku -->
+      <section class="lesson-section" id="wariancja-i-blad">
+        <h2>3. Ile informacji zostaje? Wariancja wyjaśniona, błąd i znak osi</h2>
+
+        <h3>Wariancja wyjaśniona — jak wybrać liczbę składowych $k$?</h3>
+        <p>
+          Skąd mamy wiedzieć, czy dla obrazków $8 \times 8$ (64 piksele) wystarczy zachować $k = 5$, $k = 21$ czy $k = 40$ składowych? Liczymy <strong>udział wariancji wyjaśnionej</strong> (ang. <em>explained variance ratio</em>) dla każdej kolejnej osi — czyli sprawdzamy, jaki procent całego „rozrzutu” danych zabiera dla siebie oś numer $i$:
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wariancja wyjaśniona i dokładna tożsamość błędu rekonstrukcji</div>
+          <div class="formula-display">
+            $$\text{udział}_i = \frac{\lambda_i}{\sum_{j=1}^d \lambda_j} = \frac{\sigma_i^2}{\sum_{j=1}^d \sigma_j^2}$$
+          </div>
+          <div class="formula-display">
+            $$\|X - \hat X_k\|_F^2 = \|X_c - \hat X_{c,k}\|_F^2 = \sum_{i > k} \sigma_i^2$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong>
+            Pierwszy wzór mówi: „kwadrat wartości osobliwej $\sigma_i^2$ podzielony przez sumę wszystkich kwadratów mówi dokładnie, <strong>jaki ułamek informacji</strong> siedzi na $i$-tej osi” (czynnik $\frac{1}{n-1}$ skraca się w liczniku i mianowniku!).
+            Drugi wzór (z twierdzenia Eckarta–Younga) to mały cud matematyki: <strong>łączny kwadrat błędu rekonstrukcji ze wszystkich pikseli i wszystkich obrazków jest dokładnie równy sumie kwadratów odrzuconych wartości osobliwych</strong>!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\|\cdot\|_F^2$</strong> — kwadrat normy Frobeniusa, czyli po prostu suma kwadratów wszystkich różnic w całej tabeli (<code>np.sum((X - X_hat)**2)</code>)</div>
+            <div class="symbol-chip"><strong>$\sum_{i > k} \sigma_i^2$</strong> — suma kwadratów wartości osobliwych, które <strong>wyrzuciliśmy</strong> (od numeru $k+1$ do końca)</div>
+            <div class="symbol-chip"><strong>$\text{skumulowana}(k)$</strong> — suma udziałów od $1$ do $k$; w NumPy: <code>np.cumsum(var / var.sum())</code></div>
+            <div class="symbol-chip"><strong>Rząd macierzy</strong> — w <code>load_digits</code> 3 narożne piksele są zawsze równe 0, więc rząd $X_c$ to 61 i od $k = 61$ błąd spada do 0!</div>
+          </div>
+        </div>
+
+        <p>
+          Z drugiego wzoru płynie natychmiastowy, bardzo wygodny wniosek: <strong>błąd rekonstrukcji nigdy nie rośnie, gdy dokładamy kolejną składową</strong> (bo z sumy odrzuconych liczb ubywa nieujemne $\sigma_{k+1}^2 \ge 0$). Gdy zachowasz wszystkie $d$ składowych, nie odrzucasz nic i odtwarzasz dane z dokładnością do zaokrągleń komputera!
+        </p>
+
+        <figure class="figure">
+          <img src="img/s12_wykres_pca_rzut_wariancja.png" alt="Wykres 2D rzutu PCA na PC1 oraz wykres słupkowy i skumulowany wariancji wyjaśnionej dla cyfr 8x8" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Po lewej: chmura punktów 2D po wyśrodkowaniu — niebieska oś PC1 zbiera aż 92% wariancji, zielone kropki to rzuty („cienie”), a czerwone przerywane odcinki pod kątem $90^\circ$ to błędy rekonstrukcji. Po prawej: słupki i krzywa skumulowanej wariancji dla cyfr $8 \times 8$ (<code>load_digits</code>) — pierwsze 2 osie to już <strong>28,5%</strong>, próg <strong>90%</strong> osiągamy przy zaledwie <strong>$k = 21$ z 64</strong> pikseli, a próg <strong>95%</strong> przy <strong>$k = 29$</strong>!
+          </figcaption>
+        </figure>
+
+        <div class="box box-tldr">
+          <div class="box-title">📐 Czym błąd PCA różni się od błędu regresji liniowej (z Sesji 8)?</div>
+          <p>
+            To bardzo częste pytanie na sprawdzianach (i w <code>lab04</code> C3)!
+            W <strong>regresji liniowej</strong> mamy wyróżnioną zmienną docelową $y$, więc mierzymy i minimalizujemy <strong>pionowe</strong> odcinki (różnice $y - \hat y$ przy ustalonym $x$).
+            W <strong>PCA</strong> żadna kolumna nie jest „wynikiem” — wszystkie cechy są równoprawne, więc mierzymy i minimalizujemy <strong>prostopadłe odległości</strong> punktów od prostej lub podprzestrzeni!
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Pułapka: dlaczego moje PCA ma znak minus tam, gdzie scikit-learn ma plus?!</div>
+          <p>
+            Spójrz na prostą linię PC1 na Wykresie 1. Czy strzałka wskazująca w prawo w górę ($+v_1$) opisuje inną prostą niż strzałka wskazująca w lewo w dół ($-v_1$)? <strong>Nie — to dokładnie ta sama oś!</strong>
+          </p>
+          <p>
+            Dlatego wektor główny jest wyznaczony tylko <strong>z dokładnością do znaku</strong>: zarówno $v_i$, jak i $-v_i$ są w 100% poprawnymi rozwiązaniami PCA (i dają identyczną rekonstrukcję $\hat X_k$, bo $(-1) \cdot (-1) = +1$, oraz identyczną wariancję $\lambda_i$!). Różne algorytmy SVD (np. Twoje <code>np.linalg.svd</code> kontra <code>sklearn.decomposition.PCA</code>) wybierają znaki po swojemu.
+          </p>
+          <p>
+            <strong>Jak je porównać w zadaniu domowym <code>HW02</code>?</strong> Zanim sprawdzisz różnicę między swoimi składowymi a wynikiem ze <code>scikit-learn</code>, musisz <strong>uzgodnić znaki</strong> (funkcja <code>align_signs</code>): dla każdego wiersza $i$ liczysz iloczyn skalarny $v_i \cdot v_i^{\text{ref}}$. Jeśli jest ujemny (wektory patrzą w przeciwne strony), mnożysz wiersz $v_i$ przez $-1$.
+            <em>Mały haczyk:</em> jeśli dwie składowe mają <strong>dokładnie tę samą wariancję</strong> (jak 3 ostatnie zerowe piksele w <code>load_digits</code>), to każda obrócona para prostopadłych wektorów w tej podprzestrzeni jest równie dobra — wtedy nawet uzgodnienie znaku nie gwarantuje identyczności tych konkretnych wektorów.
+          </p>
+        </div>
+
+        <!-- Szybkie sprawdzenie 2 -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 z 5 • Pułapka znaku</span>
+          <p class="check-question">
+            Napisałeś własną funkcję <code>pca_fit(X)</code> przez <code>np.linalg.svd</code> i porównujesz ją z <code>sklearn.decomposition.PCA</code>. Zauważasz, że trzeci wiersz Twojej macierzy <code>components[2]</code> ma dokładnie przeciwne znaki niż <code>library.components_[2]</code>, ale wariancje <code>variances</code> zgadzają się co do 12. cyfry po przecinku. Co to oznacza?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie! Gdybyś zapomniał wyśrodkować, rozjechałyby się zarówno kierunki (nie tylko znakiem!), jak i same wariancje.">A) W kodzie jest błąd — pewnie zapomniałeś wyśrodkować dane przed SVD.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Wektory v oraz −v wyznaczają dokładnie tę samą prostą, a wariancja zależy od kwadratów współrzędnych, więc znak w ogóle jej nie zmienia. Wystarczy uzgodnić znaki (align_signs), by porównać składowe i współrzędne Z.">B) Twój kod działa idealnie! Znak składowej głównej jest dowolny, a wariancja nie zależy od znaku — do porównania wystarczy funkcja <code>align_signs</code>.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wprost przeciwnie! W rekonstrukcji mnożymy przez v i jeszcze raz przez vᵀ, więc (−1)·(−1) = +1 — rekonstrukcja jest dokładnie taka sama bez względu na znak!">C) Trzeba ręcznie odwrócić ten znak, bo inaczej rekonstrukcja obrazka wyjdzie w negatywie.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 4: Interaktywny plac zabaw (JS + Canvas) -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>4. Pobaw się suwakiem — znajdź najlepszą oś PC1!</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎯 Interaktywny eksperyment: Znajdź najlepszą oś PC1!</span>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-primary" type="button" id="pca-btn-best">🎯 Ustaw idealne PC1</button>
+              <button class="btn btn-sm" type="button" id="pca-btn-worst">📉 Ustaw najgorszą oś (PC2)</button>
+            </div>
+          </div>
+          <p>
+            Obracaj prostą rzutowania za pomocą suwaka kąta $\theta \in [0^\circ, 180^\circ]$ na tle wyśrodkowanej chmury 2D punktów.
+            Obserwuj jednocześnie <strong>zielone cienie na osi</strong> (im bardziej się rozjeżdżają, tym większa wariancja!) oraz <strong>czerwone przerywane odcinki błędu</strong> (im są krótsze, tym mniejszy błąd rekonstrukcji!).
+          </p>
+          <div class="widget-controls">
+            <label style="flex:1;min-width:240px;">
+              Kąt osi rzutowania $\theta$: <strong id="pca-angle-val">115°</strong>
+              <input id="pca-angle-slider" type="range" min="0" max="180" step="1" value="115" />
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="pca-canvas" width="660" height="360"></canvas>
+          </div>
+          <div class="widget-readout" id="pca-readout">
+            Przesuń suwak, aby obrócić oś rzutowania i obserwować wariancję oraz błąd rekonstrukcji.
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 5: Odszumianie obrazów i PCA przed kNN -->
+      <section class="lesson-section" id="odszumianie-i-knn">
+        <h2>5. Odszumianie obrazów i PCA przed kNN (zero wycieku danych!)</h2>
+
+        <p>
+          Do tej pory traktowaliśmy PCA jak „kompresor” (jak plik ZIP dla tabel liczbowych). Ale PCA ma drugą, równie spektakularną supermoc: potrafi <strong>czyścić zaszumione zdjęcia</strong>, nawet jeśli nigdy wcześniej nie widziało czystego oryginału!
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: chór śpiewający unisono vs przypadkowy szmer na sali</div>
+          <p>
+            Wyobraź sobie salę koncertową z 64 mikrofonami (to 64 piksele obrazka). Kiedy na scenie śpiewa zgrany chór (to prawdziwy <strong>kształt cyfr</strong>: łuki ósemek, pionowe kreski jedynek), głosy w sąsiednich mikrofonach są ze sobą mocno zsynchronizowane — cała melodia mieści się w pierwszych kilkunastu głównych kierunkach (duże $\sigma_i$).
+          </p>
+          <p>
+            A jak zachowuje się <strong>losowy szum</strong> (śnieg na zdjęciu)? Każdy piksel drga niezależnie i losowo w swoją stronę — więc energia szumu rozlewa się po równo i cienką warstwą po <strong>wszystkich 64 kierunkach</strong>! Kiedy obcinasz rekonstrukcję do pierwszych $k \approx 10\text{–}15$ składowych, zostawiasz prawie całą melodię chóru, a wyrzucasz ponad 75% szumu!
+          </p>
+        </div>
+
+        <h3>Dlaczego błąd odszumiania tworzy krzywą w kształcie litery U?</h3>
+        <p>
+          W zadaniu domowym <code>HW02</code> dodajemy do obrazków cyfr mocny losowy szum (odchylenie $4$ przy pikselach w skali $0\text{–}16$), dopasowujemy PCA do <em>zaszumionych</em> obrazów uczących, a potem rekonstruujemy nowe zaszumione obrazy z $k$ składowych. Co dzieje się dla różnych $k$?
+        </p>
+        <ul>
+          <li><strong>Za małe $k$ (np. $k = 2$):</strong> szum rzeczywiście znika, ale wraz z nim wycinamy prawdziwe szczegóły cyfry — zamiast wyraźnej „3” zostaje rozmazana szara plama (duży błąd utraty kształtu).</li>
+          <li><strong>Złoty środek — optymalne $k^*$ (np. $k^* = 10\text{–}15$):</strong> pierwsze składowe odtwarzają czysty kontur cyfry, a pozostałe kilkadziesiąt kierunków (gdzie siedzi już prawie sam szum) zostaje obcięte! Błąd wobec czystego obrazu spada do minimum.</li>
+          <li><strong>Za duże $k$ (np. $k = 50, 64$ lub $100$):</strong> zaczynamy wpuszczać z powrotem odrzucone wcześniej kierunki z losowym szumem! Obrazek robi się z powrotem ziarnisty, a przy $k = d$ rekonstrukcja oddaje po prostu nietknięty, zaszumiony obrazek wejściowy.</li>
+        </ul>
+
+        <figure class="figure">
+          <img src="img/s12_wykres_odszumianie_krzywa.png" alt="Krzywa błędu odszumiania w kształcie litery U w funkcji k oraz wizualizacja odszumiania cyfry 3 dla k=2, optimum k*=10 i k=100" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Górny panel: klasyczna krzywa w kształcie litery <strong>U</strong> na zbiorze walidacyjnym (PCA uczone wyłącznie na zaszumionym zbiorze treningowym!). Dolny panel: ta sama zaszumiona cyfra „3” ($12 \times 12 = 144$ piksele) po rekonstrukcji dla $k = 2$ (za mało — rozmazana), $k^* = 10$ (optimum — czysta cyfra, błąd MSE spada ponad 10-krotnie!) oraz $k = 100$ (za dużo — wrócił szum).
+          </figcaption>
+        </figure>
+
+        <h3>PCA przed klasyfikatorem kNN — mniej wymiarów, ta sama (albo lepsza!) skuteczność</h3>
+        <p>
+          W <code>lab04</code> (sekcja C4) oraz w <code>HW02</code> łączymy PCA z poznanym wcześniej klasyfikatorem <strong>1-NN</strong> (najbliższego sąsiada). Na czystych cyfrach <code>load_digits</code> rzutowanie obrazków z 64 pikseli na zaledwie <strong>15 współrzędnych PCA</strong> daje dokładnie taką samą, rewelacyjną dokładność na zbiorze testowym — <strong>99,2%</strong> — jak praca na wszystkich 64 pikselach! A gdy obrazki są zaszumione (<code>HW02</code>), odszumienie przez PCA wręcz <strong>poprawia</strong> skuteczność 1-NN, bo losowy szum przestaje mylić odległości między cyframi.
+        </p>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dwa śmiertelne grzechy wycieku danych (Data Leakage) w PCA!</div>
+          <p>
+            PCA jest przetwarzaniem wstępnym, ale <strong>uczy się</strong> średniej $\mu$ oraz kierunków $V^\top$ bezpośrednio z danych. Jeśli nie zachowasz dyscypliny podziału na zbiory <strong>uczący / walidacyjny / testowy</strong> (w <code>HW02</code> odpowiednio: 1077 / 360 / 360 obrazków), wpadniesz w wyciek danych i oszukasz sam siebie co do jakości modelu:
+          </p>
+          <ol>
+            <li>
+              <strong>Grzech 1 — Dopasowanie PCA do całego zbioru:</strong> nigdy nie wołaj <code>pca_fit(X)</code> przed podziałem na <code>train</code> i <code>test</code>! Średnią $\mu$ oraz osie $V^\top$ liczysz <strong>wyłącznie na <code>X_train</code></strong>. Dane walidacyjne i testowe możesz tylko przetransformować tymi gotowymi parametrami (<code>pca_transform(X_test, mu_train, comps_train, k)</code>).
+            </li>
+            <li>
+              <strong>Grzech 2 — Wybór najlepszego $k^*$ na zbiorze testowym:</strong> liczba składowych $k$ to <strong>hiperparametr</strong>! Jeśli przetestujesz $k \in \{5, 10, 15, 20, 30, 40\}$ i wybierzesz to $k$, które dało najlepszy wynik na <code>test</code>, zbiór testowy przestaje być bezstronnym egzaminem. Optymalne $k^*$ wybieramy <strong>na zbiorze walidacyjnym</strong>, a na zbiorze testowym robimy <strong>jeden, jedyny pomiar na samym końcu</strong>.
+            </li>
+          </ol>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach (<code>lab04</code> C1–C4 i <code>HW02</code>)?</div>
+          <p>
+            Cała dzisiejsza sesja przekłada się 1-do-1 na 7 funkcji, które budujesz w projekcie <code>lab04</code> (kroki 5–7) oraz w zadaniu domowym <code>HW02</code> (<code>hw02.ipynb</code>):
+          </p>
+          <ul>
+            <li><code>pca_fit(X)</code> — liczy <code>mean = X.mean(axis=0)</code>, robi <code>U, s, Vt = np.linalg.svd(X - mean, full_matrices=False)</code> i zwraca <code>(mean, Vt, s**2 / (len(X) - 1))</code>.</li>
+            <li><code>pca_transform(X, mean, components, k)</code> — rzutuje dane: <code>(X - mean) @ components[:k].T</code>.</li>
+            <li><code>pca_inverse_transform(Z, mean, components)</code> — odtwarza dane: <code>mean + Z @ components[:Z.shape[1]]</code>.</li>
+            <li><code>reconstruction_error(X, mean, components, k)</code> — sprawdza tożsamość $\|X - \hat X_k\|_F^2 = \sum_{i>k} \sigma_i^2$.</li>
+            <li><code>align_signs(components, reference)</code> — uzgadnia znaki wierszy przed porównaniem ze <code>scikit-learn</code>.</li>
+            <li><code>n_components_for(variances, threshold)</code> — znajduje najmniejsze $k$ dla progu np. 90% lub 95% wariancji.</li>
+            <li><code>denoise(X_fit, X, k)</code> — uczy PCA na <code>X_fit</code> (train) i odszumia <code>X</code> (val/test) przez rzut i rekonstrukcję z $k$ składowych.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 6: Sprawdź, czy już to czujesz (pytania 3, 4, 5 — razem 5 pytań w sesji) -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz</h2>
+        <p>
+          Dwa pierwsze sprawdzenia masz już za sobą w trakcie czytania — poniżej trzy kolejne (zadanie rachunkowe na małych liczbach, pułapka odszumiania oraz test na wyciek danych).
+        </p>
+
+        <!-- Pytanie 3 (otwarte z podpowiedzią i odpowiedzią) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 3 z 5 • Policz na palcach</span>
+          <p class="check-question">
+            Po wyśrodkowaniu pewnej tabeli danych i policzeniu SVD otrzymałeś trzy wartości osobliwe: $\sigma_1 = 10$, $\sigma_2 = 4$, $\sigma_3 = 3$. Postanawiasz skompresować dane, zostawiając tylko <strong>jedną</strong> składową główną ($k = 1$).
+            <br />a) Jaki procent całkowitej wariancji wyjaśnia PC1?
+            <br />b) Ile wynosi dokładny kwadrat błędu rekonstrukcji $\|X - \hat X_1\|_F^2$?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-3" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-3" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-3">
+            Najpierw podnieś wszystkie trzy wartości osobliwe do kwadratu ($\sigma_1^2, \sigma_2^2, \sigma_3^2$) i dodaj je do siebie. Udział PC1 to $\sigma_1^2 / (\sigma_1^2 + \sigma_2^2 + \sigma_3^2)$, a błąd rekonstrukcji to suma kwadratów <strong>odrzuconych</strong> wartości ($\sigma_2^2 + \sigma_3^2$).
+          </div>
+          <div class="reveal-panel" id="ans-3">
+            <strong>Krok 1:</strong> Kwadraty wartości osobliwych: $\sigma_1^2 = 100$, $\sigma_2^2 = 16$, $\sigma_3^2 = 9$. Ich łączna suma wynosi $100 + 16 + 9 = 125$.<br />
+            <strong>a) Wariancja wyjaśniona przez PC1:</strong> $\dfrac{100}{125} = \dfrac{4}{5} = \mathbf{80\%}$.<br />
+            <strong>b) Błąd rekonstrukcji $\|X - \hat X_1\|_F^2$:</strong> równy dokładnie sumie kwadratów odrzuconych wartości osobliwych, czyli $\sigma_2^2 + \sigma_3^2 = 16 + 9 = \mathbf{25}$ (co stanowi dokładnie brakujące $20\%$ całkowitej wariancji!).
+          </div>
+        </div>
+
+        <!-- Pytanie 4 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 4 z 5 • Odszumianie i krzywa U</span>
+          <p class="check-question">
+            Odszumiasz zaszumione obrazy cyfr $8 \times 8$ (64 piksele) metodą PCA i sprawdzasz błąd wobec czystych obrazów. Co się stanie, jeśli zachowasz wszystkie $k = 64$ składowe główne?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Niestety nie! Więcej składowych zmniejsza błąd wobec ZASZUMIONEGO wejścia, ale przywraca z powrotem cały szum — więc obraz staje się gorszy wobec czystego wzorca.">A) Obraz będzie idealnie odszumiony, bo im więcej składowych, tym zawsze lepiej.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! Przy k = 64 nic nie odrzucasz, więc rekonstrukcja odtwarza dokładnie zaszumiony obrazek wejściowy (w HW02 jest na to nawet osobny test sprawdzający np.allclose!). Aby usunąć szum, musisz obciąć ogon słabych składowych w okolicach optimum k*.">B) Nie usuniesz ani odrobiny szumu — rekonstrukcja odda po prostu nietknięty, zaszumiony obraz wejściowy.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Rozmazanie (utrata szczegółów) zdarza się po lewej stronie krzywej U, czyli dla ZA MAŁEGO k (np. k = 1 lub k = 2), nie dla k = 64.">C) Cyfra zamieni się w jedną rozmytą szarą plamę.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 5 (otwarte — wyciek danych) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 z 5 • Detektyw wycieku danych</span>
+          <p class="check-question">
+            Kolega robi zadanie <code>HW02</code> i napisał taki plan eksperymentu:
+            <em>„Najpierw zrobię <code>pca_fit</code> na całym zbiorze 1797 zaszumionych obrazków, żeby mieć lepsze składowe. Potem podzielę dane na uczące i testowe, i sprawdzę dla jakiego $k \in \{5, 10, 15, 20, 30, 40\}$ klasyfikator 1-NN daje najwyższy wynik na zbiorze testowym — i ten wynik wpiszę do raportu.”</em>
+            <br />Wskaż <strong>dwa błędy wycieku danych</strong> i powiedz, jak poprawnie przeprowadzić ten eksperyment.
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-5">
+            Pomyśl o dwóch rzeczach: (1) skąd wzięły się średnia $\mu$ i kierunki $V^\top$, oraz (2) ilu zbiorów potrzebujemy, gdy jednocześnie dobieramy hiperparametr $k$ i chcemy uczciwie ocenić końcowy model.
+          </div>
+          <div class="reveal-panel" id="ans-5">
+            <strong>Błąd 1 (wyciek w PCA):</strong> Obliczenie <code>pca_fit</code> przed podziałem sprawia, że średnia $\mu$ i osie główne $V^\top$ „podglądały” obrazki testowe. <strong>Poprawka:</strong> najpierw dzielimy dane, a <code>pca_fit</code> wywołujemy <em>wyłącznie</em> na zbiorze uczącym (<code>X_train</code>).<br />
+            <strong>Błąd 2 (dobór $k$ na zbiorze testowym):</strong> Liczba składowych $k$ to hiperparametr — wybierając $k^*$ pod najlepszy wynik na <code>test</code>, dopasowujemy się do egzaminu końcowego i sztucznie zawyżamy ocenę. <strong>Poprawka:</strong> dzielimy dane na <strong>trzy części</strong> (uczącą, walidacyjną i testową); najlepsze $k^*$ wybieramy na części <strong>walidacyjnej</strong>, a na części <strong>testowej</strong> mierzymy dokładność dokładnie raz na samym końcu.
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 7: Słowniczek i ściągawka -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>PCA (Analiza głównych składowych)</strong></td>
+              <td>Szukanie najlepszego „kąta aparatu” — prostopadłych osi, wzdłuż których chmura danych jest najbardziej rozciągnięta.</td>
+              <td><code>pca_fit</code>, <code>PCA</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wyśrodkowanie danych</strong></td>
+              <td>Odjęcie średniej każdej kolumny, aby środek ciężkości chmury znalazł się dokładnie w punkcie $(0, \dots, 0)$.</td>
+              <td>$X_c = X - \mu$</td>
+            </tr>
+            <tr>
+              <td><strong>Składowa główna (PC1, PC2, …)</strong></td>
+              <td>Kierunek osi (jednostkowy wektor, kąt $90^\circ$ między osiami) — wiersze macierzy $V^\top$ z SVD danych wyśrodkowanych.</td>
+              <td>$v_1, v_2, \dots, v_k$</td>
+            </tr>
+            <tr>
+              <td><strong>Współrzędne / rzut (kompresja)</strong></td>
+              <td>Położenie „cieni” naszych punktów na wybranych $k$ osiach głównych — krótszy zapis każdego przykładu.</td>
+              <td>$Z = X_c V_k \in \mathbb{R}^{n \times k}$</td>
+            </tr>
+            <tr>
+              <td><strong>Rekonstrukcja</strong></td>
+              <td>Powrót ze skompresowanych $k$ liczb z powrotem do oryginalnych $d$ cech (np. pikseli) + dodanie średniej $\mu$.</td>
+              <td>$\hat X_k = \mu + Z V_k^\top$</td>
+            </tr>
+            <tr>
+              <td><strong>Wariancja wyjaśniona</strong></td>
+              <td>Jaki procent całego rozrzutu danych zatrzymuje pojedyncza oś lub pierwsze $k$ osi razem.</td>
+              <td>$\sigma_i^2 / \sum_j \sigma_j^2$</td>
+            </tr>
+            <tr>
+              <td><strong>Tożsamość błędu rekonstrukcji</strong></td>
+              <td>Łączny kwadrat błędu po kompresji do $k$ składowych jest dokładnie równy sumie kwadratów odrzuconych wartości osobliwych.</td>
+              <td>$\|X - \hat X_k\|_F^2 = \sum_{i>k}\sigma_i^2$</td>
+            </tr>
+            <tr>
+              <td><strong>Arbitralność znaku składowych</strong></td>
+              <td>Wektor $v_i$ i $-v_i$ opisują tę samą oś, więc różne biblioteki mogą mieć przeciwne znaki; przed porównaniem uzgadniamy je.</td>
+              <td><code>align_signs</code></td>
+            </tr>
+            <tr>
+              <td><strong>Odszumianie przez PCA</strong></td>
+              <td>Obcięcie słabych składowych (gdzie siedzi głównie losowy szum) i rekonstrukcja z optymalnej liczby $k^*$ pierwszych osi.</td>
+              <td>krzywa U, <code>denoise</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wyciek danych (Data Leakage)</strong></td>
+              <td>„Podglądanie” danych testowych przy liczeniu $\mu$, $V^\top$ lub wyborze hiperparametru $k$ — sztucznie zawyża wynik.</td>
+              <td><code>fit</code> tylko na <code>train</code>!</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 12!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli którykolwiek krok (SVD, znak składowych, odszumianie albo kod z HW02) wciąż jest mętny — zapytaj mnie w czacie, wytłumaczę jeszcze prościej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_11.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 11: Modele liniowe w praktyce: QR, przeuczenie, Ridge i klasyfikacja</strong>
+        </a>
+        <a class="nav-next" href="sesja_13.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 13: Góry i mapy poziomic: pochodne cząstkowe, gradient i Jacobian</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    /* Interaktywny widget Sesji 12: Znajdź najlepszą oś PC1! */
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("pca-canvas");
+      var slider = document.getElementById("pca-angle-slider");
+      var angleLabel = document.getElementById("pca-angle-val");
+      var readout = document.getElementById("pca-readout");
+      var btnBest = document.getElementById("pca-btn-best");
+      var btnWorst = document.getElementById("pca-btn-worst");
+      if (!canvas || !slider || !readout) return;
+
+      var ctx = canvas.getContext("2d");
+
+      // Deterministyczna, czytelna chmura 30 punktów w 2D (wyśrodkowana dokładnie na (0, 0))
+      var rawPts = [
+        [-3.4, -2.5], [-3.0, -1.6], [-2.7, -2.2], [-2.3, -1.1], [-2.1, -1.9],
+        [-1.8, -0.7], [-1.6, -1.5], [-1.4, -0.4], [-1.2, -1.2], [-0.9, -0.1],
+        [-0.7, -1.0], [-0.5,  0.3], [-0.4, -0.7], [-0.2,  0.5], [ 0.0, -0.5],
+        [ 0.2,  0.7], [ 0.4, -0.3], [ 0.6,  0.9], [ 0.7, -0.1], [ 1.0,  1.2],
+        [ 1.1,  0.2], [ 1.4,  1.5], [ 1.5,  0.5], [ 1.8,  1.7], [ 1.9,  0.8],
+        [ 2.2,  1.9], [ 2.4,  1.1], [ 2.8,  2.3], [ 3.0,  1.6], [ 3.5,  2.4]
+      ];
+
+      // Dokładne wyśrodkowanie
+      var mx = 0, my = 0;
+      for (var i = 0; i < rawPts.length; i++) {
+        mx += rawPts[i][0];
+        my += rawPts[i][1];
+      }
+      mx /= rawPts.length;
+      my /= rawPts.length;
+
+      var pts = rawPts.map(function (p) {
+        return [p[0] - mx, p[1] - my];
+      });
+
+      // Oblicz dokładną macierz Xc^T Xc (2x2), całkowitą sumę kwadratów oraz prawdziwy kąt PC1
+      var sxx = 0, syy = 0, sxy = 0;
+      for (var j = 0; j < pts.length; j++) {
+        sxx += pts[j][0] * pts[j][0];
+        syy += pts[j][1] * pts[j][1];
+        sxy += pts[j][0] * pts[j][1];
+      }
+      var totalEnergy = sxx + syy; // = sigma_1^2 + sigma_2^2
+      // Wzór na kąt pierwszego wektora własnego macierzy 2x2: 0.5 * atan2(2*sxy, sxx - syy)
+      var trueRad = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+      var trueDeg = (trueRad * 180) / Math.PI;
+      if (trueDeg < 0) trueDeg += 180;
+      var bestDegInt = Math.round(trueDeg);
+      var worstDegInt = (bestDegInt + 90) % 180;
+
+      function angleDiffMod180(a, b) {
+        var d = Math.abs(a - b) % 180;
+        return d > 90 ? 180 - d : d;
+      }
+
+      function draw(deg) {
+        var W = canvas.width;
+        var H = canvas.height;
+        var cx = W * 0.5;
+        var cy = H * 0.52;
+        var scale = 54; // piksele na jednostkę
+
+        function toScreen(x, y) {
+          return [cx + x * scale, cy - y * scale];
+        }
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Siatka pomocnicza
+        ctx.strokeStyle = "#f1f5f9";
+        ctx.lineWidth = 1;
+        for (var gx = -5; gx <= 5; gx++) {
+          var sx = cx + gx * scale;
+          ctx.beginPath();
+          ctx.moveTo(sx, 14);
+          ctx.lineTo(sx, H - 14);
+          ctx.stroke();
+        }
+        for (var gy = -3; gy <= 3; gy++) {
+          var sy = cy - gy * scale;
+          ctx.beginPath();
+          ctx.moveTo(14, sy);
+          ctx.lineTo(W - 14, sy);
+          ctx.stroke();
+        }
+
+        // Osie współrzędnych przez środek (0, 0)
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(16, cy);
+        ctx.lineTo(W - 16, cy);
+        ctx.moveTo(cx, 16);
+        ctx.lineTo(cx, H - 16);
+        ctx.stroke();
+
+        var rad = (deg * Math.PI) / 180;
+        var ux = Math.cos(rad);
+        var uy = Math.sin(rad);
+
+        var diffBest = angleDiffMod180(deg, trueDeg);
+        var isNearBest = diffBest <= 3.0;
+        var isNearWorst = angleDiffMod180(deg, (trueDeg + 90) % 180) <= 3.5;
+
+        // Policz rzuty, zachowaną wariancję i błąd rekonstrukcji
+        var keptEnergy = 0;
+        var errEnergy = 0;
+        var projections = [];
+        var maxDistIdx = 0;
+        var maxDistSq = -1;
+
+        for (var k = 0; k < pts.length; k++) {
+          var px = pts[k][0];
+          var py = pts[k][1];
+          var coord = px * ux + py * uy;
+          var qx = coord * ux;
+          var qy = coord * uy;
+          var dx = px - qx;
+          var dy = py - qy;
+          var dSq = dx * dx + dy * dy;
+
+          keptEnergy += coord * coord;
+          errEnergy += dSq;
+          projections.push([qx, qy, px, py]);
+
+          if (dSq > maxDistSq) {
+            maxDistSq = dSq;
+            maxDistIdx = k;
+          }
+        }
+
+        var keptPct = (keptEnergy / totalEnergy) * 100;
+        var lostPct = (errEnergy / totalEnergy) * 100;
+
+        // Prosta rzutowania
+        var lineLen = 5.4;
+        var pA = toScreen(-ux * lineLen, -uy * lineLen);
+        var pB = toScreen(ux * lineLen, uy * lineLen);
+
+        ctx.save();
+        ctx.strokeStyle = isNearBest ? "#16a34a" : (isNearWorst ? "#dc2626" : "#2563eb");
+        ctx.lineWidth = isNearBest ? 3.4 : 2.6;
+        ctx.beginPath();
+        ctx.moveTo(pA[0], pA[1]);
+        ctx.lineTo(pB[0], pB[1]);
+        ctx.stroke();
+        ctx.restore();
+
+        // Odcinki błędu rekonstrukcji (prostopadłe, czerwone przerywane)
+        ctx.save();
+        ctx.strokeStyle = "rgba(220, 38, 38, 0.58)";
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([4, 3]);
+        for (var m = 0; m < projections.length; m++) {
+          var sP = toScreen(projections[m][2], projections[m][3]);
+          var sQ = toScreen(projections[m][0], projections[m][1]);
+          ctx.beginPath();
+          ctx.moveTo(sP[0], sP[1]);
+          ctx.lineTo(sQ[0], sQ[1]);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Mały kwadracik kąta prostego 90° przy najbardziej oddalonym punkcie (jeśli błąd > 0.25)
+        if (maxDistSq > 0.08) {
+          var mp = projections[maxDistIdx];
+          var rx = mp[2] - mp[0];
+          var ry = mp[3] - mp[1];
+          var rLen = Math.sqrt(rx * rx + ry * ry);
+          var ex = rx / rLen;
+          var ey = ry / rLen;
+          var sz = 0.22;
+          var sq1 = toScreen(mp[0] + ux * sz, mp[1] + uy * sz);
+          var sq2 = toScreen(mp[0] + ux * sz + ex * sz, mp[1] + uy * sz + ey * sz);
+          var sq3 = toScreen(mp[0] + ex * sz, mp[1] + ey * sz);
+          ctx.strokeStyle = "#dc2626";
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(sq1[0], sq1[1]);
+          ctx.lineTo(sq2[0], sq2[1]);
+          ctx.lineTo(sq3[0], sq3[1]);
+          ctx.stroke();
+        }
+
+        // Oryginalne punkty (niebieskie)
+        for (var n = 0; n < pts.length; n++) {
+          var sp = toScreen(pts[n][0], pts[n][1]);
+          ctx.beginPath();
+          ctx.arc(sp[0], sp[1], 5.0, 0, Math.PI * 2);
+          ctx.fillStyle = "#2563eb";
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+
+        // Cienie punktów na osi (zielone)
+        for (var r = 0; r < projections.length; r++) {
+          var sq = toScreen(projections[r][0], projections[r][1]);
+          ctx.beginPath();
+          ctx.arc(sq[0], sq[1], 3.8, 0, Math.PI * 2);
+          ctx.fillStyle = isNearBest ? "#16a34a" : "#0d9488";
+          ctx.fill();
+        }
+
+        // Środek chmury (0, 0)
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(cx - 6, cy);
+        ctx.lineTo(cx + 6, cy);
+        ctx.moveTo(cx, cy - 6);
+        ctx.lineTo(cx, cy + 6);
+        ctx.stroke();
+
+        // Paski na żywo w prawym górnym rogu płótna (Zachowana vs Utracona)
+        var bx = 18, by = 16, bw = 200, bh = 12;
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(bx - 6, by - 6, bw + 12, 60);
+        ctx.strokeRect(bx - 6, by - 6, bw + 12, 60);
+
+        ctx.font = "bold 11.5px system-ui, sans-serif";
+        ctx.fillStyle = "#15803d";
+        ctx.fillText("Zachowana wariancja: " + keptPct.toFixed(1).replace(".", ",") + "%", bx, by + 8);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(bx, by + 13, bw, 8);
+        ctx.fillStyle = isNearBest ? "#16a34a" : "#2563eb";
+        ctx.fillRect(bx, by + 13, (bw * keptPct) / 100, 8);
+
+        ctx.fillStyle = "#dc2626";
+        ctx.fillText("Błąd rekonstrukcji: " + lostPct.toFixed(1).replace(".", ",") + "%", bx, by + 35);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(bx, by + 40, bw, 8);
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(bx, by + 40, (bw * lostPct) / 100, 8);
+
+        // Mini legenda w prawym dolnym rogu
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = "#475569";
+        ctx.fillText("● punkty   ● cienie na osi   --- błąd (90°)", W - 245, H - 14);
+
+        // Aktualizacja opisu tekstowego pod canvasem
+        angleLabel.textContent = deg + "°";
+        var varianceVal = keptEnergy / (pts.length - 1);
+        var statusMsg;
+        if (isNearBest) {
+          statusMsg = "🎯 <strong>TRAFIONY! Jesteś na osi PC1 (idealny kąt ≈ " + bestDegInt + "°)!</strong> Cienie są maksymalnie rozstrzelone, a czerwone odcinki błędu są najkrótsze z możliwych.";
+          readout.style.borderColor = "var(--ok)";
+          readout.style.background = "var(--ok-bg)";
+        } else if (isNearWorst) {
+          statusMsg = "📉 <strong>To najgorszy możliwy kąt (oś PC2 ≈ " + worstDegInt + "°)!</strong> Punkty zbiły się w wąski pęczek, a czerwone odcinki błędu urosły do maksimum — jak zdjęcie ryby od przodu.";
+          readout.style.borderColor = "var(--err)";
+          readout.style.background = "var(--err-bg)";
+        } else {
+          statusMsg = "🔄 Obracaj suwak w stronę <strong>" + bestDegInt + "°</strong>, aby rozciągnąć zielone cienie jeszcze szerzej i skrócić czerwone kreski błędu.";
+          readout.style.borderColor = "var(--border)";
+          readout.style.background = "var(--surface)";
+        }
+
+        readout.innerHTML =
+          "<strong>Kąt θ = " + deg + "°</strong> • " +
+          "Zachowana wariancja: <strong>" + keptPct.toFixed(1).replace(".", ",") + "%</strong> (λ = " + varianceVal.toFixed(2).replace(".", ",") + ") • " +
+          "Błąd rekonstrukcji: <strong>" + errEnergy.toFixed(1).replace(".", ",") + "</strong> (utracono " + lostPct.toFixed(1).replace(".", ",") + "%)<br />" +
+          statusMsg;
+      }
+
+      slider.addEventListener("input", function () {
+        draw(parseInt(slider.value, 10));
+      });
+
+      if (btnBest) {
+        btnBest.addEventListener("click", function () {
+          slider.value = String(bestDegInt);
+          draw(bestDegInt);
+        });
+      }
+
+      if (btnWorst) {
+        btnWorst.addEventListener("click", function () {
+          slider.value = String(worstDegInt);
+          draw(worstDegInt);
+        });
+      }
+
+      draw(parseInt(slider.value, 10));
+    })();
+  </script>
+</body>
+</html>

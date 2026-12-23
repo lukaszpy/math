@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 06: Macierze jako maszyny zginające przestrzeń — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <style>
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin: 0.75rem 0 0.4rem;
+    }
+    .preset-btn {
+      padding: 0.4rem 0.75rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .preset-btn:hover,
+    .preset-btn.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    .matrix-sliders {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(170px, 1fr));
+      gap: 0.75rem 1.2rem;
+      width: 100%;
+    }
+    .matrix-sliders label.col1 {
+      border-left: 4px solid #2563eb;
+      padding-left: 0.55rem;
+    }
+    .matrix-sliders label.col2 {
+      border-left: 4px solid #7c3aed;
+      padding-left: 0.55rem;
+    }
+    .readout-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 0.55rem;
+    }
+    .readout-pill {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.45rem 0.7rem;
+      font-size: 0.88rem;
+    }
+    .readout-pill strong {
+      display: block;
+      font-size: 1.02rem;
+      color: var(--primary);
+    }
+    .readout-pill.is-warn strong { color: #dc2626; }
+    .readout-pill.is-flip strong { color: #d97706; }
+    .readout-pill.is-ok strong { color: #16a34a; }
+    @media (max-width: 600px) {
+      .matrix-sliders { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body data-session-id="sesja_06">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#maszyna">1. Macierz to maszyna, nie tabelka</a></li>
+        <li><a href="#mnozenie">2. Dwie maszyny na taśmie: $AB$ i $A^\top$</a></li>
+        <li><a href="#rzad-jadro">3. Gdzie lądujemy i co ginie: $C(A)$, $\ker(A)$, rząd</a></li>
+        <li><a href="#odwrotna-det">4. Przycisk „Cofnij” ($A^{-1}$) i pole ($\det A$)</a></li>
+        <li><a href="#plac-zabaw">5. Plac zabaw: zgniataj siatkę na żywo</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M2 + SI</span>
+          <span>Sesja 06</span>
+          <span>•</span>
+          <span>Zakres: M2-B1, M2-B2, M2-B3, M2-B4</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 20 min</span>
+        </div>
+        <h1>Macierze jako maszyny zginające przestrzeń</h1>
+        <p class="lesson-lead">
+          Zapomnij o „nudnych tabelkach liczb” do mnożenia na kartce. Macierz to tak naprawdę
+          <strong>maszyna, która chwyta gumową siatkę i rozciąga ją, obraca albo spłaszcza</strong> —
+          i dokładnie na tej jednej zasadzie stoją warstwy sieci neuronowych.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>dlaczego <strong>kolumny macierzy</strong> to po prostu nowe adresy strzałek bazowych $e_1$ i $e_2$,</li>
+            <li>dlaczego mnożenie macierzy $AB$ to <strong>taśma dwóch maszyn jedna po drugiej</strong> (i czemu kolejność zmienia wynik: $AB \ne BA$),</li>
+            <li>co oznaczają <strong>przestrzeń kolumn $C(A)$</strong>, <strong>jądro $\ker(A)$</strong> i <strong>rząd macierzy</strong> (twierdzenie o rzędzie),</li>
+            <li>czym jest <strong>macierz odwrotna $A^{-1}$</strong> („Ctrl+Z”) i dlaczego <strong>wyznacznik $\det(A)$</strong> mierzy zmianę pola (a $\det = 0$ to spłaszczenie bez odwrotu).</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 1: B1 - Macierz jako odwzorowanie liniowe                 -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="maszyna">
+        <h2>1. Macierz to nie tabelka, tylko maszyna (M2-B1)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Macierz to <strong>przepis na przekształcenie przestrzeni</strong>: wkładasz do niej
+            jeden punkt (wektor $x$), a ona oddaje jego nowe położenie ($Ax$) — i cały sekret polega na tym,
+            że <strong>kolumny macierzy pokazują wprost, gdzie wylądowały dwie strzałki bazowe $e_1$ i $e_2$</strong>.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: gumowa siatka przypięta pinezką</div>
+          <p>
+            Wyobraź sobie płaską kratkę z zeszytu, ale wydrukowaną na <strong>elastycznym arkuszu gumy</strong>.
+            W punkcie $(0, 0)$ wbijasz pinezkę, żeby środek nie mógł uciec. Teraz łapiesz za boki arkusza:
+            możesz go równomiernie rozciągnąć, obrócić, pochylić w bok albo nawet ścisnąć na płasko.
+          </p>
+          <p>
+            Matematycy pozwalają maszynie na wszystkie takie ruchy, dopóki przestrzega dwóch prostych zasad:
+            <strong>(1) środek $(0, 0)$ zostaje przy pinezce</strong> oraz
+            <strong>(2) proste linie siatki pozostają proste i równoległe</strong> (nie wolno wyginać ich w fale ani banany).
+            Taką „grzeczną” deformację gumowej kratki nazywamy <strong>odwzorowaniem liniowym</strong>
+            (ang. <em>linear map</em>).
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s06_analogia_gumowa_siatka.png" alt="Analogia macierzy jako maszyny rozciągającej i pochylającej elastyczną gumową siatkę z kwadratu w równoległobok" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Tak działa macierz! Z lewej mamy zwykłą, prostą siatkę z dwiema strzałkami bazowymi
+            (niebieska $e_1$ w prawo i fioletowa $e_2$ w górę), które wyznaczają kwadrat o polu $1$.
+            Po przejściu przez „maszynę-macierz” cała guma równomiernie się rozciąga i pochyla — kwadrat zamienia się w równoległobok,
+            a pinezka w punkcie $(0,0)$ ani drgnie.
+          </figcaption>
+        </figure>
+
+        <h3>Wielki sekret: gdzie ukryła się instrukcja tej maszyny?</h3>
+        <p>
+          Na zwykłej siatce każdy punkt ma prosty „adres kroków”. Na przykład punkt $(3, 2)$ znaczy po prostu:
+          <em>„zrób 3 kroki po niebieskiej strzałce $e_1 = (1, 0)$ i 2 kroki po fioletowej strzałce $e_2 = (0, 1)$”</em>.
+        </p>
+        <p>
+          Ponieważ guma rozciąga się równo, po włączeniu maszyny ten sam punkt znajdzie się dokładnie tam,
+          gdzie dojdziesz, robiąc <strong>3 kroki po NOWEJ niebieskiej strzałce i 2 kroki po NOWEJ fioletowej strzałce</strong>!
+          Dlatego żeby opisać los <em>każdego</em> z nieskończenie wielu punktów na płaszczyźnie, wystarczą nam
+          tylko dwie informacje: <strong>gdzie wylądowało $e_1$</strong> i <strong>gdzie wylądowało $e_2$</strong>.
+          Te dwa nowe adresy zapisujemy pionowo obok siebie — i właśnie tak powstaje <strong>macierz</strong>!
+        </p>
+
+        <!-- Kolorowy schemat SVG inline: Sekret kolumn macierzy -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 285" role="img" aria-label="Schemat pokazujący sekret kolumn macierzy: pierwsza kolumna to obraz e1, druga to obraz e2">
+            <rect width="760" height="285" rx="12" fill="#ffffff" />
+
+            <!-- Tytuł schematu -->
+            <text x="380" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#0f172a">
+              Sekret kolumn macierzy: w kolumnach stoją nowe pozycje e₁ i e₂!
+            </text>
+
+            <!-- LEWA STRONA: Macierz M z kolorowymi kolumnami -->
+            <text x="115" y="64" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#475569">
+              Macierz M (2 × 2)
+            </text>
+
+            <!-- Nawiasy macierzy -->
+            <path d="M 54 80 L 42 80 L 42 190 L 54 190" fill="none" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round" />
+            <path d="M 176 80 L 188 80 L 188 190 L 176 190" fill="none" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round" />
+
+            <!-- Kolumna 1 (niebieska) -->
+            <rect x="58" y="84" width="52" height="102" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="2.2" />
+            <text x="84" y="122" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#1d4ed8">2</text>
+            <text x="84" y="168" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#1d4ed8">0</text>
+            <text x="84" y="210" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#2563eb">Kolumna 1</text>
+            <text x="84" y="226" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e40af">= M · e₁</text>
+
+            <!-- Kolumna 2 (fioletowa) -->
+            <rect x="120" y="84" width="52" height="102" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.2" />
+            <text x="146" y="122" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#6d28d9">1</text>
+            <text x="146" y="168" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#6d28d9">1</text>
+            <text x="146" y="210" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#7c3aed">Kolumna 2</text>
+            <text x="146" y="226" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#5b21b6">= M · e₂</text>
+
+            <!-- ŚRODEK: Dwa kafelki opisowe ze strzałkami -->
+            <defs>
+              <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+              <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed" />
+              </marker>
+            </defs>
+
+            <!-- Ramka 1 (niebieska) -->
+            <rect x="224" y="70" width="212" height="58" rx="9" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.6" />
+            <text x="238" y="92" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#1d4ed8">Strzałka e₁ = (1, 0)</text>
+            <text x="238" y="113" font-family="system-ui, sans-serif" font-size="12" fill="#1e293b">ląduje dokładnie w (2, 0)</text>
+            <path d="M 192 108 L 220 99" fill="none" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arr-blue)" />
+
+            <!-- Ramka 2 (fioletowa) -->
+            <rect x="224" y="144" width="212" height="58" rx="9" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.6" />
+            <text x="238" y="166" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#6d28d9">Strzałka e₂ = (0, 1)</text>
+            <text x="238" y="187" font-family="system-ui, sans-serif" font-size="12" fill="#1e293b">ląduje dokładnie w (1, 1)</text>
+            <path d="M 192 162 L 220 171" fill="none" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#arr-purple)" />
+
+            <!-- Strzałki do wykresu po prawej -->
+            <path d="M 438 99 L 472 135" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
+            <path d="M 438 173 L 472 155" fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-purple)" />
+
+            <!-- PRAWA STRONA: Mini układ współrzędnych z równoległobokiem -->
+            <rect x="480" y="54" width="256" height="172" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5" />
+            <!-- Siatka mini (origin w x=520, y=195, 1 jednostka = 54 px) -->
+            <g stroke="#e2e8f0" stroke-width="1">
+              <line x1="520" y1="70" x2="520" y2="215" />
+              <line x1="574" y1="70" x2="574" y2="215" />
+              <line x1="628" y1="70" x2="628" y2="215" />
+              <line x1="682" y1="70" x2="682" y2="215" />
+              <line x1="495" y1="195" x2="722" y2="195" />
+              <line x1="495" y1="141" x2="722" y2="141" />
+              <line x1="495" y1="87" x2="722" y2="87" />
+            </g>
+            <!-- Osie -->
+            <line x1="495" y1="195" x2="722" y2="195" stroke="#64748b" stroke-width="1.5" />
+            <line x1="520" y1="215" x2="520" y2="68" stroke="#64748b" stroke-width="1.5" />
+
+            <!-- Oryginalny kwadrat (przerywany) -->
+            <rect x="520" y="141" width="54" height="54" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3" />
+
+            <!-- Nowy równoległobok: (0,0)->(2,0)->(3,1)->(1,1) = (520,195), (628,195), (682,141), (574,141) -->
+            <polygon points="520,195 628,195 682,141 574,141" fill="#dcfce7" fill-opacity="0.85" stroke="#16a34a" stroke-width="2" />
+            <text x="605" y="173" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#166534">Nowa kratka</text>
+
+            <!-- Wektor Me1 = (2, 0) -->
+            <line x1="520" y1="195" x2="624" y2="195" stroke="#2563eb" stroke-width="3.4" marker-end="url(#arr-blue)" />
+            <text x="635" y="212" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#1d4ed8">Me₁ = (2, 0)</text>
+
+            <!-- Wektor Me2 = (1, 1) -->
+            <line x1="520" y1="195" x2="571" y2="144" stroke="#7c3aed" stroke-width="3.4" marker-end="url(#arr-purple)" />
+            <text x="585" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#6d28d9">Me₂ = (1, 1)</text>
+
+            <!-- Pinezka w (0,0) -->
+            <circle cx="520" cy="195" r="4.5" fill="#0f172a" />
+
+            <!-- Dolny pasek z głównym wnioskiem -->
+            <rect x="28" y="242" width="704" height="32" rx="8" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1.3" />
+            <text x="380" y="263" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#0369a1">
+              Wniosek: dla dowolnego wektora x = (x₁, x₂) wynik to po prostu  x₁ · (Kolumna 1) + x₂ · (Kolumna 2)!
+            </text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Gdy patrzysz na dowolną macierz $2\times 2$, nie czytaj jej jako czterech losowych liczb.
+            Czytaj ją <strong>pionowo, kolumna po kolumnie</strong>: pierwsza kolumna mówi, dokąd powędrowało $e_1$,
+            a druga — dokąd powędrowało $e_2$.
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki</div>
+          <div class="formula-display">
+            $$A x = x_1 \cdot (A e_1) + x_2 \cdot (A e_2) \qquad \text{oraz} \qquad f(\alpha u + \beta v) = \alpha f(u) + \beta f(v)$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Zamiast uczyć się na pamięć mnożenia „wiersz razy kolumna”,
+            pomyśl, że współrzędne wektora $x$ to po prostu <strong>proporcje z przepisu</strong>:
+            weź $x_1$ razy pierwszą kolumnę macierzy i dodaj $x_2$ razy drugą kolumnę.
+            A drugi wzór mówi tylko tyle: wszystko jedno, czy najpierw wymieszasz dwa wektory, a potem wrzucisz je do maszyny,
+            czy najpierw przepuścisz je osobno, a potem wymieszasz w tych samych proporcjach — wynik będzie identyczny.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$A \in \mathbb{R}^{m \times n}$</strong> — macierz-maszyna o $m$ wierszach (wymiar wyjścia) i $n$ kolumnach (wymiar wejścia)</div>
+            <div class="symbol-chip"><strong>$e_1, e_2$</strong> — bazowe strzałki jednostkowe $(1, 0)$ i $(0, 1)$ przed deformacją</div>
+            <div class="symbol-chip"><strong>$A e_j$</strong> — $j$-ta kolumna macierzy $A$, czyli nowe położenie strzałki $e_j$</div>
+            <div class="symbol-chip"><strong>$Ax$</strong> — obraz wektora $x$, czyli miejsce, gdzie punkt $x$ wylądował po przekształceniu</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (małe liczby)</div>
+          <p>
+            Weźmy macierz z naszego kursu: $M = \begin{bmatrix} 2 & 1 \\ 0 & 1 \end{bmatrix}$ oraz punkt $x = \begin{bmatrix} 3 \\ 2 \end{bmatrix}$.
+            Gdzie wyląduje punkt $(3, 2)$?
+          </p>
+          <ol>
+            <li>Czytamy przepis z $x$: weź <strong>3 razy</strong> pierwszą kolumnę i <strong>2 razy</strong> drugą kolumnę.</li>
+            <li>Podstawiamy kolumny $M$:
+              $$M x = 3 \cdot \begin{bmatrix} 2 \\ 0 \end{bmatrix} + 2 \cdot \begin{bmatrix} 1 \\ 1 \end{bmatrix} = \begin{bmatrix} 6 \\ 0 \end{bmatrix} + \begin{bmatrix} 2 \\ 2 \end{bmatrix} = \begin{bmatrix} 8 \\ 2 \end{bmatrix}.$$
+            </li>
+            <li>Sprawdzenie „wiersz razy kolumna”: górny wiersz $2\cdot 3 + 1\cdot 2 = 8$, dolny wiersz $0\cdot 3 + 1\cdot 2 = 2$. Wychodzi dokładnie $(8, 2)$, ale myślenie kolumnami od razu pokazuje <em>geometrię</em>!</li>
+          </ol>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Mały haczyk: a co z przesunięciem $+ b$?</div>
+          <p>
+            W sieciach neuronowych często widzisz wzór $x \mapsto Ax + b$ (z dodanym wektorem przesunięcia $b \ne 0$).
+            Czy to nadal odwzorowanie liniowe? <strong>Nie!</strong> Bo jak wrzucisz zero ($x = 0$), to zamiast zostać przy pinezce w $(0,0)$,
+            wynik odskakuje w punkt $b$. Matematycy nazywają to <strong>odwzorowaniem afinicznym</strong> (ang. <em>affine map</em>).
+          </p>
+          <p>
+            Jest jednak sprytny trik: wystarczy dopisać do wektora $x$ sztuczną liczbę $1$ na końcu, czyli $(x, 1)$, a do macierzy $A$
+            dokleić kolumnę $b$. Wtedy $Ax + b$ staje się zwykłym mnożeniem macierzy! Dokładnie dlatego w regresji liniowej (`lab04`)
+            dopisuje się do tabeli danych kolumnę samych jedynek.
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach?</div>
+          <p>
+            Każda warstwa liniowa w sieci neuronowej bierze wektor cech (np. piksele zdjęcia) i przepuszcza go przez macierz wag
+            (<code>M @ x</code> w NumPy, albo <code>X @ A.T + b</code> w projekcie <code>lab04</code>).
+            Uczenie sieci polega na kręceniu liczbami w macierzy $A$ tak długo, aż gumowa przestrzeń wygnie się w taki sposób,
+            że punkty z różnych klas (np. „spam” i „nie-spam”) da się łatwo rozdzielić prostą kreską!
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 2: B2 - Iloczyn macierzy i transpozycja                   -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="mnozenie">
+        <h2>2. Dwie maszyny na taśmie: mnożenie $AB$ i transpozycja $A^\top$ (M2-B2)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Mnożenie macierzy $AB$ oznacza <strong>ustawienie dwóch maszyn jedna za drugą na taśmie produkcyjnej</strong>:
+            wektor $x$ wpada najpierw do maszyny $B$, a potem do maszyny $A$. Dlatego kolejność ma ogromne znaczenie ($AB \ne BA$).
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: najpierw skarpetki, potem buty!</div>
+          <p>
+            Rano wykonujesz na swojej stopie dwie operacje: najpierw zakładasz <strong>skarpetki ($B$)</strong>,
+            a na to zakładasz <strong>buty ($A$)</strong>. Zapisujemy to jako $A(B(\text{stopa})) = (AB)\,\text{stopa}$.
+            Zauważ, że <strong>pierwsza działa operacja stojąca bliżej stopy (po prawej!)</strong>.
+          </p>
+          <p>
+            Spróbuj zamienić kolejność i najpierw założyć buty ($A$), a na wierzch naciągnąć skarpetki ($B$).
+            Efekt $BA$ jest kompletnie inny — i równie absurdalnie potrafią różnić się wyniki mnożenia macierzy w odwrotnej kolejności!
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s06_wykres_kolejnosc_zlozenia.png" alt="Porównanie dwóch kolejności przekształceń: najpierw ścinanie M potem obrót R daje inny kształt niż najpierw obrót R potem ścinanie M" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Te same dwie maszyny z naszego kursu: ścinanie+rozciąganie $M = \begin{bmatrix}2 & 1\\ 0 & 1\end{bmatrix}$
+            oraz obrót o $90^\circ$ przeciwnie do wskazówek zegara $R = \begin{bmatrix}0 & -1\\ 1 & 0\end{bmatrix}$.
+            Po lewej (najpierw $M$, potem $R$) narożnik $(1,1)$ ląduje wysoko w $(-1, 3)$, a figura jest wysoka i wąska.
+            Po prawej (najpierw $R$, potem $M$) ten sam narożnik kończy w $(-1, 1)$, a figura jest szeroka i płaska.
+            Wniosek: <strong>$RM \ne MR$</strong>!
+          </figcaption>
+        </figure>
+
+        <h3>Dlaczego wymiary muszą do siebie pasować jak wtyczka i gniazdko?</h3>
+        <p>
+          Jeśli maszyna $B$ bierze wektor o $p$ liczbach i wypuszcza wektor o $n$ liczbach (więc ma rozmiar $n \times p$),
+          to następna maszyna $A$ <strong>musi przyjmować na wejściu dokładnie $n$ liczb</strong> (więc musi mieć $n$ kolumn, rozmiar $m \times n$).
+          Środkowe wymiary muszą być identyczne: $(m \times \mathbf{n}) \cdot (\mathbf{n} \times p) = (m \times p)$.
+          Cała taśma ma więc rozmiar „wejście pierwszej na wyjście ostatniej”.
+        </p>
+
+        <h3>A co robi transpozycja $A^\top$?</h3>
+        <p>
+          <strong>Transpozycja</strong> (ang. <em>transpose</em>) to po prostu <strong>przewrócenie tabelki na bok</strong>:
+          wiersze stają się kolumnami, a kolumny wierszami (jakbyś odbił macierz wzdłuż głównej przekątnej).
+          Ma jedną genialną własność, gdy stosujesz ją do iloczynu dwóch macierzy: <strong>odwraca ich kolejność!</strong>
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzory na kawałki</div>
+          <div class="formula-display">
+            $$(AB)_{ij} = \sum_{k} A_{ik} B_{kj} \qquad \text{oraz} \qquad (AB)^\top = B^\top A^\top$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong>
+            Liczba w $i$-tym wierszu i $j$-tej kolumnie iloczynu $AB$ to iloczyn skalarny $i$-tego wiersza z $A$ i $j$-tej kolumny z $B$.
+            A drugi wzór zapamiętasz tą samą analogią do ubierania: skoro rano założyłeś skarpetki ($B$), a potem buty ($A$),
+            to wieczorem rozbierasz się <strong>w odwrotnej kolejności</strong> — najpierw zdejmujesz buty ($A$), a dopiero potem skarpetki ($B$)!
+            Stąd $(AB)^\top = B^\top A^\top$.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$AB$</strong> — jedna „złożona” maszyna, która robi dokładnie to samo co najpierw $B$, a potem $A$</div>
+            <div class="symbol-chip"><strong>$A^\top$</strong> — macierz transponowana: wiersz numer $i$ stał się kolumną numer $i$, czyli $(A^\top)_{ij} = A_{ji}$</div>
+            <div class="symbol-chip"><strong>$u^\top v$</strong> — macierzowy zapis iloczynu skalarnego z Sesji 05 (wiersz razy kolumna daje jedną liczbę!)</div>
+            <div class="symbol-chip"><strong>$(AB)C = A(BC)$</strong> — łączność: kolejności NIE wolno zamieniać, ale nawiasy MOŻNA przestawiać dowolnie</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (przykład z kursu B2)</div>
+          <p>
+            Mamy $M = \begin{bmatrix} 2 & 1 \\ 0 & 1 \end{bmatrix}$, obrót $R = \begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix}$
+            i wektor $u = \begin{bmatrix} 3 \\ -4 \end{bmatrix}$. Policzmy obie drogi!
+          </p>
+          <ol>
+            <li><strong>Droga 1 — najpierw $M$, potem $R$:</strong>
+              $Mu = \begin{bmatrix} 2\cdot 3 + 1\cdot(-4) \\ 0\cdot 3 + 1\cdot(-4) \end{bmatrix} = \begin{bmatrix} 2 \\ -4 \end{bmatrix}$.
+              Teraz obrót $R$ (zamienia współrzędne i pierwszą bierze z minusem):
+              $R(Mu) = \begin{bmatrix} -(-4) \\ 2 \end{bmatrix} = \begin{bmatrix} 4 \\ 2 \end{bmatrix}$.
+            </li>
+            <li><strong>Droga 2 — najpierw $R$, potem $M$:</strong>
+              $Ru = \begin{bmatrix} -(-4) \\ 3 \end{bmatrix} = \begin{bmatrix} 4 \\ 3 \end{bmatrix}$.
+              Teraz $M$:
+              $M(Ru) = \begin{bmatrix} 2\cdot 4 + 1\cdot 3 \\ 0\cdot 4 + 1\cdot 3 \end{bmatrix} = \begin{bmatrix} 11 \\ 3 \end{bmatrix}$.
+            </li>
+          </ol>
+          <p>
+            Widzisz różnicę? $(4, 2)$ to zupełnie inny punkt niż $(11, 3)$!
+            Z kolei $(RM)u$ i $R(Mu)$ dają <strong>dokładnie to samo $(4, 2)$</strong> (to właśnie łączność).
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Pułapka w NumPy: <code>A @ B</code> kontra <code>A * B</code></div>
+          <p>
+            W Pythonie (NumPy) początkujący bardzo często mylą dwa znaki:
+          </p>
+          <ul>
+            <li><code>A @ B</code> — prawdziwe <strong>mnożenie macierzy</strong> (złożenie dwóch maszyn!).</li>
+            <li><code>A * B</code> — mnożenie „element po elemencie” (tzw. <em>iloczyn Hadamarda</em>), które tylko mnoży liczby stojące na tych samych polach tabelki. Do składania przekształceń ZAWSZE używaj małpy <code>@</code>!</li>
+          </ul>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Magiczna sztuczka z AI: po co w labach piszemy <code>X @ A.T</code>?</div>
+          <p>
+            W tabeli danych <code>X</code> (np. 10 000 zdjęć albo klientów) każdy pojedynczy przykład $x_i$ leży wygodnie
+            jako <strong>wiersz</strong>, czyli $x_i^\top$. Gdybyś chciał przekształcić wszystkie przykłady maszyną $A$,
+            musiałbyś pisać wolną pętlę <code>for</code> i liczyć <code>A @ x_i</code> 10 000 razy.
+          </p>
+          <p>
+            Ale spójrz na wzór na transpozycję iloczynu:
+            $$(A x_i)^\top = x_i^\top A^\top.$$
+            To znaczy, że jeśli zamiast mnożyć kolumnę z lewej przez $A$, pomnożysz <strong>całą tabelę wierszy <code>X</code> z prawej przez <code>A.T</code></strong>,
+            to jedno błyskawiczne wywołanie <code>X @ A.T</code> przekształci wszystkie 10 000 przykładów naraz!
+            Dokładnie tak działa <code>X @ A.T + b</code> w projekcie <code>lab04</code> i w bibliotekach typu PyTorch.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 3: B3 - Przestrzeń kolumn, jądro, rząd                    -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="rzad-jadro">
+        <h2>3. Gdzie można wylądować i co ginie: $C(A)$, $\ker(A)$ i rząd (M2-B3)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Gdy maszyna działa na przestrzeń, <strong>przestrzeń kolumn $C(A)$</strong> to mapa wszystkich miejsc, gdzie w ogóle da się wylądować,
+            <strong>rząd macierzy</strong> liczy, ile wymiarów przetrwało, a <strong>jądro $\ker(A)$</strong> zbiera wszystkie wektory,
+            które maszyna zmiażdżyła w punkt zero $(0, 0)$.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: projektor rzucający cień pokoju 3D na płaską ścianę 2D</div>
+          <p>
+            Wyobraź sobie pokój w 3D (szerokość, wysokość, głębokość) i silną lampę, która rzuca cienie wszystkiego na płaską ścianę:
+          </p>
+          <ul>
+            <li><strong>Gdzie mogą wylądować cienie?</strong> Tylko na płaskiej ścianie (2 wymiary). To jest <strong>przestrzeń kolumn $C(A)$</strong> (zwana też <em>obrazem</em> maszyny). Ponieważ ściana ma 2 wymiary, <strong>rząd macierzy = 2</strong> (przetrwały 2 wymiary!).</li>
+            <li><strong>Co zostaje zmiażdżone w jeden punkt?</strong> Cała linia promienia światła biegnąca w głąb pokoju! Nieważne, czy mucha lata metr od ściany, czy trzy metry od ściany — jeśli jest na tym samym promieniu, rzuca cień dokładnie w $(0, 0)$. Ten „spłaszczony” 1 wymiar to <strong>jądro $\ker(A)$</strong> (w materiałach kursu zapisywane też jako $N(A)$, od ang. <em>null space</em>).</li>
+          </ul>
+          <p>
+            Sprawdź bilans wymiarów: <strong>2 wymiary przetrwały na ścianie + 1 wymiar został spłaszczony = 3 wymiary pokoju na starcie</strong>.
+            Nic we wszechświecie nie ginie bez śladu!
+          </p>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: macierz „zgniatacz” z kursu</div>
+          <p>
+            Spójrz na macierz $P = \begin{bmatrix} 1 & 2 \\ 2 & 4 \end{bmatrix}$ z punktu B3. Co ona robi z całą płaszczyzną 2D?
+          </p>
+          <ol>
+            <li><strong>Spójrz na jej kolumny:</strong> pierwsza to $(1, 2)$, a druga to $(2, 4)$. Chwila! Druga kolumna to po prostu
+              $2 \times$ pierwsza! Obie strzałki leżą na <strong>dokładnie tej samej prostej</strong>.</li>
+            <li><strong>Gdzie wyląduje dowolny punkt $(x_1, x_2)$?</strong>
+              $$P \begin{bmatrix} x_1 \\ x_2 \end{bmatrix} = x_1 \begin{bmatrix} 1 \\ 2 \end{bmatrix} + x_2 \begin{bmatrix} 2 \\ 4 \end{bmatrix} = (x_1 + 2x_2) \begin{bmatrix} 1 \\ 2 \end{bmatrix}.$$
+              Nieważne, jakie liczby podstawisz — wynik ZAWSZE jest wielokrotnością $(1, 2)$!
+              Cała dwuwymiarowa kartka została zgnieciona na <strong>jedną prostą</strong>.
+              Czyli przestrzeń kolumn $C(P)$ to prosta przez $(1, 2)$, a <strong>rząd $\operatorname{rank}(P) = 1$</strong> (przetrwał tylko 1 wymiar!).</li>
+            <li><strong>Które punkty zostają zmiażdżone w $(0, 0)$?</strong> Wystarczy, że $x_1 + 2x_2 = 0$, np. wektor $k = (2, -1)$:
+              $$P \begin{bmatrix} 2 \\ -1 \end{bmatrix} = 2\begin{bmatrix} 1 \\ 2 \end{bmatrix} - 1\begin{bmatrix} 2 \\ 4 \end{bmatrix} = \begin{bmatrix} 0 \\ 0 \end{bmatrix}.$$
+              Każda wielokrotność $(2, -1)$ ginie w zerze! Jądro $\ker(P)$ (czyli $N(P)$) to prosta o wymiarze $1$.</li>
+            <li><strong>Sprawdźmy bilans:</strong> $\text{rząd }(1) + \text{wymiar jądra }(1) = 2\text{ (liczba kolumn na starcie)}$. Zgadza się co do joty!</li>
+          </ol>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Twierdzenie o rzędzie (bilans wymiarów)</div>
+          <div class="formula-display">
+            $$\operatorname{rank}(A) + \dim \ker(A) = n \qquad (\text{w kursie także: } \operatorname{rank} A + \dim N(A) = n)$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Liczba wymiarów, które <em>przetrwały</em> po przejściu przez maszynę,
+            plus liczba wymiarów, które zostały <em>zgniecione do zera</em>, zawsze równa się liczbie wymiarów na wejściu (czyli liczbie kolumn $n$).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$C(A)$</strong> — przestrzeń kolumn (wszystkie możliwe wyniki $Ax$, czyli „gdzie da się wylądować”)</div>
+            <div class="symbol-chip"><strong>$\ker(A) = N(A)$</strong> — jądro macierzy (wszystkie wektory $x$, dla których $Ax = 0$)</div>
+            <div class="symbol-chip"><strong>$\operatorname{rank}(A)$</strong> — rząd macierzy = wymiar $C(A)$ = ile niezależnych kierunków przetrwało (zawsze $\le \min(m, n)$)</div>
+            <div class="symbol-chip"><strong>$n$</strong> — liczba kolumn macierzy $A$ (wymiar przestrzeni wejściowej $\mathbb{R}^n$)</div>
+          </div>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dlaczego niezerowe jądro psuje jednoznaczność?</div>
+          <p>
+            Jeśli w jądrze siedzi jakiś niezerowy wektor $k$ (czyli $Pk = 0$), to dodanie dowolnej jego wielokrotności w ogóle nie zmienia wyniku:
+            $$P(x + t k) = Px + t \underbrace{Pk}_{=0} = Px.$$
+            Oznacza to, że <strong>nieskończenie wiele różnych wektorów na wejściu daje dokładnie ten sam wynik na wyjściu</strong>!
+            To tak jak dwie muchy na tym samym promieniu projektora — patrząc tylko na cień na ścianie, nie zgadniesz już, która była bliżej lampy.
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach?</div>
+          <p>
+            W uczeniu maszynowym tabela cech <code>X</code> często ma zduplikowane informacje (np. kolumna „temperatura w °C” i druga „temperatura w °F”,
+            albo „wiek” i „rok urodzenia”). Wtedy jedna kolumna zależy od drugiej, <strong>rząd macierzy spada</strong> i pojawia się niezerowe jądro —
+            regresja liniowa nie ma jednego rozwiązania, bo może dowolnie przesuwać wagi między zduplikowanymi cechami!
+            W NumPy sprawdzamy to jedną linijką: <code>np.linalg.matrix_rank(A)</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 4: B4 - Macierz odwrotna i wyznacznik                     -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="odwrotna-det">
+        <h2>4. Przycisk „Cofnij” ($A^{-1}$) i powiększenie pola ($\det A$) (M2-B4)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Macierz odwrotna $A^{-1}$</strong> to przycisk <strong>Ctrl+Z</strong>, który cofa deformację z powrotem na start,
+            a <strong>wyznacznik $\det(A)$</strong> to liczba mówiąca, <strong>ile razy powiększyło się pole kwadratu jednostkowego</strong>
+            — gdy pole spada do $0$, wszystko zostało zgniecione na naleśnik i przycisk „Cofnij” nie istnieje!
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: rozciąganie gumy kontra zgniecenie na naleśnik</div>
+          <p>
+            Jeśli rozciągnąłeś gumowy kwadrat $1 \times 1$ w równoległobok o polu $2$, to każdemu punktowi na starcie odpowiada dokładnie jeden punkt po rozciągnięciu.
+            Wystarczy puścić film od tyłu — istnieje maszyna cofająca $A^{-1}$, która zmniejszy pole z powrotem $2$ razy (jej wyznacznik to $\frac{1}{2}$).
+          </p>
+          <p>
+            Ale co, jeśli zgniotłeś całą płaszczyznę 2D w <strong>cienką jak włos prostą linię</strong> (jak nasza macierz $P$ przed chwilą)?
+            Pole kwadratu spadło do <strong>zera</strong>! Tysiące punktów z różnych miejsc skleiły się w jeden. Żadna maszyna na świecie nie potrafi
+            rozkleić takiego naleśnika z powrotem — dlatego macierz o $\det(A) = 0$ nazywamy <strong>osobliwą</strong> (ang. <em>singular</em>), czyli <strong>nieodwracalną</strong>.
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s06_wykres_deformacja_siatki.png" alt="Trzy panele pokazujące deformację siatki: macierz jednostkowa I o polu 1, macierz M o polu 2 i macierz osobliwa P spłaszczająca kwadrat w prostą o polu 0" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Jedno spojrzenie wyjaśnia całą teorię!
+            <strong>(1)</strong> Start: kwadrat jednostkowy ma pole $1$, rząd $= 2$.
+            <strong>(2)</strong> Macierz $M$ rozciąga go w równoległobok o polu $|\det M| = 2$, wszystkie 2 wymiary przetrwały (rząd $= 2$), więc istnieje $M^{-1}$.
+            <strong>(3)</strong> Macierz osobliwa $P$ zgniata cały kwadrat w prostą $C(P)$ o polu $0$ ($\det P = 0$, rząd $= 1$), a całą przerywaną prostą jądra $N(P)$ wrzuca w punkt $(0,0)$ — stąd nie ma odwrotu!
+          </figcaption>
+        </figure>
+
+        <h3>A co oznacza ujemny wyznacznik (np. $\det(A) = -2$)?</h3>
+        <p>
+          Pole nie może być ujemne, więc <strong>wartość bezwzględna $|\det(A)|$</strong> mówi, ile razy zmieniło się pole (tu: $2$ razy),
+          a <strong>znak minus</strong> informuje Cię o dodatkowym bonusie: <strong>maszyna przewróciła kartkę na lewą stronę</strong>
+          (jak odbicie w lustrze — niebieska strzałka $e_1$ i fioletowa $e_2$ zamieniły się stronami)!
+          Uwaga: ujemny wyznacznik wciąż jest różny od zera, więc lustrzane odbicie <strong>jak najbardziej da się cofnąć</strong> (wystarczy odbić jeszcze raz!).
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzory na kawałki</div>
+          <div class="formula-display">
+            $$A A^{-1} = A^{-1} A = I \qquad \Big| \qquad \det \begin{bmatrix} a & b \\ c & d \end{bmatrix} = ad - bc \qquad \Big| \qquad \det(AB) = \det(A)\det(B)$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong>
+            (1) Jeśli zrobisz $A$, a potem „Cofnij” ($A^{-1}$), wracasz do macierzy jednostkowej $I$ (czyli „nic nie zrobiono”).
+            (2) Dla macierzy $2\times 2$ wyznacznik to iloczyn liczb na głównej przekątnej minus iloczyn na drugiej przekątnej ($ad - bc$).
+            (3) Jeśli pierwsza maszyna powiększa pole $2$ razy, a druga $3$ razy, to razem powiększają je $2 \cdot 3 = 6$ razy!
+          </p>
+          <p style="margin-bottom:0.4rem;">
+            <strong>Cztery sposoby powiedzenia tego samego</strong> (dla kwadratowej macierzy $n \times n$):
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>Istnieje $A^{-1}$</strong> — macierz jest odwracalna (nieosobliwa), przycisk Ctrl+Z działa</div>
+            <div class="symbol-chip"><strong>$\operatorname{rank}(A) = n$</strong> — przetrwały WSZYSTKIE wymiary, nic nie zostało spłaszczone</div>
+            <div class="symbol-chip"><strong>$\ker(A) = \{0\}$</strong> — w zero wpada wyłącznie samo zero, nic nie zginęło</div>
+            <div class="symbol-chip"><strong>$\det(A) \ne 0$</strong> — pole (w 3D: objętość) nie zostało zgniecione do zera</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: wyznacznik i „Cofnij” dla $M$ i $P$</div>
+          <ol>
+            <li><strong>Dla $M = \begin{bmatrix} 2 & 1 \\ 0 & 1 \end{bmatrix}$:</strong>
+              $\det(M) = 2 \cdot 1 - 1 \cdot 0 = 2 \ne 0$. Pole rośnie $2\times$, więc przycisk „Cofnij” istnieje!
+              Sprawdźmy macierz odwrotną $M^{-1} = \begin{bmatrix} 0{,}5 & -0{,}5 \\ 0 & 1 \end{bmatrix}$:
+              $$M M^{-1} = \begin{bmatrix} 2 & 1 \\ 0 & 1 \end{bmatrix} \begin{bmatrix} 0{,}5 & -0{,}5 \\ 0 & 1 \end{bmatrix} = \begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix} = I.$$
+              A jaki jest wyznacznik $M^{-1}$? $\det(M^{-1}) = 0{,}5 \cdot 1 - (-0{,}5)\cdot 0 = 0{,}5 = \frac{1}{2}$ — dokładnie cofa dwukrotne rozciągnięcie!
+            </li>
+            <li><strong>Dla „zgniatacza” $P = \begin{bmatrix} 1 & 2 \\ 2 & 4 \end{bmatrix}$:</strong>
+              $\det(P) = 1 \cdot 4 - 2 \cdot 2 = 4 - 4 = 0$. Pole $= 0$, więc <code>np.linalg.inv(P)</code> rzuci błąd — nie ma odwrotu!
+            </li>
+          </ol>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dwie GIGANTYCZNE pułapki w Pythonie/NumPy (pewniak na quiz!)</div>
+          <ol>
+            <li><strong>Nigdy nie sprawdzaj osobliwości przez <code>np.linalg.det(A) == 0</code>!</strong>
+              Po pierwsze, przez błędy zaokrągleń (pamiętasz Sesję 04?) dla macierzy osobliwej <code>D</code> z kursu
+              (gdzie 3. kolumna jest sumą dwóch pierwszych) komputer oblicza <code>det(D) ≈ 1.66e-16</code> — niby nie zero,
+              a macierz jest kompletnie osobliwa!
+              Po drugie, <strong>mały wyznacznik nie oznacza jeszcze kłopotów</strong>: idealnie zdrowa macierz $0{,}1 \cdot I$
+              o rozmiarze $10 \times 10$ ma wyznacznik $(0{,}1)^{10} = 10^{-10}$, choć po prostu zmniejsza wszystko $10$-krotnie i świetnie się odwraca!
+              Dlatego w praktyce sprawdzamy osobliwość przez <code>np.linalg.matrix_rank(A)</code> (który ma wbudowaną tolerancję).
+            </li>
+            <li><strong>Nie rozwiązuj układów równań przez <code>np.linalg.inv(A) @ b</code>!</strong>
+              Gdy chcesz znaleźć $x$ w równaniu $Ax = b$, zawsze wołaj <code>np.linalg.solve(A, b)</code> —
+              jest szybsze i dokładniejsze numerycznie niż ręczne wyliczanie całej macierzy odwrotnej (dlaczego, zobaczymy w Sesji 07!).
+            </li>
+          </ol>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach?</div>
+          <p>
+            W statystyce i uczeniu maszynowym wyznacznik macierzy kowariancji mierzy „objętość chmury danych” (np. w wielowymiarowym rozkładzie Gaussa),
+            a w nowoczesnych modelach generatywnych (<em>Normalizing Flows</em>) sieć neuronowa buduje odwracalne warstwy i śledzi ich wyznaczniki,
+            żeby wyliczać dokładne prawdopodobieństwo wygenerowanego obrazu! W Twoich ćwiczeniach <code>lab04/ex01</code> i <code>M2/ex03</code>
+            porównujesz bezpośrednio <code>matrix_rank</code>, <code>det</code> i <code>solve</code> vs <code>inv</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 5: Interaktywny plac zabaw (Widget JS na Canvas)          -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Pobaw się suwakami — zgniataj i obracaj siatkę na żywo</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Maszyna deformująca 2×2 (kolumny, pole i wyznacznik)</span>
+          </div>
+          <p>
+            Przesuwaj cztery liczby macierzy $A = \begin{bmatrix} a & b \\ c & d \end{bmatrix}$ albo kliknij gotowy przycisk poniżej.
+            Zwróć uwagę na dwie rzeczy: <strong>niebieska strzałka to zawsze Kolumna 1 $(a, c)$</strong>,
+            <strong>fioletowa to Kolumna 2 $(b, d)$</strong>, a pole kolorowego równoległoboku to dokładnie <strong>$|\det(A)|$</strong>!
+          </p>
+
+          <div class="preset-bar" aria-label="Gotowe przekształcenia macierzowe">
+            <button class="preset-btn active" type="button" data-preset="1,0,0,1">Jednostkowa $I$</button>
+            <button class="preset-btn" type="button" data-preset="0.71,-0.71,0.71,0.71">Obrót 45°</button>
+            <button class="preset-btn" type="button" data-preset="2,0,0,0.5">Rozciągnięcie</button>
+            <button class="preset-btn" type="button" data-preset="2,1,0,1">Ścinanie ($M$ z kursu)</button>
+            <button class="preset-btn" type="button" data-preset="1,2,0.5,1">Spłaszczenie ($\det=0$)</button>
+            <button class="preset-btn" type="button" data-preset="-1,0,0,1">Odbicie lustrzane ($\det&lt;0$)</button>
+          </div>
+
+          <div class="widget-controls">
+            <div class="matrix-sliders">
+              <label class="col1">
+                <span>$a$ (Kol. 1, góra — $x$ niebieskiej): <strong id="val-a">1.00</strong></span>
+                <input id="sl-a" type="range" min="-2.5" max="2.5" step="0.05" value="1" />
+              </label>
+              <label class="col2">
+                <span>$b$ (Kol. 2, góra — $x$ fioletowej): <strong id="val-b">0.00</strong></span>
+                <input id="sl-b" type="range" min="-2.5" max="2.5" step="0.05" value="0" />
+              </label>
+              <label class="col1">
+                <span>$c$ (Kol. 1, dół — $y$ niebieskiej): <strong id="val-c">0.00</strong></span>
+                <input id="sl-c" type="range" min="-2.5" max="2.5" step="0.05" value="0" />
+              </label>
+              <label class="col2">
+                <span>$d$ (Kol. 2, dół — $y$ fioletowej): <strong id="val-d">1.00</strong></span>
+                <input id="sl-d" type="range" min="-2.5" max="2.5" step="0.05" value="1" />
+              </label>
+            </div>
+          </div>
+
+          <div class="widget-canvas-wrap">
+            <canvas id="matrix-canvas" width="680" height="390" style="max-width:100%;height:auto;"></canvas>
+          </div>
+
+          <div class="widget-readout" id="matrix-readout">
+            Przesuń suwaki, aby zobaczyć deformację siatki na żywo.
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 6: 5 interaktywnych sprawdzeń wiedzy                      -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz (5 krótkich pytań)</h2>
+
+        <!-- Pytanie 1: MCQ - Sekret kolumn -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Wybierz odpowiedź (Sekret kolumn)</span>
+          <p class="check-question">
+            Masz macierz $A = \begin{bmatrix} 3 & -1 \\ 1 & 2 \end{bmatrix}$. Bez żadnego liczenia na kartce:
+            gdzie wyląduje pionowa strzałka bazowa $e_2 = (0, 1)$ po przepuszczeniu przez maszynę $A$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Prawie! (3, -1) to pierwszy WIERSZ macierzy, a obrazy wektorów bazowych czytamy zawsze PIONOWO, z KOLUMN.">A) W punkcie $(3, -1)$ — to pierwszy wiersz macierzy.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! Druga kolumna macierzy A to zawsze gotowy adres strzałki e₂ = (0, 1). Można to odczytać w sekundę bez mnożenia!">B) W punkcie $(-1, 2)$ — to druga kolumna macierzy.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="(3, 1) to pierwsza kolumna, czyli miejsce, w którym ląduje strzałka e₁ = (1, 0), a nie e₂.">C) W punkcie $(3, 1)$ — to pierwsza kolumna macierzy.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 2: MCQ - Kolejność złożenia i transpozycja -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Wybierz odpowiedź (Taśma maszyn i transpozycja)</span>
+          <p class="check-question">
+            Chcesz na wektorze $x$ wykonać <strong>najpierw obrót $R$</strong>, a <strong>dopiero potem rozciągnięcie $S$</strong>.
+            Jak zapisać całą złożoną macierz i ile wynosi jej transpozycja?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Uwaga na kolejność czytania! W zapisie (RS)x bliżej wektora x stoi S, więc najpierw zadziałałoby rozciągnięcie S, a dopiero potem obrót R. Do tego transpozycja odwraca kolejność!">A) Złożenie to $RS$, a transpozycja to $R^\top S^\top$.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Super! Najpierw działa macierz stojąca bliżej wektora x (czyli R po prawej), więc złożenie to S(Rx) = (SR)x. A transpozycja zdejmuje operacje w odwrotnej kolejności (buty przed skarpetkami): (SR)ᵀ = Rᵀ Sᵀ.">B) Złożenie to $SR$, a transpozycja to $R^\top S^\top$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Pierwsza część (SR) jest świetna, ale zapomniałeś odwrócić kolejność przy transpozycji! Pamiętaj: (AB)ᵀ = Bᵀ Aᵀ.">C) Złożenie to $SR$, a transpozycja to $S^\top R^\top$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3: Otwarte - Twierdzenie o rzędzie -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 3 • Pomyśl chwilkę (Twierdzenie o rzędzie)</span>
+          <p class="check-question">
+            Macierz $A$ ma rozmiar $3 \times 5$ (przyjmuje wektory z 5 wymiarów i wypluwa wyniki w 3 wymiarach).
+            Ktoś policzył, że jej rząd wynosi $\operatorname{rank}(A) = 2$.
+            Ile wymiarów ma przestrzeń kolumn $C(A)$ („gdzie da się wylądować”), a ile wymiarów ma jądro $\ker(A)$ („co zginęło w zerze”)?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-q3" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-q3" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-q3">
+            Użyj bilansu wymiarów (twierdzenie o rzędzie): $\operatorname{rank}(A) + \dim\ker(A) = n$, gdzie $n$ to liczba <strong>kolumn</strong> (wymiar wejścia, czyli tutaj $5$, nie $3$!).
+          </div>
+          <div class="reveal-panel" id="ans-q3">
+            <strong>Odpowiedź:</strong>
+            <ul>
+              <li>Przestrzeń kolumn $C(A)$ ma wymiar równy rzędowi, czyli <strong>2</strong> (wszystkie wyniki lądują na płaskiej płaszczyźnie zawieszonej w 3D).</li>
+              <li>Jądro $\ker(A)$ ma wymiar $n - \operatorname{rank}(A) = 5 - 2 = \mathbf{3}$ (aż 3 wymiary z 5-wymiarowego wejścia zostały zmiażdżone do zera!).</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Pytanie 4: MCQ - Wyznacznik ujemny -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 4 • Wybierz odpowiedź (Wyznacznik i pole)</span>
+          <p class="check-question">
+            Maszyna $2 \times 2$ ma wyznacznik $\det(A) = -3$. Co zrobiła z kwadratem jednostkowym o polu $1$ i czy istnieje do niej przycisk „Cofnij” ($A^{-1}$)?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Ostrożnie! Brak odwrotu występuje TYLKO wtedy, gdy det(A) = 0 (spłaszczenie w naleśnik). Liczba -3 jest różna od zera!">A) Ponieważ wyznacznik jest ujemny, macierz jest osobliwa i nie da się jej odwrócić.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Wartość bezwzględna |-3| = 3 mówi, że pole urosło 3-krotnie, a minus oznacza przewrócenie kartki na lewą stronę (odbicie lustrzane). Ponieważ -3 ≠ 0, nic nie zostało spłaszczone i macierz odwrotna A⁻¹ istnieje (ma det = -1/3).">B) Zamieniła kwadrat w równoległobok o polu $3$, odbity jak w lustrze — a macierz odwrotna $A^{-1}$ <strong>istnieje</strong>!</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wyznacznik nie odejmuje pola, tylko mnoży je przez |det(A)| = 3, a znak minus oznacza odbicie (zmianę orientacji).">C) Zmniejszyła pole kwadratu 3 razy i obróciła go o $90^\circ$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 5: Otwarte - Pułapka numeryczna z NumPy -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Pomyśl chwilkę (Pułapka z labów NumPy)</span>
+          <p class="check-question">
+            Kolega napisał w Pythonie warunek <code>if np.linalg.det(D) == 0:</code>, żeby sprawdzić, czy macierz <code>D</code> jest osobliwa.
+            Program wypisał <code>False</code> (bo <code>det(D)</code> wyszło <code>1.66e-16</code>), chociaż trzecia kolumna <code>D</code> jest dokładnie sumą dwóch pierwszych!
+            Dlaczego ten test zawiódł i jakich dwóch funkcji NumPy powinien używać w praktyce (do sprawdzania osobliwości i do rozwiązywania $Ax = b$)?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-q5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-q5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-q5">
+            Pamiętasz z Sesji 04, jak komputer zaokrągla liczby zmiennoprzecinkowe (ok. $10^{-16}$)? A w sekcji B4 poznaliśmy dwie bezpieczne funkcje z <code>np.linalg</code>: jedną do rzędu i jedną do rozwiązywania układów równań.
+          </div>
+          <div class="reveal-panel" id="ans-q5">
+            <strong>Odpowiedź:</strong>
+            <ul>
+              <li>Test <code>det(D) == 0</code> zawiódł przez drobne <strong>błędy zaokrągleń</strong> w arytmetyce <code>float64</code> (zamiast dokładnego zera wyszło $1{,}66 \cdot 10^{-16}$). Ponadto nawet bardzo mały wyznacznik nie zawsze oznacza osobliwość (np. $0{,}1 I_{10}$ ma $\det = 10^{-10}$, a jest super zdrowa!).</li>
+              <li>Do sprawdzania osobliwości używamy <code>np.linalg.matrix_rank(D)</code> (porównujemy z rozmiarem $n$ — funkcja uwzględnia tolerancję na zaokrąglenia).</li>
+              <li>Do rozwiązywania $Ax = b$ używamy <code>np.linalg.solve(A, b)</code> zamiast <code>np.linalg.inv(A) @ b</code> — jest szybciej i dokładniej.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- SEKCJA 7: Słowniczek „z matematycznego na polski”                -->
+      <!-- ================================================================ -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Odwzorowanie liniowe</strong><br /><span style="color:var(--text-soft);font-size:0.85rem;">(linear map)</span></td>
+              <td>„Grzeczna” maszyna deformująca gumową siatkę: środek $(0,0)$ zostaje przy pinezce, a proste równoległe pozostają równoległe.</td>
+              <td>$x \mapsto Ax$</td>
+            </tr>
+            <tr>
+              <td><strong>Kolumny macierzy</strong></td>
+              <td>Gotowe adresy pokazujące, gdzie po włączeniu maszyny wylądowały strzałki bazowe $e_1, e_2, \dots$</td>
+              <td>$Ae_1, Ae_2$</td>
+            </tr>
+            <tr>
+              <td><strong>Odwzorowanie afiniczne</strong><br /><span style="color:var(--text-soft);font-size:0.85rem;">(affine map)</span></td>
+              <td>Odwzorowanie liniowe + przesunięcie o wektor $b$ (odrywa pinezkę z zera). W AI to warstwa z biasem!</td>
+              <td>$x \mapsto Ax + b$<br /><code>X @ A.T + b</code></td>
+            </tr>
+            <tr>
+              <td><strong>Iloczyn macierzy</strong><br /><span style="color:var(--text-soft);font-size:0.85rem;">(matrix product)</span></td>
+              <td>Złożenie dwóch maszyn na taśmie: najpierw działa $B$ (z prawej), potem $A$ (z lewej). Kolejność zmienia wynik!</td>
+              <td>$AB \ne BA$,<br /><code>A @ B</code> w NumPy</td>
+            </tr>
+            <tr>
+              <td><strong>Transpozycja</strong><br /><span style="color:var(--text-soft);font-size:0.85rem;">(transpose)</span></td>
+              <td>Zamiana wierszy z kolumnami („przewrócenie tabelki na bok”). Odwraca kolejność w iloczynie jak zdejmowanie butów przed skarpetkami.</td>
+              <td>$(A^\top)_{ij} = A_{ji}$,<br />$(AB)^\top = B^\top A^\top$</td>
+            </tr>
+            <tr>
+              <td><strong>Przestrzeń kolumn / obraz</strong><br /><span style="color:var(--text-soft);font-size:0.85rem;">(column space, image)</span></td>
+              <td>Mapa wszystkich miejsc, gdzie w ogóle da się wylądować po przepuszczeniu wektorów przez maszynę $A$.</td>
+              <td>$C(A) = \{Ax\}$</td>
+            </tr>
+            <tr>
+              <td><strong>Jądro macierzy</strong><br /><span style="color:var(--text-soft);font-size:0.85rem;">(kernel, null space)</span></td>
+              <td>Wszystkie wektory wejściowe, które maszyna bezlitośnie zgniata do punktu zero $(0, 0)$.</td>
+              <td>$\ker(A) = N(A) = \{x : Ax = 0\}$</td>
+            </tr>
+            <tr>
+              <td><strong>Rząd macierzy</strong><br /><span style="color:var(--text-soft);font-size:0.85rem;">(rank)</span></td>
+              <td>Liczba wymiarów, które przetrwały deformację (wymiar $C(A)$ = liczba niezależnych kolumn).</td>
+              <td>$\operatorname{rank}(A) + \dim\ker(A) = n$,<br /><code>np.linalg.matrix_rank(A)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Macierz odwrotna</strong><br /><span style="color:var(--text-soft);font-size:0.85rem;">(inverse matrix)</span></td>
+              <td>Przycisk „Cofnij (Ctrl+Z)” — maszyna odkręcająca działanie $A$ z powrotem do stanu startowego $I$.</td>
+              <td>$A^{-1}$, $A A^{-1} = I$</td>
+            </tr>
+            <tr>
+              <td><strong>Wyznacznik</strong><br /><span style="color:var(--text-soft);font-size:0.85rem;">(determinant)</span></td>
+              <td>Współczynnik powiększenia pola kwadratu jednostkowego (w 3D: objętości); minus = odbicie lustrzane; $0$ = spłaszczenie na naleśnik (macierz <em>osobliwa</em>).</td>
+              <td>$\det \begin{bmatrix}a&b\\c&d\end{bmatrix} = ad - bc$,<br />$\det(AB)=\det A\det B$</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 06!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli coś wciąż jest mętne — zapytaj mnie w czacie, wytłumaczę inaczej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_05.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 05: Wektory, kąty, normy i klasyfikator kNN</strong>
+        </a>
+        <a class="nav-next" href="sesja_07.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 07: Układy równań, rozkład LU i wrażliwość (uwarunkowanie)</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("matrix-canvas");
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext("2d");
+
+      var slA = document.getElementById("sl-a");
+      var slB = document.getElementById("sl-b");
+      var slC = document.getElementById("sl-c");
+      var slD = document.getElementById("sl-d");
+
+      var valA = document.getElementById("val-a");
+      var valB = document.getElementById("val-b");
+      var valC = document.getElementById("val-c");
+      var valD = document.getElementById("val-d");
+      var readout = document.getElementById("matrix-readout");
+      var presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+
+      var W = canvas.width;
+      var H = canvas.height;
+      var cx = W / 2;
+      var cy = H / 2;
+      var scale = 52; // 1 jednostka = 52 px
+
+      function toCanvas(x, y) {
+        return [cx + x * scale, cy - y * scale];
+      }
+
+      function drawArrow(x1, y1, x2, y2, color, width) {
+        var p1 = toCanvas(x1, y1);
+        var p2 = toCanvas(x2, y2);
+        var dx = p2[0] - p1[0];
+        var dy = p2[1] - p1[1];
+        var len = Math.hypot(dx, dy);
+        if (len < 2) return;
+
+        var headLen = Math.min(13, len * 0.45);
+        var angle = Math.atan2(dy, dx);
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        ctx.moveTo(p1[0], p1[1]);
+        ctx.lineTo(p2[0] - headLen * 0.7 * Math.cos(angle), p2[1] - headLen * 0.7 * Math.sin(angle));
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(p2[0], p2[1]);
+        ctx.lineTo(p2[0] - headLen * Math.cos(angle - Math.PI / 6), p2[1] - headLen * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(p2[0] - headLen * Math.cos(angle + Math.PI / 6), p2[1] - headLen * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function computeRank(a, b, c, d) {
+        var eps = 1e-3;
+        var normMax = Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d));
+        if (normMax < eps) return 0;
+        var det = a * d - b * c;
+        if (Math.abs(det) < 1e-2 * Math.max(1, normMax * normMax)) return 1;
+        return 2;
+      }
+
+      function fmt(n) {
+        return (Math.abs(n) < 1e-9 ? 0 : n).toFixed(2);
+      }
+
+      function render() {
+        var a = parseFloat(slA.value);
+        var b = parseFloat(slB.value);
+        var c = parseFloat(slC.value);
+        var d = parseFloat(slD.value);
+
+        valA.textContent = fmt(a);
+        valB.textContent = fmt(b);
+        valC.textContent = fmt(c);
+        valD.textContent = fmt(d);
+
+        var det = a * d - b * c;
+        var absDet = Math.abs(det);
+        var rank = computeRank(a, b, c, d);
+
+        // Czyść płótno na biało
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // 1. Delikatna oryginalna siatka w tle
+        ctx.save();
+        ctx.strokeStyle = "#f1f5f9";
+        ctx.lineWidth = 1;
+        for (var k = -8; k <= 8; k++) {
+          var h1 = toCanvas(-8, k);
+          var h2 = toCanvas(8, k);
+          ctx.beginPath(); ctx.moveTo(h1[0], h1[1]); ctx.lineTo(h2[0], h2[1]); ctx.stroke();
+          var v1 = toCanvas(k, -6);
+          var v2 = toCanvas(k, 6);
+          ctx.beginPath(); ctx.moveTo(v1[0], v1[1]); ctx.lineTo(v2[0], v2[1]); ctx.stroke();
+        }
+        ctx.restore();
+
+        // 2. Zdeformowana gumowa siatka
+        ctx.save();
+        ctx.strokeStyle = rank < 2 ? "#fca5a5" : "#cbd5e1";
+        ctx.lineWidth = rank < 2 ? 1.4 : 1.15;
+        for (var g = -6; g <= 6; g++) {
+          // Przekształcona linia pozioma (t, g) -> (a*t + b*g, c*t + d*g)
+          var pA = toCanvas(a * -8 + b * g, c * -8 + d * g);
+          var pB = toCanvas(a * 8 + b * g, c * 8 + d * g);
+          ctx.beginPath(); ctx.moveTo(pA[0], pA[1]); ctx.lineTo(pB[0], pB[1]); ctx.stroke();
+
+          // Przekształcona linia pionowa (g, t) -> (a*g + b*t, c*g + d*t)
+          var pC = toCanvas(a * g + b * -8, c * g + d * -8);
+          var pD = toCanvas(a * g + b * 8, c * g + d * 8);
+          ctx.beginPath(); ctx.moveTo(pC[0], pC[1]); ctx.lineTo(pD[0], pD[1]); ctx.stroke();
+        }
+        ctx.restore();
+
+        // 3. Osie układu współrzędnych
+        ctx.save();
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.25;
+        ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+        ctx.fillStyle = "#64748b";
+        ctx.font = "11px system-ui, sans-serif";
+        for (var t = -6; t <= 6; t++) {
+          if (t === 0) continue;
+          var px = toCanvas(t, 0);
+          ctx.fillText(String(t), px[0] - 4, cy + 14);
+          if (Math.abs(t) <= 3) {
+            var py = toCanvas(0, t);
+            ctx.fillText(String(t), cx + 6, py[1] + 4);
+          }
+        }
+        ctx.restore();
+
+        // 4. Oryginalny kwadrat jednostkowy (przerywany ślad)
+        ctx.save();
+        var s0 = toCanvas(0, 0);
+        var s1 = toCanvas(1, 0);
+        var s2 = toCanvas(1, 1);
+        var s3 = toCanvas(0, 1);
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(s0[0], s0[1]);
+        ctx.lineTo(s1[0], s1[1]);
+        ctx.lineTo(s2[0], s2[1]);
+        ctx.lineTo(s3[0], s3[1]);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+
+        // 5. Zdeformowany równoległobok (obraz kwadratu jednostkowego)
+        var q0 = toCanvas(0, 0);
+        var q1 = toCanvas(a, c);
+        var q2 = toCanvas(a + b, c + d);
+        var q3 = toCanvas(b, d);
+
+        ctx.save();
+        if (rank === 2) {
+          ctx.fillStyle = det > 0 ? "rgba(22, 163, 74, 0.24)" : "rgba(217, 119, 6, 0.24)";
+          ctx.strokeStyle = det > 0 ? "#16a34a" : "#d97706";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(q0[0], q0[1]);
+          ctx.lineTo(q1[0], q1[1]);
+          ctx.lineTo(q2[0], q2[1]);
+          ctx.lineTo(q3[0], q3[1]);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (rank === 1) {
+          ctx.strokeStyle = "rgba(220, 38, 38, 0.55)";
+          ctx.lineWidth = 6;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(q0[0], q0[1]);
+          ctx.lineTo(q2[0], q2[1]);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 6. Strzałki kolumn: kolumna 1 (a, c) niebieska, kolumna 2 (b, d) fioletowa
+        drawArrow(0, 0, a, c, "#2563eb", 3.4);
+        drawArrow(0, 0, b, d, "#7c3aed", 3.4);
+
+        // Podpisy końców strzałek
+        ctx.save();
+        ctx.font = "bold 12px system-ui, sans-serif";
+        if (Math.hypot(a, c) > 0.25) {
+          var pCol1 = toCanvas(a, c);
+          ctx.fillStyle = "#1d4ed8";
+          ctx.fillText("kol. 1 (" + fmt(a) + ", " + fmt(c) + ")", pCol1[0] + 8, pCol1[1] - 6);
+        }
+        if (Math.hypot(b, d) > 0.25) {
+          var pCol2 = toCanvas(b, d);
+          ctx.fillStyle = "#6d28d9";
+          ctx.fillText("kol. 2 (" + fmt(b) + ", " + fmt(d) + ")", pCol2[0] + 8, pCol2[1] + 15);
+        }
+        ctx.restore();
+
+        // 7. Pinezka w punkcie (0, 0)
+        ctx.save();
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 8. Podgląd aktualnej macierzy w lewym górnym rogu płótna
+        ctx.save();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(12, 12, 168, 66, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#475569";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillText("A =", 22, 49);
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(56, 20); ctx.lineTo(49, 20); ctx.lineTo(49, 70); ctx.lineTo(56, 70); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(162, 20); ctx.lineTo(169, 20); ctx.lineTo(169, 70); ctx.lineTo(162, 70); ctx.stroke();
+        ctx.font = "bold 14px ui-monospace, monospace";
+        ctx.fillStyle = "#2563eb";
+        ctx.fillText(fmt(a), 58, 39);
+        ctx.fillText(fmt(c), 58, 61);
+        ctx.fillStyle = "#7c3aed";
+        ctx.fillText(fmt(b), 114, 39);
+        ctx.fillText(fmt(d), 114, 61);
+        ctx.restore();
+
+        // 9. Żywy opis po ludzku w .widget-readout
+        var detClass = rank < 2 ? "is-warn" : (det < 0 ? "is-flip" : "is-ok");
+        var rankClass = rank === 2 ? "is-ok" : "is-warn";
+        var summaryText = "";
+
+        if (rank === 0) {
+          summaryText = "💥 <strong>Macierz zerowa!</strong> Wszystko zostało zmiażdżone do jednego punktu (0, 0). Przetrwało 0 wymiarów, całe 2D trafiło do jądra — brak przycisku Cofnij!";
+        } else if (rank === 1) {
+          summaryText = "🥞 <strong>Spłaszczenie w naleśnik (macierz osobliwa)!</strong> Obie kolumny leżą na jednej prostej, pole kwadratu spadło do <strong>0</strong>, przetrwał tylko <strong>1 wymiar</strong> (1 wymiar zginął w jądrze). Przycisk Cofnij (A⁻¹) NIE istnieje!";
+        } else if (det < 0) {
+          summaryText = "🪞 <strong>Odbicie lustrzane (kartka na lewej stronie)!</strong> Pole kwadratu zmieniło się <strong>" + fmt(absDet) + "×</strong>, a znak minus oznacza odwrócenie orientacji. Ponieważ det ≠ 0, oba wymiary przetrwały i przycisk Cofnij (A⁻¹) <strong>działa</strong>!";
+        } else if (Math.abs(det - 1) < 0.04) {
+          summaryText = "✅ <strong>Pole zachowane (≈ 1.00)!</strong> Kwadrat jednostkowy zmienił kształt lub się obrócił, ale jego pole pozostało równe 1. Oba wymiary przetrwały — przycisk Cofnij (A⁻¹) <strong>działa</strong>.";
+        } else if (det > 1) {
+          summaryText = "📈 <strong>Powiększenie przestrzeni!</strong> Kwadrat jednostkowy rozciągnął się w równoległobok o polu <strong>" + fmt(absDet) + "</strong> (urósł " + fmt(absDet) + "×). Przetrwały oba wymiary — przycisk Cofnij (A⁻¹) <strong>działa</strong>.";
+        } else {
+          summaryText = "📉 <strong>Skurczenie przestrzeni!</strong> Kwadrat jednostkowy skurczył się do pola <strong>" + fmt(absDet) + "</strong>, ale wciąż ma 2 wymiary (nie został spłaszczony do zera) — przycisk Cofnij (A⁻¹) <strong>działa</strong>.";
+        }
+
+        readout.innerHTML =
+          '<div class="readout-grid">' +
+            '<div class="readout-pill ' + detClass + '">Wyznacznik det(A) = ad − bc<strong>' + fmt(det) + '</strong></div>' +
+            '<div class="readout-pill ' + detClass + '">Pole równoległoboku |det(A)|<strong>' + fmt(absDet) + '</strong></div>' +
+            '<div class="readout-pill ' + rankClass + '">Rząd macierzy (ile wymiarów żyje)<strong>' + rank + ' / 2</strong></div>' +
+            '<div class="readout-pill ' + rankClass + '">Wymiar jądra dim ker(A)<strong>' + (2 - rank) + '</strong></div>' +
+          '</div>' +
+          '<div>' + summaryText + '</div>';
+      }
+
+      [slA, slB, slC, slD].forEach(function (sl) {
+        sl.addEventListener("input", function () {
+          presetBtns.forEach(function (b) { b.classList.remove("active"); });
+          render();
+        });
+      });
+
+      presetBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var parts = btn.getAttribute("data-preset").split(",");
+          slA.value = parts[0];
+          slB.value = parts[1];
+          slC.value = parts[2];
+          slD.value = parts[3];
+          presetBtns.forEach(function (b) { b.classList.remove("active"); });
+          btn.classList.add("active");
+          render();
+        });
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

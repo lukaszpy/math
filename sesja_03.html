@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 03: Wzór Taylora, notacja O(h^p) i metoda Newtona — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_03">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Dlaczego komputer kocha wielomiany?</a></li>
+        <li><a href="#taylor">2. Wzór Taylora z klocków</a></li>
+        <li><a href="#silnia">3. Skąd ta silnia $k!$?</a></li>
+        <li><a href="#big-o">4. Notacja $O(h^p)$ i $o(h)$</a></li>
+        <li><a href="#newton">5. Metoda Newtona</a></li>
+        <li><a href="#plac-zabaw">6. Plac zabaw: Taylor na żywo</a></li>
+        <li><a href="#quiz">7. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">8. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M1</span>
+          <span>Sesja 03</span>
+          <span>•</span>
+          <span>Zakres: M1-C1, M1-C2, M1-C3</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 18 min</span>
+        </div>
+        <h1>Wzór Taylora, notacja $O(h^p)$ i metoda Newtona</h1>
+        <p class="lesson-lead">
+          Jak komputer wylicza $\sin(x)$ albo $\sqrt{2}$, skoro w środku potrafi tylko dodawać i mnożyć?
+          Poznasz trzy genialne sztuczki, które stoją za połową obliczeń numerycznych i optymalizacji w sztucznej inteligencji.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>jak <strong>wielomian Taylora</strong> krok po kroku odtwarza krzywą z samych dodawań i mnożeń — i skąd w nim silnia $k!$,</li>
+            <li>co po ludzku oznacza <strong>$O(h^p)$</strong> oraz <strong>$o(h)$</strong> (i dlaczego w tej sesji większa potęga $p$ to <em>lepszy</em> wynik),</li>
+            <li>jak <strong>metoda Newtona</strong> „zjeżdża po stycznej prosto na oś $OX$”, błyskawicznie znajdując $\sqrt{2}$ — oraz kiedy potrafi zawieść.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 1: DLACZEGO KOMPUTER KOCHA WIELOMIANY?
+           ================================================================= -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Dlaczego komputer kocha wielomiany?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Procesor w Twoim laptopie jest świetny wyłącznie w <strong>dodawaniu, odejmowaniu, mnożeniu i dzieleniu</strong> —
+            dlatego trudne krzywe (jak $\sin(x)$ czy $e^x$) podmienia na proste <strong>wielomiany</strong>, a trudne równania
+            rozwiązuje, zjeżdżając krok po kroku po prostych liniach.
+          </p>
+        </div>
+
+        <p>
+          Gdy w Pythonie wpisujesz <code>math.sin(1.2)</code> albo <code>math.exp(0.5)</code>, odpowiedź pojawia się w ułamku
+          nanosekundy. Skąd procesor ją zna? Przecież w krzemowym chipie nie siedzi mały matematyk z cyrklem i kątomierzem!
+        </p>
+        <p>
+          Cała tajemnica polega na tym, że procesor błyskawicznie liczy <strong>wielomiany</strong> — czyli zwykłe wyrażenia
+          złożone wyłącznie z potęg, mnożenia i dodawania, takie jak:
+        </p>
+        <div class="formula-display">$$1 + x + \frac{x^2}{2} + \frac{x^3}{6}$$</div>
+        <p>
+          Takie wyrażenie wymaga zaledwie kilku mnożeń i dodawań! Jeśli potrafimy dowolną skomplikowaną, falującą krzywą
+          zastąpić w pobliżu wybranego punktu takim wielomianem, wygrywamy dwa razy: komputer umie ją policzyć, a my umiemy ją
+          analizować i szukać jej zer albo minimów.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia</div>
+          <p>
+            <strong>Dwie strony tej samej monety:</strong>
+          </p>
+          <ul>
+            <li>
+              <strong>Wzór Taylora (po lewej):</strong> Wyobraź sobie, że układasz krętą trasę kolejki z gotowych klocków.
+              Najpierw kładziesz płaski klocek (wysokość), potem prostą pochylnię (nachylenie), a potem lekko wygięty łuk
+              (krzywiznę). Im więcej takich klocków dołożysz, tym dokładniej Twoje tory przytulą się do prawdziwej krętej trasy.
+            </li>
+            <li>
+              <strong>Metoda Newtona (po prawej):</strong> Stoisz na zaokrąglonym zboczu górki i chcesz jak najszybciej zjechać
+              na poziom morza (do zera, na czerwoną chorągiewkę). Nie widzisz z góry całej góry — kładziesz więc prostą drewnianą
+              deskę (styczną) dokładnie pod nogami i zjeżdżasz po niej w dół aż do poziomu ziemi. Sprawdzasz, gdzie wylądowałeś,
+              i powtarzasz!
+            </li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s03_analogia_taylor_newton.png" alt="Ilustracja analogii: po lewej dopasowywanie kolorowych odcinków toru do krętej drogi (wzór Taylora), po prawej kulka zjeżdżająca po prostej pochylni ze zbocza do chorągiewki na poziomie ziemi (metoda Newtona)" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Po lewej <strong>idea Taylora</strong> — naśladowanie krętej trasy przez dokładanie kolejnych,
+            coraz lepiej wygiętych klocków. Po prawej <strong>idea Newtona</strong> — zjeżdżanie po prostej pochylni (stycznej)
+            prosto na poziom ziemi (oś $OX$), tuż obok szukanej chorągiewki.
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 2: WZÓR TAYLORA Z KLOCKÓW (M1-C1)
+           ================================================================= -->
+      <section class="lesson-section" id="taylor">
+        <h2>2. Wzór Taylora: budowanie krzywej z klocków</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Jeśli znasz funkcję w jednym punkcie $x_0$ — jej wysokość, nachylenie, wygięcie i kolejne pochodne — to potrafisz
+            <strong>przewidzieć jej wartość krok $h$ dalej</strong> za pomocą zwykłego wielomianu!
+          </p>
+        </div>
+
+        <p>
+          Pamiętasz z <strong>Sesji 01</strong>, że gdy stoisz w punkcie $x_0$ i robisz mały krok $h$, to sama prosta styczna
+          daje niezłe przybliżenie: $f(x_0 + h) \approx f(x_0) + f'(x_0)\,h$. Problem w tym, że prosta <strong>nie umie skręcać</strong>.
+          Prawdziwa krzywa za chwilę odbija w górę albo w dół.
+        </p>
+        <p>
+          W XVIII wieku Brook Taylor pokazał, jak dokładać kolejne „klocki”, żeby nasz wielomian umiał skręcać dokładnie tak samo
+          jak prawdziwa funkcja:
+        </p>
+        <ol>
+          <li>
+            <strong>Klocek 0 (wysokość — stała):</strong> $P_0(h) = f(x_0)$. Zakładamy, że droga jest całkiem płaska i zostaje
+            na tej samej wysokości. Działa tylko tuż przy $x_0$.
+          </li>
+          <li>
+            <strong>Klocek 1 (+ nachylenie — prosta styczna):</strong> $P_1(h) = f(x_0) + f'(x_0)\,h$. Dokładamy informację,
+            jak stromo droga idzie w górę lub w dół (1. pochodna = prędkość).
+          </li>
+          <li>
+            <strong>Klocek 2 (+ krzywizna — parabola):</strong> $P_2(h) = f(x_0) + f'(x_0)\,h + \frac{f''(x_0)}{2!}\,h^2$.
+            Dokładamy informację, jak szybko zmienia się nachylenie (2. pochodna = przyspieszenie / wygięcie łuku). Teraz nasza
+            aproksymacja potrafi już skręcać!
+          </li>
+          <li>
+            <strong>Klocki 3, 4, 5… (coraz subtelniejsze zakręty):</strong> dokładamy $\frac{f'''(x_0)}{3!}\,h^3$,
+            $\frac{f^{(4)}(x_0)}{4!}\,h^4$ i tak dalej aż do wybranego stopnia $n$.
+          </li>
+        </ol>
+
+        <!-- Kolorowy schemat SVG inline: Anatomia wzoru Taylora -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 285" role="img" aria-label="Anatomia wzoru Taylora — rola każdego składnika">
+            <rect width="100%" height="100%" rx="12" fill="#ffffff" />
+
+            <!-- Tytuł schematu -->
+            <text x="380" y="30" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#0f172a">
+              Anatomia wzoru Taylora: z jakich klocków powstaje f(x₀ + h)?
+            </text>
+
+            <!-- Lewa strona: f(x0 + h) = -->
+            <rect x="18" y="62" width="118" height="58" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2" />
+            <text x="77" y="96" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#0f172a">f(x₀ + h)</text>
+            <text x="150" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="800" fill="#475569">=</text>
+
+            <!-- Klocek 0: f(x0) -->
+            <rect x="166" y="62" width="102" height="58" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.2" />
+            <text x="217" y="96" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#15803d">f(x₀)</text>
+            <text x="281" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" font-weight="800" fill="#475569">+</text>
+
+            <!-- Klocek 1: f'(x0) h -->
+            <rect x="295" y="62" width="122" height="58" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2.2" />
+            <text x="356" y="96" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">f'(x₀) · h</text>
+            <text x="430" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="20" font-weight="800" fill="#475569">+</text>
+
+            <!-- Klocek 2: f''(x0)/2! h^2 -->
+            <rect x="444" y="62" width="138" height="58" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.2" />
+            <text x="513" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#6d28d9">f''(x₀)</text>
+            <line x1="478" y1="94" x2="520" y2="94" stroke="#6d28d9" stroke-width="1.8" />
+            <text x="499" y="111" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#6d28d9">2!</text>
+            <text x="546" y="100" text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="800" fill="#6d28d9">· h²</text>
+            <text x="598" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#475569">+ … +</text>
+
+            <!-- Reszta R_n(h) -->
+            <rect x="626" y="62" width="116" height="58" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="6,3" />
+            <text x="684" y="96" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#b91c1c">Rₙ(h)</text>
+
+            <!-- Klamra pod wielomianem Taylora -->
+            <path d="M 168 128 L 168 136 L 580 136 L 580 128" fill="none" stroke="#334155" stroke-width="1.6" />
+            <text x="374" y="152" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#334155">
+              Wielomian Taylora (to liczy komputer — samo dodawanie i mnożenie!)
+            </text>
+
+            <!-- Strzałki w dół do opisów -->
+            <line x1="77" y1="122" x2="77" y2="178" stroke="#64748b" stroke-width="1.8" />
+            <polygon points="77,183 72,174 82,174" fill="#64748b" />
+
+            <line x1="217" y1="158" x2="217" y2="178" stroke="#16a34a" stroke-width="1.8" />
+            <polygon points="217,183 212,174 222,174" fill="#16a34a" />
+
+            <line x1="356" y1="158" x2="356" y2="178" stroke="#2563eb" stroke-width="1.8" />
+            <polygon points="356,183 351,174 361,174" fill="#2563eb" />
+
+            <line x1="513" y1="158" x2="513" y2="178" stroke="#7c3aed" stroke-width="1.8" />
+            <polygon points="513,183 508,174 518,174" fill="#7c3aed" />
+
+            <line x1="684" y1="122" x2="684" y2="178" stroke="#dc2626" stroke-width="1.8" />
+            <polygon points="684,183 679,174 689,174" fill="#dc2626" />
+
+            <!-- Opisy kafelków -->
+            <rect x="14" y="187" width="128" height="82" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" />
+            <text x="78" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#334155">CEL</text>
+            <text x="78" y="227" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#475569">Prawdziwa wartość</text>
+            <text x="78" y="243" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#475569">funkcji o krok h</text>
+            <text x="78" y="259" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#475569">dalej od x₀</text>
+
+            <rect x="154" y="187" width="126" height="82" rx="8" fill="#f0fdf4" stroke="#86efac" stroke-width="1.3" />
+            <text x="217" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#15803d">POZYCJA STARTOWA</text>
+            <text x="217" y="227" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#166534">Wysokość, na jakiej</text>
+            <text x="217" y="243" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#166534">jesteśmy teraz</text>
+            <text x="217" y="259" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#166534">(płaska kreska)</text>
+
+            <rect x="292" y="187" width="128" height="82" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.3" />
+            <text x="356" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#1d4ed8">PRĘDKOŚĆ / SKOS</text>
+            <text x="356" y="227" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e40af">Nachylenie drogi</text>
+            <text x="356" y="243" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e40af">w punkcie x₀</text>
+            <text x="356" y="259" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e40af">(prosta styczna)</text>
+
+            <rect x="432" y="187" width="162" height="82" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.3" />
+            <text x="513" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#6d28d9">KRZYWIZNA / ZAKRĘT</text>
+            <text x="513" y="227" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#5b21b6">Jak mocno droga</text>
+            <text x="513" y="243" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#5b21b6">ugina się w górę/dół</text>
+            <text x="513" y="259" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#5b21b6">(parabola + wyższe)</text>
+
+            <rect x="606" y="187" width="140" height="82" rx="8" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.3" />
+            <text x="676" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#b91c1c">RESZTA (BŁĄD)</text>
+            <text x="676" y="227" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#991b1b">Ile jeszcze odstaje</text>
+            <text x="676" y="243" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#991b1b">nasz wielomian od</text>
+            <text x="676" y="259" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#991b1b">prawdziwej krzywej</text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Każdy składnik wzoru Taylora pełni konkretną, fizyczną rolę: startujesz z pozycji $f(x_0)$,
+            dodajesz ruch po prostej $f'(x_0)h$, potem zakręt $\frac{f''(x_0)}{2!}h^2$, a to, czego nie ujęliśmy, wpada do
+            <strong>reszty $R_n(h)$</strong> (czyli błędu).
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór z wykładu na kawałki (M1-C1)</div>
+          <div class="formula-display">
+            $$f(x_0 + h) = \underbrace{\sum_{k=0}^{n} \frac{f^{(k)}(x_0)}{k!}\,h^k}_{\text{wielomian Taylora } P_n} + \underbrace{\frac{f^{(n+1)}(\xi)}{(n+1)!}\,h^{n+1}}_{\text{reszta Lagrange'a } R_n(h)}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Prawdziwa wartość funkcji w punkcie $x_0 + h$ to suma $n + 1$
+            prostych klocków zbudowanych z pochodnych w punkcie startowym $x_0$ plus mały błąd (reszta), który zależy od następnej,
+            nieuwzględnionej pochodnej gdzieś po drodze.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$x_0$</strong> — punkt startowy (baza, w której znamy funkcję i jej pochodne)</div>
+            <div class="symbol-chip"><strong>$h$</strong> — krok, czyli jak daleko odchodzimy od $x_0$ ($h = x - x_0$)</div>
+            <div class="symbol-chip"><strong>$f^{(k)}(x_0)$</strong> — $k$-ta pochodna w $x_0$ (dla $k=0$ to zwykła wartość $f(x_0)$)</div>
+            <div class="symbol-chip"><strong>$k!$</strong> — silnia ($1 \cdot 2 \cdots k$), przy czym $0! = 1$</div>
+            <div class="symbol-chip"><strong>$n$</strong> — stopień wielomianu (ile klocków dokładamy)</div>
+            <div class="symbol-chip"><strong>$\xi$ (czyt. „ksi”)</strong> — pewien nieznany punkt gdzieś pomiędzy $x_0$ a $x_0 + h$</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: jak komputer wylicza liczbę $e \approx 2{,}71828$?</div>
+          <p>
+            Funkcja $f(x) = e^x$ jest najwdzięczniejsza na świecie, bo <strong>wszystkie jej pochodne to wciąż $e^x$</strong>,
+            a w punkcie startowym $x_0 = 0$ każda z nich wynosi dokładnie $e^0 = 1$!
+          </p>
+          <p>
+            Chcemy policzyć $e^1 = e$ (czyli robimy krok $h = 1$ od zera). Dokładajmy klocki po kolei:
+          </p>
+          <ul>
+            <li><strong>Stopień $n = 0$:</strong> $1$ &nbsp;→ błąd: $1{,}718$ (słabo)</li>
+            <li><strong>Stopień $n = 1$:</strong> $1 + 1 = \mathbf{2}$ &nbsp;→ błąd: $0{,}718$</li>
+            <li><strong>Stopień $n = 2$:</strong> $2 + \frac{1}{2} = \mathbf{2{,}5}$ &nbsp;→ błąd: $0{,}218$</li>
+            <li><strong>Stopień $n = 3$:</strong> $2{,}5 + \frac{1}{6} \approx \mathbf{2{,}667}$ &nbsp;→ błąd: $0{,}052$</li>
+            <li><strong>Stopień $n = 4$:</strong> $2{,}667 + \frac{1}{24} \approx \mathbf{2{,}708}$ &nbsp;→ błąd już tylko $0{,}010$!</li>
+            <li><strong>Stopień $n = 8$:</strong> błąd spada do zaledwie <strong>$0{,}000003$</strong> ($3{,}06 \cdot 10^{-6}$)!</li>
+          </ul>
+          <p>
+            Zobacz, jak działa wzór na resztę $R_n(1) = \frac{e^\xi}{(n+1)!}$: skoro $\xi$ leży gdzieś między $0$ a $1$, to
+            $e^\xi$ leży między $1$ a $e \approx 2{,}72$. Nie znając dokładnego $\xi$, możemy z góry zagwarantować, że błąd
+            dla $n=8$ siedzi między $\frac{1}{9!} \approx 2{,}76 \cdot 10^{-6}$ a $\frac{e}{9!} \approx 7{,}49 \cdot 10^{-6}$ —
+            i faktycznie wynosi $3{,}06 \cdot 10^{-6}$!
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s03_wykres_taylor_przyblizenia.png" alt="Wykres funkcji sin(x) oraz wielomianów Taylora stopnia 1, 3 i 5 w punkcie x0 = 0" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Funkcja $\sin(x)$ i jej kolejne wielomiany Taylora wokół $x_0 = 0$.
+            Prosta $x$ (stopień 1) szybko ucieka, stopień 3 ($x - \frac{x^3}{6}$) wycina już pierwszy zakręt, a stopień 5
+            ($x - \frac{x^3}{6} + \frac{x^5}{120}$) przytula się do prawdziwej fali aż poza $x = 2$!
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dwie ważne pułapki z szeregiem Taylora</div>
+          <ul>
+            <li>
+              <strong>Więcej wyrazów nie zawsze oznacza „wszędzie idealnie”:</strong> Gdy puszczamy $n \to \infty$, dostajemy
+              <em>szereg Taylora</em>. Dla $e^x$, $\sin(x)$ i $\cos(x)$ jest on zbieżny dla każdego $x$, ale istnieją funkcje,
+              dla których szereg Taylora działa tylko na małym odcinku (albo w ogóle nie odtwarza funkcji poza $x_0$).
+            </li>
+            <li>
+              <strong>Uwaga na duże ujemne $x$ w komputerze (z Twojego lab02!):</strong> Jeśli spróbujesz policzyć $e^{-20}$
+              z szeregu Taylora $1 - 20 + \frac{400}{2} - \frac{8000}{6} + \dots$, komputer doda i odejmie gigantyczne liczby
+              (rzędu milionów), żeby dostać malutki wynik $2 \cdot 10^{-9}$ — i po drodze zgubi prawie wszystkie cyfry dokładności!
+              Sprytniejszy sposób? Policz $e^{20}$ i weź odwrotność $\frac{1}{e^{20}}$.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 3: SKĄD TA SILNIA k! W MIANOWNIKU?
+           ================================================================= -->
+      <section class="lesson-section" id="silnia">
+        <h2>3. Skąd się bierze tajemnicza silnia $k!$ w mianowniku?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Kiedy wielokrotnie różniczkujesz potęgę $h^k$, z wykładników „spada lawina liczb” $k \cdot (k-1) \cdots 2 \cdot 1 = k!$.
+            Dzielenie przez $k!$ we wzorze Taylora to po prostu <strong>sprytne skasowanie tej lawiny</strong>!
+          </p>
+        </div>
+
+        <p>
+          Wielu studentów uczy się na pamięć $\frac{1}{2!}, \frac{1}{3!}, \frac{1}{4!}$ i nie ma pojęcia, skąd to się wzięło.
+          Tymczasem to jest banalnie proste — sprawdźmy na naszym wielomianie-sobowtórze:
+        </p>
+        <div class="formula-display">$$P(h) = c_0 + c_1 h + c_2 h^2 + c_3 h^3$$</div>
+        <p>
+          Chcemy tak dobrać liczby $c_0, c_1, c_2, c_3$, żeby w punkcie $h = 0$ nasz wielomian miał <strong>dokładnie taką samą</strong>
+          wartość, 1. pochodną, 2. pochodną i 3. pochodną jak prawdziwa funkcja $f$. Pamiętasz z Sesji 02, że pochodna z $h^m$
+          zrzuca wykładnik na przód ($m \cdot h^{m-1}$)? Zobacz, co się dzieje, gdy różniczkujemy $P(h)$ raz za razem:
+        </p>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Zobacz „lawinę wykładników” na żywo!</div>
+          <ul>
+            <li>
+              <strong>Wartość w $h = 0$:</strong> wszystko z $h$ znika, zostaje samo $c_0$. Więc $c_0 = f(x_0)$.
+            </li>
+            <li>
+              <strong>1. pochodna w $h = 0$:</strong> $P'(h) = c_1 + 2 c_2 h + 3 c_3 h^2$. Dla $h = 0$ zostaje $c_1$. Więc $c_1 = f'(x_0)$.
+            </li>
+            <li>
+              <strong>2. pochodna w $h = 0$:</strong> z $2 c_2 h$ zostaje $2 c_2$, a z $3 c_3 h^2$ robi się $3 \cdot 2 c_3 h$.
+              Dla $h = 0$ zostaje <strong>$2 \cdot c_2$</strong>! Skoro chcemy $2 c_2 = f''(x_0)$, musimy podzielić przez $2$:
+              $$c_2 = \frac{f''(x_0)}{2} = \frac{f''(x_0)}{2!}$$
+            </li>
+            <li>
+              <strong>3. pochodna w $h = 0$:</strong> wyraz $c_3 h^3$ przeszedł drogę:
+              $h^3 \to 3h^2 \to 3 \cdot 2 h \to \mathbf{3 \cdot 2 \cdot 1} = 6$!
+              Dla $h = 0$ zostaje <strong>$6 \cdot c_3$</strong>. Aby skasować tę szóstkę i dostać czyste $f'''(x_0)$, musimy wpisać:
+              $$c_3 = \frac{f'''(x_0)}{3 \cdot 2 \cdot 1} = \frac{f'''(x_0)}{3!}$$
+            </li>
+          </ul>
+          <p>
+            To całe „czary-mary”! Silnia $k!$ to po prostu <strong>odtrutka na mnożniki, które pospadały z wykładników</strong>
+            podczas $k$-krotnego różniczkowania. Bonus? Silnia rośnie szaleńczo szybko ($3!=6$, $4!=24$, $5!=120$, $10! = 3\,628\,800$),
+            więc dzielenie przez nią błyskawicznie gasi kolejne wyrazy!
+          </p>
+        </div>
+
+        <!-- Szybkie sprawdzenie 1 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 z 5 • Szybkie sprawdzenie</span>
+          <p class="check-question">Dlaczego we wzorze Taylora przy wyrazie $h^3$ w mianowniku pojawia się $3! = 6$?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie chodzi o zmniejszanie do zera na siłę — gdybyśmy nie podzielili przez 6, trzecia pochodna wielomianu byłaby 6 razy za duża!">A) Żeby wynik był zawsze mniejszy od 1.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Trzykrotne różniczkowanie h³ daje 3 · 2 · 1 = 6 = 3!, więc dzielenie przez 3! idealnie to kasuje i dopasowuje trzecią pochodną wielomianu do funkcji.">B) Bo przy trzykrotnym różniczkowaniu $h^3$ z wykładników spada $3 \cdot 2 \cdot 1 = 6$, i dzielenie przez $3!$ to kasuje.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wielomian Taylora działa dla dowolnych kroków h (np. h = 0,1 czy h = 1) — szóstka wynika wyłącznie z reguły pochodnej potęgi.">C) Ponieważ wzór Taylora działa tylko dla liczb podzielnych przez 6.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 4: NOTACJA O(h^p) I o(h) (M1-C2)
+           ================================================================= -->
+      <section class="lesson-section" id="big-o">
+        <h2>4. Notacja $O(h^p)$ i $o(h)$: jak szybko kurczy się błąd?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Zapis <strong>$O(h^p)$</strong> przy małym kroku $h \to 0$ to szybka etykieta jakości przybliżenia:
+            <strong>gdy zmniejszysz krok $h$ dokładnie 10 razy, to błąd skurczy się $10^p$ razy!</strong>
+          </p>
+        </div>
+
+        <p>
+          Gdy odcinamy wielomian Taylora na stopniu $n$, zostaje nam jakiś błąd (reszta). Często nie obchodzi nas, czy przed $h^2$
+          stoi stała $0{,}5$, czy $1{,}7$ — najważniejsze pytanie inżyniera brzmi:
+          <em>„Jeśli zrobię 10 razy mniejszy krok, to ile razy dokładniejszy wynik dostanę?”</em>
+        </p>
+
+        <!-- Drugi zwięzły schemat SVG: porównanie O(h), O(h^2), O(h^3) -->
+        <figure class="figure">
+          <svg viewBox="0 0 740 205" role="img" aria-label="Porównanie tempa kurczenia się błędu O(h), O(h^2) i O(h^3) przy 10-krotnym zmniejszeniu kroku h">
+            <rect width="100%" height="100%" rx="12" fill="#ffffff" />
+            <text x="370" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="#0f172a">
+              Zmniejszasz krok h dokładnie 10 razy (np. z 0,1 do 0,01) — co dzieje się z błędem?
+            </text>
+
+            <!-- Kafelek O(h) -->
+            <rect x="20" y="48" width="220" height="138" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="2" />
+            <text x="130" y="76" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#b45309">O(h¹) = O(h)</text>
+            <text x="130" y="102" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#92400e">Błąd maleje 10× razy</text>
+            <rect x="44" y="116" width="172" height="14" rx="5" fill="#fde68a" />
+            <rect x="44" y="116" width="105" height="14" rx="5" fill="#d97706" />
+            <text x="130" y="152" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#78350f">np. z 0,1 → 0,01</text>
+            <text x="130" y="170" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#78350f">(1 dodatkowa cyfra dokładności)</text>
+
+            <!-- Kafelek O(h^2) -->
+            <rect x="260" y="48" width="220" height="138" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2" />
+            <text x="370" y="76" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#1d4ed8">O(h²)</text>
+            <text x="370" y="102" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#1e40af">Błąd maleje 100× razy!</text>
+            <rect x="284" y="116" width="172" height="14" rx="5" fill="#bfdbfe" />
+            <rect x="284" y="116" width="38" height="14" rx="5" fill="#2563eb" />
+            <text x="370" y="152" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e3a8a">np. z 0,01 → 0,0001</text>
+            <text x="370" y="170" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#1e3a8a">(reszta stycznej Taylora n=1)</text>
+
+            <!-- Kafelek O(h^3) -->
+            <rect x="500" y="48" width="220" height="138" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+            <text x="610" y="76" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#15803d">O(h³)</text>
+            <text x="610" y="102" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#166534">Błąd maleje 1000× razy!</text>
+            <rect x="524" y="116" width="172" height="14" rx="5" fill="#bbf7d0" />
+            <rect x="524" y="116" width="10" height="14" rx="5" fill="#16a34a" />
+            <text x="610" y="152" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#14532d">np. z 0,001 → 0,000001</text>
+            <text x="610" y="170" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#14532d">(reszta paraboli Taylora n=2)</text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 2:</strong> Im wyższy wykładnik $p$ w zapisie $O(h^p)$ (dla małego $h \to 0$), tym drastyczniej kurczy się
+            błąd po zmniejszeniu kroku!
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Oficjalna definicja dużego $O$ i małego $o$ (M1-C2)</div>
+          <div class="formula-display">
+            $$g(h) = O(h^p) \quad \text{dla } h \to 0 \iff |g(h)| \le C \cdot |h|^p \quad \text{dla małych } |h|$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Funkcja błędu $g(h)$ kurczy się co najmniej tak szybko jak $h^p$
+            (z dokładnością do jakiejś stałej liczby $C$, którą z premedytacją pomijamy, bo liczy się głównie tempo — czyli wykładnik $p$).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$O(h^p)$</strong> — „duże O”: błąd maleje co najmniej jak $h^p$ (reszta Taylora stopnia $n$ to $O(h^{n+1})$)</div>
+            <div class="symbol-chip"><strong>$o(h)$</strong> — „małe o”: błąd maleje <em>jeszcze szybciej</em> niż $h$, czyli $\frac{g(h)}{h} \to 0$</div>
+            <div class="symbol-chip"><strong>$C$</strong> — stała niezależna od $h$ (ukryta w symbolu $O$, żeby wzór był czysty)</div>
+            <div class="symbol-chip"><strong>$p$</strong> — rząd dokładności (na wykresie w skali log-log to po prostu nachylenie prostej!)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Zobacz to na małych liczbach (jak w Twoim kursie!)</div>
+          <p>
+            Sprawdźmy błąd stycznej $R_1(h) = e^h - (1 + h)$, który ze wzoru Taylora wynosi ok. $\frac{1}{2} h^2 = O(h^2)$:
+          </p>
+          <ul>
+            <li>dla $h = 0{,}1$: &nbsp; $R_1(0{,}1) \approx 0{,}00517$ &nbsp; (zauważ: $R_1(h)/h^2 \approx 0{,}517$)</li>
+            <li>dla $h = 0{,}01$: $R_1(0{,}01) \approx 0{,}0000502$ &nbsp; (<strong>100 razy mniej!</strong> A $R_1(h)/h^2 \approx 0{,}502 \to \frac{1}{2}$)</li>
+            <li>dla $h = 0{,}001$: $R_1(0{,}001) \approx 0{,}000000500$ &nbsp; (kolejne <strong>100 razy mniej!</strong>)</li>
+          </ul>
+          <p>
+            Ponieważ $R_1(h)$ maleje jak $h^2$, to jednocześnie spełnia warunek <strong>małego $o(h)$</strong>:
+            $\frac{R_1(h)}{h} \approx \frac{1}{2} h \to 0$. Dokładnie dlatego w Sesji 01 styczna mogła nazywać się
+            „najlepszym przybliżeniem liniowym” — jej błąd znika szybciej niż sam krok $h$!
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Najczęstsza pułapka programistów: $O(n^2)$ vs $O(h^2)$!</div>
+          <p>
+            Jeśli znasz symbol $O$ ze złożoności algorytmów, <strong>uważaj — tutaj intuicja działa dokładnie na odwrót!</strong>
+          </p>
+          <ul>
+            <li>
+              W algorytmach rozmiar danych <strong>rośnie do nieskończoności</strong> ($n \to \infty$), więc $O(n^3)$ jest
+              <strong>gorsze</strong> niż $O(n^2)$ (bo $100^3 = 1\,000\,000$ to więcej pracy niż $100^2 = 10\,000$).
+            </li>
+            <li>
+              W analizie błędów krok <strong>maleje do zera</strong> ($h \to 0$), więc $O(h^3)$ jest <strong>LEPSZE</strong> niż $O(h^2)$
+              (bo $(0{,}01)^3 = 0{,}000001$ to dużo mniejszy błąd niż $(0{,}01)^2 = 0{,}0001$!).
+            </li>
+          </ul>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Po co Ci $O(h^p)$ w następnej sesji i w lab02?</div>
+          <p>
+            W <strong>Sesji 04</strong> (i w `lab02/ex02`) porównasz różne sposoby numerycznego liczenia pochodnej:
+            zwykły iloraz w przód ma błąd $O(h)$, a sprytny iloraz centralny — błąd $O(h^2)$. Dzięki dzisiejszej lekcji od razu
+            wiesz, że przy kroku $h = 0{,}001$ metoda $O(h^2)$ będzie mniej więcej <strong>tysiąc razy dokładniejsza</strong>!
+          </p>
+        </div>
+
+        <!-- Szybkie sprawdzenie 2 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 z 5 • Szybkie sprawdzenie</span>
+          <p class="check-question">
+            Masz wzór przybliżony, którego błąd dla małych $h$ wynosi $O(h^3)$. Zmniejszasz krok $h$ dokładnie <strong>10 razy</strong>.
+            Ile razy w przybliżeniu zmniejszy się błąd?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="3 to wykładnik, nie mnożnik! Skoro h zmniejszyło się 10 razy, to h³ zmniejszyło się 10³ razy.">A) Około 3 razy.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Blisko, ale podnosimy 10 do potęgi 3 (10 · 10 · 10), a nie mnożymy 10 · 3.">B) Około 30 razy.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Bingo! Przy O(h^p) 10-krotne zmniejszenie kroku kurczy błąd 10^p razy. Tutaj 10³ = 1000 razy!">C) Około 1000 razy ($10^3$).</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 5: METODA NEWTONA (M1-C3)
+           ================================================================= -->
+      <section class="lesson-section" id="newton">
+        <h2>5. Metoda Newtona: zjazd po stycznej prosto na oś $OX$</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Chcesz znaleźć punkt, w którym krzywa przecina zero ($f(x) = 0$)? Zastąp krzywą jej <strong>styczną</strong>
+            (wielomianem Taylora stopnia 1!), zjedź po tej prostej aż do zera i powtórz — trafisz w cel z kosmiczną prędkością!
+          </p>
+        </div>
+
+        <p>
+          W szkole uczyliśmy się wzoru z deltą $\Delta$ na równania kwadratowe, ale w prawdziwym życiu większość równań
+          (np. $x^3 - 2x - 5 = 0$ albo $\cos(x) = x$) <strong>nie ma żadnego prostego wzoru</strong>. A nawet dla prostego
+          $\sqrt{2}$ komputer musi go jakoś wyliczyć z samych dodawań, mnożeń i dzieleń!
+        </p>
+        <p>
+          Isaac Newton wpadł na genialnie prosty pomysł: zamiast szukać zera trudnej krzywej, w aktualnym punkcie $x_k$
+          przykładamy jej <strong>liniowe przybliżenie Taylora</strong> (czyli styczną):
+        </p>
+        <div class="formula-display">$$y = f(x_k) + f'(x_k)\,(x - x_k)$$</div>
+        <p>
+          Gdzie ta prosta zjeżdża na poziom ziemi ($y = 0$)? Rozwiązujemy proste równanie pierwszego stopnia:
+          $f(x_k) + f'(x_k)(x_{k+1} - x_k) = 0$. Przerzucamy $f(x_k)$ na drugą stronę, dzielimy przez $f'(x_k)$ i gotowe!
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzór metody Newtona rozebrany na części (M1-C3)</div>
+          <div class="formula-display">$$x_{k+1} = x_k - \frac{f(x_k)}{f'(x_k)}$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Nowy strzał to stary strzał minus poprawka:
+            <em>„jak wysoko jestem nad ziemią”</em> podzielone przez <em>„jak stromo opada zbocze”</em>.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$x_k$</strong> — nasz aktualny strzał (gdzie teraz stoimy)</div>
+            <div class="symbol-chip"><strong>$x_{k+1}$</strong> — nowy, dużo lepszy strzał (miejsce lądowania stycznej na osi $OX$)</div>
+            <div class="symbol-chip"><strong>$f(x_k)$</strong> — jak daleko jeszcze jesteśmy od zera (wysokość nad osią $OX$)</div>
+            <div class="symbol-chip"><strong>$f'(x_k)$</strong> — nachylenie stycznej (jak stromo idzie pochylnia)</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Liczymy $\sqrt{2}$ na palcach w 3 skokach!</div>
+          <p>
+            Szukamy liczby, której kwadrat to $2$, czyli miejsca zerowego funkcji <strong>$f(x) = x^2 - 2$</strong>.
+            Jej pochodna to proste <strong>$f'(x) = 2x$</strong>. Strzelmy na start z bardzo grubego przybliżenia: <strong>$x_0 = 2$</strong>.
+          </p>
+          <ol>
+            <li>
+              <strong>Skok 1 (z $x_0 = 2$):</strong><br />
+              Wysokość: $f(2) = 2^2 - 2 = 2$. Nachylenie: $f'(2) = 2 \cdot 2 = 4$.<br />
+              Zjeżdżamy po stycznej: $x_1 = 2 - \frac{2}{4} = \mathbf{1{,}5}$. (Już całkiem blisko $1{,}4142\dots$!)
+            </li>
+            <li>
+              <strong>Skok 2 (z $x_1 = 1{,}5$):</strong><br />
+              Wysokość: $f(1{,}5) = 2{,}25 - 2 = 0{,}25$. Nachylenie: $f'(1{,}5) = 2 \cdot 1{,}5 = 3$.<br />
+              Zjeżdżamy: $x_2 = 1{,}5 - \frac{0{,}25}{3} = 1{,}5 - 0{,}0833\ldots \approx \mathbf{1{,}4167}$. (Błąd to tylko $0{,}0025$!)
+            </li>
+            <li>
+              <strong>Skok 3 (z $x_2 = 1{,}4167$):</strong><br />
+              $x_3 = 1{,}41667 - \frac{0{,}00694}{2{,}83333} \approx \mathbf{1{,}414216}$!<br />
+              Prawdziwy pierwiastek to $\sqrt{2} = 1{,}41421356\dots$ — po zaledwie <strong>3 krokach</strong> mamy już
+              <strong>5 dokładnych cyfr po przecinku</strong>!
+            </li>
+          </ol>
+          <p>
+            A po 4. kroku miałbyś już 11 poprawnych cyfr, a po 5. — pełną precyzję komputera (16 cyfr)!
+            Dlaczego to idzie tak szalenie szybko? Ze wzoru Taylora wychodzi, że kolejny błąd jest proporcjonalny do
+            <strong>kwadratu poprzedniego błędu</strong>: $e_{k+1} \approx C \cdot e_k^2$. Matematycy nazywają to
+            <strong>zbieżnością kwadratową</strong> — w praktyce znaczy to, że <strong>liczba poprawnych cyfr mniej więcej podwaja się
+            w każdym kroku</strong> (1 → 2 → 4 → 8 → 16 cyfr!).
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s03_wykres_metoda_newtona.png" alt="Wykres metody Newtona dla f(x) = x^2 - 2 pokazujący skoki od x0 = 2 przez x1 = 1.5 i x2 = 1.4167 do x3 = 1.414216" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Pierwsze 3 skoki metody Newtona dla $f(x) = x^2 - 2$. Po lewej start z $x_0 = 2$ i zjazd
+            czerwoną styczną do $x_1 = 1{,}5$. Po prawej powiększenie: fioletowa styczna trafia w $x_2 = 1{,}4167$, a już 3. krok
+            ląduje praktycznie na samej gwiazdce $\sqrt{2}$!
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Kiedy metoda Newtona zawodzi? (3 klasyczne wpadki)</div>
+          <p>Metoda Newtona to sportowe ferrari — piekielnie szybkie na dobrej drodze, ale wrażliwe na dziury:</p>
+          <ol>
+            <li>
+              <strong>Płaskie miejsce ($f'(x_k) = 0$ lub prawie $0$):</strong> Gdy staniesz na szczycie górki albo w dołku,
+              styczna jest pozioma — nigdy nie dotknie osi $OX$! We wzorze dzielisz przez zero (albo przez mikroskopijną liczbę,
+              która wyrzuca $x_{k+1}$ w kosmos).
+            </li>
+            <li>
+              <strong>Zły punkt startowy (za daleko od celu):</strong> Jeśli wystartujesz daleko od miejsca zerowego, styczna może
+              posłać Cię w zupełnie inną stronę (rozbieżność) albo wpaść w pętlę i skakać w kółko między dwoma punktami.
+            </li>
+            <li>
+              <strong>Wielokrotne miejsce zerowe (np. $f(x) = x^2$ w $x^* = 0$):</strong> Tutaj krzywa tylko „muska” oś $OX$,
+              więc w samym celu $f'(x^*) = 0$. Metoda nadal zbliża się do zera, ale traci turbodoładowanie — zamiast podwajać
+              cyfry, poprawia błąd tylko o stały ułamek na krok (zbieżność liniowa).
+            </li>
+          </ol>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie metoda Newtona siedzi w AI i w Twoich labach?</div>
+          <ul>
+            <li>
+              <strong>W `lab02/ex04` (z liczbami Dual z Sesji 02!):</strong> Nie musisz ręcznie wyprowadzać wzoru na $f'(x)$.
+              Wrzucasz do funkcji $f$ liczbę dualną <code>Dual(x, 1.0)</code> — dostajesz od razu i wartość $f(x)$, i dokładną
+              pochodną $f'(x)$ do wzoru Newtona!
+            </li>
+            <li>
+              <strong>W optymalizacji modeli AI (`lab05`, moduł M3):</strong> Trenując sieć lub regresję, szukamy
+              <strong>minimum</strong> funkcji straty $L(x)$ — a w minimum jej pochodna wynosi zero ($L'(x) = 0$).
+              Gdy odpalimy metodę Newtona właśnie na pochodnej $L'$, dostajemy słynny krok optymalizacji drugiego rzędu:
+              $x_{k+1} = x_k - \frac{L'(x_k)}{L''(x_k)}$ (wielowymiarowa wersja używa macierzy drugich pochodnych, zwanej <em>hesjanem</em>).
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 6: INTERAKTYWNY PLAC ZABAW (JS + CANVAS)
+           ================================================================= -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>6. Plac zabaw: zobacz wielomian Taylora w akcji!</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Eksperyment: wielomian Taylora dla $\sin(x)$ w punkcie $x_0 = 0$</span>
+          </div>
+          <p>
+            Przesuwaj pierwszy suwak, żeby zmieniać <strong>stopień wielomianu $n$</strong> (ile klocków Taylora dokładamy),
+            a drugim suwakiem ustaw <strong>punkt pomiarowy $x$</strong> i obserwuj na żywo czerwony odcinek błędu!
+          </p>
+          <div class="widget-controls">
+            <label>
+              Stopień wielomianu: <strong id="t-deg-label">n = 3</strong>
+              <input id="t-deg-slider" type="range" min="0" max="5" step="1" value="3" />
+              <span style="font-size:0.78rem;color:var(--text-soft);font-weight:500;">Dostępne: 0, 1, 2, 3, 5, 7</span>
+            </label>
+            <label>
+              Punkt pomiarowy: <strong id="t-x-label">x = 1,50</strong>
+              <input id="t-x-slider" type="range" min="-3.5" max="3.5" step="0.1" value="1.5" />
+              <span style="font-size:0.78rem;color:var(--text-soft);font-weight:500;">Zakres: od −3,5 do +3,5</span>
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="taylor-canvas" width="700" height="330" aria-label="Interaktywny wykres funkcji sin(x) i jej wielomianu Taylora"></canvas>
+          </div>
+          <div class="widget-readout" id="taylor-readout">Przesuń suwak, aby zobaczyć na żywo błąd przybliżenia.</div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 7: SPRAWDŹ, CZY JUŻ TO CZUJESZ (PYTANIA 3–5)
+           ================================================================= -->
+      <section class="lesson-section" id="quiz">
+        <h2>7. Sprawdź, czy już to czujesz (ostatnie 3 wyzwania)</h2>
+
+        <!-- Pytanie 3 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 z 5 • Wybierz odpowiedź</span>
+          <p class="check-question">W której sytuacji metoda Newtona może zawieść albo „wyrzucić nas w kosmos”?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Zgadza się! Kiedy f'(x) ≈ 0, styczna jest niemal pozioma — we wzorze dzielimy przez prawie zero i kolejny punkt ląduje bardzo daleko (albo następuje dzielenie przez zero).">A) Gdy trafimy na punkt, w którym krzywa jest płaska ($f'(x_k) \approx 0$).</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nachylenie równe 2 to świetna, stabilna pochylnia — dokładnie tak było blisko pierwiastka z 2!">B) Gdy w pobliżu miejsca zerowego nachylenie wynosi $f'(x) = 2$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Start z x₀ = 2 dla f(x) = x² − 2 działa koncertowo — właśnie policzyliśmy to wyżej i po 3 krokach mieliśmy 5 poprawnych cyfr!">C) Gdy szukamy $\sqrt{2}$ z funkcji $f(x) = x^2 - 2$, startując z $x_0 = 2$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (Otwarte z podpowiedzią i odpowiedzią) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 4 z 5 • Policz w głowie (otwarte)</span>
+          <p class="check-question">
+            Szukamy $\sqrt{9} = 3$, czyli miejsca zerowego funkcji $f(x) = x^2 - 9$ (pochodna $f'(x) = 2x$).
+            Startujemy metodą Newtona z punktu $x_0 = 5$. Ile wyniesie <strong>pierwszy krok $x_1$</strong>?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-4">
+            Policz dwie proste liczby w punkcie $x_0 = 5$: wysokość $f(5) = 5^2 - 9$ oraz nachylenie $f'(5) = 2 \cdot 5$.
+            Potem podstaw je do wzoru $x_1 = x_0 - \frac{f(x_0)}{f'(x_0)}$.
+          </div>
+          <div class="reveal-panel" id="ans-4">
+            Mamy $f(5) = 25 - 9 = 16$ oraz $f'(5) = 2 \cdot 5 = 10$.<br />
+            Zatem:
+            $$x_1 = 5 - \frac{16}{10} = 5 - 1{,}6 = \mathbf{3{,}4}$$
+            W jednym jedynym zjeździe po stycznej spadliśmy z $5$ aż na $3{,}4$ (tuż obok $3$)! W drugim skoku byłoby już $3{,}0235$.
+          </div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte z podpowiedzią i odpowiedzią) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 z 5 • Pułapka na intuicję (otwarte)</span>
+          <p class="check-question">
+            Dlaczego w kursie algorytmów $O(n^3)$ jest <strong>gorsze</strong> niż $O(n^2)$, a w dzisiejszej lekcji o błędach
+            aproksymacji $O(h^3)$ jest <strong>dużo lepsze</strong> niż $O(h^2)$?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-5">
+            Porównaj liczby, które podstawiamy! W algorytmach $n$ jest ogromne (np. $n = 100$), a w aproksymacji krok $h$
+            jest ułamkiem mniejszym od jedynki (np. $h = 0{,}01$). Podnieś obie liczby do kwadratu i do sześcianu!
+          </div>
+          <div class="reveal-panel" id="ans-5">
+            Bo notacja $O$ ma sens tylko razem z informacją, <strong>dokąd zmierza zmienna</strong>!
+            <ul>
+              <li>Gdy $n \to \infty$ (duże dane, np. $n = 100$): $n^3 = 1\,000\,000$ jest dużo większe niż $n^2 = 10\,000$ → program pracuje dłużej (gorzej).</li>
+              <li>Gdy $h \to 0$ (malutki krok, np. $h = 0{,}01$): $h^3 = 0{,}000001$ jest 100 razy <em>mniejsze</em> niż $h^2 = 0{,}0001$ → błąd znika szybciej (lepiej!).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 8: SŁOWNICZEK I ŚCIĄGAWKA
+           ================================================================= -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>8. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Wielomian Taylora</strong></td>
+              <td>Prosty „sobowtór” skomplikowanej krzywej, zbudowany wyłącznie z dodawania i mnożenia wokół punktu $x_0$.</td>
+              <td>$\sin(x) \approx x - \frac{x^3}{6} + \frac{x^5}{120}$</td>
+            </tr>
+            <tr>
+              <td><strong>Reszta (postać Lagrange'a)</strong></td>
+              <td>Różnica między prawdziwą funkcją a wielomianem Taylora — czyli dokładnie <strong>błąd przybliżenia</strong>.</td>
+              <td>$R_n(h) = \frac{f^{(n+1)}(\xi)}{(n+1)!} h^{n+1}$</td>
+            </tr>
+            <tr>
+              <td><strong>Szereg Taylora</strong></td>
+              <td>Nieskończony wielomian Taylora (gdy dokładamy klocki w nieskończoność, $n \to \infty$).</td>
+              <td>$e^x = \sum_{k=0}^{\infty} \frac{x^k}{k!}$</td>
+            </tr>
+            <tr>
+              <td><strong>Silnia</strong></td>
+              <td>Iloczyn kolejnych liczb naturalnych od $1$ do $k$; w Taylorze kasuje mnożniki spadające z wykładników.</td>
+              <td>$3! = 6,\ 4! = 24,\ 0! = 1$</td>
+            </tr>
+            <tr>
+              <td><strong>Notacja duże $O$ (dla $h \to 0$)</strong></td>
+              <td>Tempo kurczenia się błędu: przy $O(h^p)$ zmniejszenie kroku $10\times$ zmniejsza błąd ok. $10^p$ razy.</td>
+              <td>$R_1(h) = O(h^2)$</td>
+            </tr>
+            <tr>
+              <td><strong>Notacja małe $o$</strong></td>
+              <td>Błąd, który maleje <em>jeszcze szybciej</em> niż podana potęga kroku (ich iloraz dąży do zera).</td>
+              <td>$r(h) = o(h) \iff \frac{r(h)}{h} \to 0$</td>
+            </tr>
+            <tr>
+              <td><strong>Metoda Newtona</strong></td>
+              <td>Szukanie miejsca zerowego $f(x) = 0$ przez powtarzane „zjeżdżanie po stycznej” prosto na oś $OX$.</td>
+              <td>$x_{k+1} = x_k - \frac{f(x_k)}{f'(x_k)}$</td>
+            </tr>
+            <tr>
+              <td><strong>Zbieżność kwadratowa</strong></td>
+              <td>Turbodoładowanie Newtona: w każdym kroku błąd podnosi się do kwadratu, więc liczba dobrych cyfr się <strong>podwaja</strong>.</td>
+              <td>$e_{k+1} \approx C \cdot e_k^2$</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 03!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli któryś kawałek (np. silnia, $O(h^p)$ albo skoki Newtona) wciąż wydaje się mętny — zapytaj w czacie, wytłumaczę inaczej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_02.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 02: Reguły różniczkowania i sprytne liczby Dual</strong>
+        </a>
+        <a class="nav-next" href="sesja_04.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 04: Jak komputer liczy (float) i różniczkowanie numeryczne</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    /* Interaktywny widget: Wielomian Taylora dla sin(x) w x0 = 0 */
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("taylor-canvas");
+      if (!canvas) return;
+      var ctx = canvas.getContext("2d");
+
+      var degSlider = document.getElementById("t-deg-slider");
+      var xSlider = document.getElementById("t-x-slider");
+      var degLabel = document.getElementById("t-deg-label");
+      var xLabel = document.getElementById("t-x-label");
+      var readout = document.getElementById("taylor-readout");
+
+      var DEGREES = [0, 1, 2, 3, 5, 7];
+
+      var FORMULAS = {
+        0: "P₀(x) = 0",
+        1: "P₁(x) = x",
+        2: "P₂(x) = x  (wyraz z x² ma współczynnik 0!)",
+        3: "P₃(x) = x − x³/6",
+        5: "P₅(x) = x − x³/6 + x⁵/120",
+        7: "P₇(x) = x − x³/6 + x⁵/120 − x⁷/5040"
+      };
+
+      function factorial(k) {
+        var r = 1;
+        for (var i = 2; i <= k; i++) r *= i;
+        return r;
+      }
+
+      function taylorSin(x, n) {
+        var sum = 0;
+        for (var k = 1; k <= n; k += 2) {
+          var sign = ((k - 1) / 2) % 2 === 0 ? 1 : -1;
+          sum += sign * Math.pow(x, k) / factorial(k);
+        }
+        return sum;
+      }
+
+      function fmt(num, digits) {
+        return num.toFixed(digits).replace(".", ",");
+      }
+
+      function draw() {
+        var idx = parseInt(degSlider.value, 10);
+        var deg = DEGREES[idx];
+        var px = parseFloat(xSlider.value);
+
+        degLabel.textContent = "n = " + deg;
+        xLabel.textContent = "x = " + fmt(px, 2);
+
+        var W = canvas.width;
+        var H = canvas.height;
+        var padL = 48, padR = 20, padT = 22, padB = 34;
+        var plotW = W - padL - padR;
+        var plotH = H - padT - padB;
+
+        var xMin = -4.0, xMax = 4.0;
+        var yMin = -2.2, yMax = 2.2;
+
+        function toX(x) {
+          return padL + ((x - xMin) / (xMax - xMin)) * plotW;
+        }
+        function toY(y) {
+          return padT + ((yMax - y) / (yMax - yMin)) * plotH;
+        }
+
+        // Białe tło
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Siatka
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = "#64748b";
+        for (var gx = -4; gx <= 4; gx += 1) {
+          var sx = toX(gx);
+          ctx.beginPath();
+          ctx.moveTo(sx, padT);
+          ctx.lineTo(sx, H - padB);
+          ctx.stroke();
+          ctx.textAlign = "center";
+          ctx.fillText(String(gx), sx, H - padB + 16);
+        }
+        for (var gy = -2; gy <= 2; gy += 1) {
+          var sy = toY(gy);
+          ctx.beginPath();
+          ctx.moveTo(padL, sy);
+          ctx.lineTo(W - padR, sy);
+          ctx.stroke();
+          ctx.textAlign = "right";
+          ctx.fillText(String(gy), padL - 8, sy + 4);
+        }
+
+        // Osie OX i OY
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(padL, toY(0));
+        ctx.lineTo(W - padR, toY(0));
+        ctx.moveTo(toX(0), padT);
+        ctx.lineTo(toX(0), H - padB);
+        ctx.stroke();
+
+        // Obszar wykresu (clip)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(padL, padT, plotW, plotH);
+        ctx.clip();
+
+        // 1. Prawdziwa krzywa sin(x)
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        var steps = 320;
+        for (var i = 0; i <= steps; i++) {
+          var x = xMin + (i / steps) * (xMax - xMin);
+          var y = Math.sin(x);
+          var cx = toX(x);
+          var cy = toY(y);
+          if (i === 0) ctx.moveTo(cx, cy);
+          else ctx.lineTo(cx, cy);
+        }
+        ctx.stroke();
+
+        // 2. Wielomian Taylora P_n(x)
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([7, 4]);
+        ctx.beginPath();
+        for (var j = 0; j <= steps; j++) {
+          var x2 = xMin + (j / steps) * (xMax - xMin);
+          var y2 = taylorSin(x2, deg);
+          var cx2 = toX(x2);
+          var cy2 = toY(y2);
+          if (j === 0) ctx.moveTo(cx2, cy2);
+          else ctx.lineTo(cx2, cy2);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 3. Odcinek błędu w punkcie pomiarowym px
+        var exactY = Math.sin(px);
+        var approxY = taylorSin(px, deg);
+        var err = Math.abs(exactY - approxY);
+        var clampedApproxY = Math.max(yMin, Math.min(yMax, approxY));
+
+        var measX = toX(px);
+        var measYExact = toY(exactY);
+        var measYApprox = toY(clampedApproxY);
+
+        // Pionowa linia pomocnicza od osi OX
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(measX, toY(0));
+        ctx.lineTo(measX, measYExact);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Czerwony odcinek błędu
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(measX, measYExact);
+        ctx.lineTo(measX, measYApprox);
+        ctx.stroke();
+
+        // Kropka na sin(x)
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.arc(measX, measYExact, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Kropka na P_n(x) (jeśli mieści się w kadrze)
+        if (approxY >= yMin && approxY <= yMax) {
+          ctx.fillStyle = "#2563eb";
+          ctx.beginPath();
+          ctx.arc(measX, measYApprox, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // Punkt startowy x0 = 0
+        ctx.fillStyle = "#16a34a";
+        ctx.beginPath();
+        ctx.arc(toX(0), toY(0), 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.restore();
+
+        // Legenda w lewym górnym rogu
+        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.fillRect(padL + 8, padT + 6, 210, 56);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(padL + 8, padT + 6, 210, 56);
+
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(padL + 16, padT + 20);
+        ctx.lineTo(padL + 40, padT + 20);
+        ctx.stroke();
+        ctx.fillStyle = "#1e293b";
+        ctx.font = "bold 11.5px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("Prawdziwe sin(x)", padL + 48, padT + 24);
+
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([6, 3]);
+        ctx.beginPath();
+        ctx.moveTo(padL + 16, padT + 38);
+        ctx.lineTo(padL + 40, padT + 38);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#1d4ed8";
+        ctx.fillText("Wielomian P_" + deg + "(x)", padL + 48, padT + 42);
+
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(padL + 16, padT + 54);
+        ctx.lineTo(padL + 40, padT + 54);
+        ctx.stroke();
+        ctx.fillStyle = "#b91c1c";
+        ctx.fillText("Błąd w punkcie x", padL + 48, padT + 58);
+
+        // Żywy opis po polsku
+        var verdict = "";
+        if (deg === 2) {
+          verdict = "Ciekawostka! Dla n = 2 wykres wygląda identycznie jak dla n = 1, bo druga pochodna sin(x) w zerze wynosi 0 (sinus jest idealnie symetryczny względem zera, więc ma same nieparzyste potęgi!).";
+        } else if (err < 0.005) {
+          verdict = "Rewelacja! Błąd jest mikroskopijny — gołym okiem wielomian idealnie pokrywa się z prawdziwym sin(x).";
+        } else if (err < 0.08) {
+          verdict = "Całkiem dokładnie — wielomian dobrze naśladuje krzywiznę sin(x) w tym miejscu.";
+        } else if (err < 0.5) {
+          verdict = "Widać już wyraźny rozjazd (czerwony odcinek) — dołóż wyższy stopień n albo przysuń x bliżej zera!";
+        } else {
+          verdict = "Wielomian mocno uciekł od prawdziwej fali! Zwiększ stopień n, a zobaczysz, jak błyskawicznie się przytula.";
+        }
+
+        readout.innerHTML =
+          "<strong>Aktualny wielomian:</strong> <code>" + FORMULAS[deg] + "</code><br />" +
+          "W punkcie <strong>x = " + fmt(px, 2) + "</strong>: " +
+          "prawdziwe <strong>sin(x) = " + fmt(exactY, 5) + "</strong>, " +
+          "wielomian <strong>P<sub>" + deg + "</sub>(x) = " + fmt(approxY, 5) + "</strong> " +
+          "→ <strong style=\"color:#dc2626;\">błąd = " + fmt(err, 5) + "</strong>.<br />" +
+          "<span style=\"color:var(--text-muted);\">" + verdict + "</span>";
+      }
+
+      degSlider.addEventListener("input", draw);
+      xSlider.addEventListener("input", draw);
+      draw();
+    })();
+  </script>
+</body>
+</html>

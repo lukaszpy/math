@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 13: Góry i mapy poziomic: pochodne cząstkowe, gradient i Jacobian — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_13">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Góra w gęstej mgle (po co to?)</a></li>
+        <li><a href="#pochodne-czastkowe">2. Pochodne cząstkowe i gradient</a></li>
+        <li><a href="#kierunek-gradientu">3. Pochodna kierunkowa i kąt 90°</a></li>
+        <li><a href="#plac-zabaw">4. Plac zabaw: mapa i kompas</a></li>
+        <li><a href="#jacobian">5. Macierz Jacobiego (tabela nachyleń)</a></li>
+        <li><a href="#regula-lancuchowa">6. Reguła łańcuchowa w wielu wymiarach</a></li>
+        <li><a href="#quiz">7. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">8. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M3 + SI</span>
+          <span>Sesja 13</span>
+          <span>•</span>
+          <span>Zakres: M3-A1 – M3-A4</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 18 min</span>
+        </div>
+        <h1>Góry i mapy poziomic: pochodne cząstkowe, gradient i Jacobian</h1>
+        <p class="lesson-lead">
+          Jak sztuczna inteligencja wie, w którą stronę kręcić tysiącami pokręteł naraz, żeby jej błąd spadał?
+          Okazuje się, że używa dokładnie tej samej intuicji co turysta w górach z mapą poziomic i kompasem.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>czym jest <strong>pochodna cząstkowa</strong> („zamroź resztę pokręteł, kręć tylko jednym”) i jak wszystkie razem tworzą strzałkę <strong>gradientu</strong> $\nabla f$,</li>
+            <li>dlaczego gradient zawsze wskazuje <strong>najbardziej strome podejście w górę</strong> i stoi dokładnie pod kątem prostym ($90^\circ$) do poziomicy,</li>
+            <li>jak działa <strong>pochodna kierunkowa</strong> $D_u f$, gdy idziesz w dowolną stronę na skos,</li>
+            <li>po co istnieje <strong>macierz Jacobiego</strong> $J_F$ i jak <strong>wielowymiarowa reguła łańcuchowa</strong> napędza uczenie modeli w AI.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 1: Problem z życia i główna analogia
+           ================================================================= -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Góra w gęstej mgle — po co to w ogóle wymyślono?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            W Sesji 1 uczyliśmy się sprawdzać stromość zwykłej drogi z jednym pokrętłem ($x$).
+            W AI mamy jednak dziesiątki, a nawet miliardy pokręteł naraz — <strong>gradient</strong> to prosty „kompas nachylenia”, który w jednym wektorze mówi, w którą stronę teren rośnie najszybciej (a więc dokładnie przeciwnie jest droga w dół, do mniejszego błędu!).
+          </p>
+        </div>
+
+        <p>
+          Pamiętasz zwykły wykres funkcji jednej zmiennej $f(x)$? To jak spacer po wąskiej górskiej grani:
+          możesz iść tylko w lewo albo w prawo. Kiedy jednak pojawiają się <strong>dwa wejścia</strong> —
+          powiedzmy $x$ (krok na Wschód–Zachód) oraz $y$ (krok na Północ–Południe) — nasz wykres zamienia się
+          w cały <strong>górzysty krajobraz</strong>. Dla każdej pary współrzędnych $(x, y)$ na mapie funkcja
+          $f(x, y)$ zwraca jedną liczbę: <strong>wysokość terenu</strong> w tym miejscu.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: turysta w gęstej mgle</div>
+          <p>
+            Wyobraź sobie, że stoisz na zboczu wzgórza w tak gęstej mgle, że nie widzisz szczytu ani doliny —
+            widzisz tylko kawałek ziemi pod własnymi butami. Masz jednak przy sobie mapę z <strong>poziomicami</strong>
+            (czyli liniami łączącymi miejsca na dokładnie tej samej wysokości — idąc po poziomicy, w ogóle się nie męczysz, bo idziesz po płaskim!) oraz magiczny kompas.
+          </p>
+          <p>
+            Zamiast wskazywać północ, igła tego kompasu zawsze obraca się tam, gdzie w tym konkretnym miejscu
+            zbocze prowadzi <strong>najbardziej stromo pod górę</strong>. Jeśli chcesz wejść jak najszybciej na szczyt —
+            idziesz za niebieskim grotem. Jeśli chcesz jak najszybciej zejść do doliny (a właśnie tego chce AI,
+            szukając jak najmniejszego błędu!) — idziesz dokładnie w przeciwną stronę, za czerwonym grotem!
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s13_analogia_gora_kompas.png" alt="Turysta na warstwowej mapie poziomic z kompasem wskazującym kierunek pod górę pod kątem prostym do poziomicy" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Mapa poziomic to widok góry z lotu ptaka. Biała przerywana linia to poziomica
+            (ta sama wysokość). Niebieska strzałka — <strong>gradient</strong> — zawsze wskazuje najstromszą drogę
+            pod górę i tworzy z poziomicą dokładny <strong>kąt prosty $90^\circ$</strong> (żółty kwadracik).
+            Czerwona strzałka z tyłu to kierunek najszybszego schodzenia w dół!
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 2: Pochodna cząstkowa i gradient (M3-A1)
+           ================================================================= -->
+      <section class="lesson-section" id="pochodne-czastkowe">
+        <h2>2. Pochodna cząstkowa i gradient — zamroź resztę pokręteł!</h2>
+
+        <p>
+          Jak zmierzyć nachylenie całej góry, skoro można z niej zejść w nieskończenie wielu kierunkach?
+          Matematycy zastosowali genialnie leniwy trik: <strong>nie mierz wszystkiego naraz!</strong>
+          Zamiast tego sprawdzasz nachylenie tylko w dwóch głównych kierunkach z osobna: najpierw na wschód
+          (wzdłuż osi $x$), a potem na północ (wzdłuż osi $y$).
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🎛️ Analogia dwóch pokręteł pod prysznicem (albo krojenia tortu)</div>
+          <p>
+            Wyobraź sobie prysznic z dwoma kurkami: <strong>$x$ (ciepła woda)</strong> i <strong>$y$ (zimna woda)</strong>.
+            Chcesz sprawdzić, jak bardzo wzrośnie temperatura, gdy przekręcisz ciepły kurek. Co robisz?
+            <strong>Zostawiasz zimny kurek w spokoju (zamrażasz $y$)</strong> i kręcisz delikatnie tylko ciepłym ($x$).
+            Potem robisz odwrotnie: zamrażasz ciepły ($x$) i sprawdzasz wpływ zimnego ($y$).
+          </p>
+          <p>
+            Na górze wygląda to tak, jakbyś przeciął ją wielkim nożem wzdłuż osi $x$ — dostajesz zwykły,
+            płaski profil 2D jak z Sesji 1 i liczysz jego zwykłe nachylenie! To właśnie <strong>pochodna cząstkowa</strong>.
+          </p>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (dokładny przykład z wykładu!)</div>
+          <p>
+            Weźmy prostą miskę / dolinę ze wzoru $f(x, y) = x^2 + 3y^2$. Stoimy w punkcie $A = (1, 1)$.
+            Najpierw sprawdźmy naszą wysokość: $f(1, 1) = 1^2 + 3 \cdot 1^2 = 1 + 3 = \mathbf{4}$.
+          </p>
+          <ol>
+            <li>
+              <strong>Kierunek $x$ (zamrażamy $y = 1$):</strong> wstawiamy $y = 1$ jak zwykłą stałą liczbę.
+              Wzór zamienia się w zwykłą funkcję jednej zmiennej: $f(x, 1) = x^2 + 3$.
+              Pochodna z $x^2$ to $2x$, a z liczby $3$ to $0$. Więc w punkcie $x = 1$ nachylenie wynosi
+              $\frac{\partial f}{\partial x}(1, 1) = 2 \cdot 1 = \mathbf{2}$.
+            </li>
+            <li>
+              <strong>Kierunek $y$ (zamrażamy $x = 1$):</strong> wstawiamy $x = 1$.
+              Wzór staje się funkcją samego $y$: $f(1, y) = 1 + 3y^2$.
+              Pochodna z $1$ to $0$, a z $3y^2$ to $6y$. W punkcie $y = 1$ nachylenie wynosi
+              $\frac{\partial f}{\partial y}(1, 1) = 6 \cdot 1 = \mathbf{6}$.
+            </li>
+            <li>
+              <strong>Pakujemy obie liczby w jedną paczkę (gradient!):</strong>
+              $$\nabla f(1, 1) = \begin{bmatrix} 2 \\ 6 \end{bmatrix}$$
+              To mówi nam od razu: w kierunku $y$ ściana jest <strong>3 razy bardziej stroma</strong> ($6$) niż w kierunku $x$ ($2$)!
+            </li>
+          </ol>
+          <p style="margin-bottom:0;">
+            <strong>Bonus — szybkie przewidywanie wysokości (przybliżenie liniowe):</strong>
+            Co się stanie, gdy z punktu $(1,1)$ zrobimy malutki krok $h = (0{,}1,\; -0{,}05)$ (trochę w prawo i troszkę w dół)?
+            Mnożymy każdy kroczek przez jego nachylenie:
+            $$f(1{,}1,\; 0{,}95) \approx 4 + 2 \cdot (0{,}1) + 6 \cdot (-0{,}05) = 4 + 0{,}2 - 0{,}3 = \mathbf{3{,}90}.$$
+            A ile wynosi prawdziwa wysokość? $1{,}1^2 + 3 \cdot 0{,}95^2 = 1{,}21 + 2{,}7075 = \mathbf{3{,}9175}$.
+            Różnica to zaledwie $0{,}0175$! Blisko punktu każda gładka góra zachowuje się jak płaska deska (płaszczyzna styczna).
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s13_wykres_przekroje_czastkowe.png" alt="Mapa poziomic f(x,y) = x^2 + 3y^2 oraz dwa przekroje wzdłuż osi x i osi y ze stycznymi o nachyleniach 2 i 6" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Krojenie funkcji $f(x, y) = x^2 + 3y^2$ w punkcie $A = (1, 1)$.
+            Po lewej widać dwa cięcia nożem (niebieskie i fioletowe). W środku widzimy przekrój wzdłuż $x$ (łagodne podejście o nachyleniu $2$), a po prawej wzdłuż $y$ (3 razy bardziej stroma ściana o nachyleniu $6$).
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na kawałki (M3-A1)</div>
+          <div class="formula-display">
+            $$\frac{\partial f}{\partial x_i}(\boldsymbol{x}) = \lim_{h \to 0} \frac{f(\boldsymbol{x} + h\boldsymbol{e}_i) - f(\boldsymbol{x})}{h},
+            \qquad
+            \nabla f(\boldsymbol{x}) = \begin{bmatrix} \frac{\partial f}{\partial x_1}(\boldsymbol{x}) \\ \vdots \\ \frac{\partial f}{\partial x_n}(\boldsymbol{x}) \end{bmatrix}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong>
+            Żeby policzyć $i$-tą pochodną cząstkową, szturchasz <em>tylko</em> $i$-te pokrętło o malutki krok $h$
+            (wszystkie pozostałe stoją nieruchomo) i sprawdzasz, ile razy szybciej zmienił się wynik.
+            <strong>Gradient $\nabla f$</strong> to po prostu lista wszystkich tych pojedynczych nachyleń ułożona w jeden wektor kolumnowy — po jednej liczbie na każde pokrętło (wagę modelu).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\partial$ („del” / zakręcone $d$)</strong> — znak, że mamy więcej zmiennych, ale teraz ruszamy tylko jedną</div>
+            <div class="symbol-chip"><strong>$\boldsymbol{e}_i$</strong> — krok długości 1 wyłącznie po $i$-tej osi (np. $(1,0)$ lub $(0,1)$)</div>
+            <div class="symbol-chip"><strong>$\nabla$ („nabla”)</strong> — odwrócony trójkąt oznaczający wektor gradientu</div>
+            <div class="symbol-chip"><strong>$f(\boldsymbol{x}) + \nabla f(\boldsymbol{x})^\top \boldsymbol{h}$</strong> — płaska deska przybliżająca górę tuż obok punktu $\boldsymbol{x}$</div>
+          </div>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Uważaj na dwie typowe pułapki!</div>
+          <p>
+            <strong>1. Ostry kancik psuje „płaską deskę”:</strong> jeśli funkcja ma załamanie (jak wartość bezwzględna $|x|$ albo popularna w sieciach neuronowych funkcja $\text{ReLU}(x) = \max(0, x)$ w punkcie $0$), nie da się tam położyć jednej płaskiej deski — funkcja <em>nie jest różniczkowalna</em> w tym punkcie.
+          </p>
+          <p style="margin-bottom:0;">
+            <strong>2. Dlaczego AI nie liczy gradientu „na piechotę” jak w Sesji 4?</strong>
+            Przybliżenie jednej pochodnej cząstkowej schematem centralnym wymaga 2 obliczeń funkcji (krok w przód i w tył).
+            Dla $n$ wag to aż <strong>$2n$ obliczeń</strong>! Jeśli sieć ma $1\,000\,000$ wag, jedno sprawdzenie gradientu wymagałoby 2 milionów uruchomień całej sieci — dlatego w sekcji 6 poznamy regułę łańcuchową!
+          </p>
+        </div>
+
+        <!-- Szybkie sprawdzenie 1 -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Szybkie sprawdzenie 1 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Mamy funkcję $f(x, y) = 5x + 2xy + y^3$. Ile wynosi pochodna cząstkowa $\frac{\partial f}{\partial x}$ (czyli gdy zamrozimy $y$ jak zwykłą stałą liczbę)?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Prawie! Zapomniałeś, że skoro y jest zamrożone jak stała (np. jak liczba 7), to pochodna z y³ względem x wynosi 0, a nie 3y².">A) $5 + 2y + 3y^2$</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! Traktujemy y jak zwykłą stałą liczbę: pochodna z 5x to 5, z (2y)·x to 2y, a ze stałej y³ to 0. Razem: 5 + 2y.">B) $5 + 2y$</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie do końca — przy 2xy zmienna y stoi jak mnożnik przed x (tak jak np. 2·7·x = 14x), więc po zróżniczkowaniu po x ten mnożnik 2y zostaje!">C) $5 + 2$</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 3: Pochodna kierunkowa i kąt 90° do poziomicy (M3-A2)
+           ================================================================= -->
+      <section class="lesson-section" id="kierunek-gradientu">
+        <h2>3. Pochodna kierunkowa i tajemnica kąta $90^\circ$</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Chcesz wiedzieć, jak stromo będzie, jeśli pójdziesz w <strong>dowolnym kierunku na skos</strong>?
+            Wystarczy wziąć iloczyn skalarny gradientu z Twoim krokiem kierunku — i stąd od razu wynika, dlaczego gradient wskazuje najstromszą ścieżkę i zawsze stoi pod kątem prostym ($90^\circ$) do poziomicy!
+          </p>
+        </div>
+
+        <p>
+          Na prawdziwej górze rzadko idziemy dokładnie na wschód albo dokładnie na północ. Często wybieramy kierunek
+          na skos — zapisujemy go jako <strong>wektor jednostkowy</strong> $\boldsymbol{u}$ (czyli strzałkę o długości równej dokładnie $1$, żeby porównywać kierunki uczciwie, zawsze na krok o długości 1 metra).
+        </p>
+        <p>
+          Jak szybkie będzie wznoszenie (lub opadanie) w kierunku $\boldsymbol{u}$? Nazywamy to <strong>pochodną kierunkową</strong> $D_{\boldsymbol{u}} f(\boldsymbol{x})$.
+          I tu dzieje się piękna magia: nie musisz robić żadnych nowych przekrojów! Wystarczy iloczyn skalarny z Sesji 5:
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na pochodną kierunkową (M3-A2)</div>
+          <div class="formula-display">
+            $$D_{\boldsymbol{u}} f(\boldsymbol{x}) = \nabla f(\boldsymbol{x})^\top \boldsymbol{u} = \|\nabla f(\boldsymbol{x})\| \cdot \underbrace{\|\boldsymbol{u}\|}_{=\,1} \cdot \cos\theta = \|\nabla f(\boldsymbol{x})\| \cos\theta$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong>
+            Stromość w wybranym kierunku $\boldsymbol{u}$ to maksymalna stromość góry ($\|\nabla f\|$)
+            pomnożona przez $\cos\theta$, czyli przez to, <em>jak bardzo Twój kierunek pokrywa się z kompasem gradientu</em>!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\boldsymbol{u}$</strong> — Twój kierunek marszu o długości dokładnie $1$ ($\|\boldsymbol{u}\| = 1$)</div>
+            <div class="symbol-chip"><strong>$\theta$</strong> — kąt między Twoją ścieżką $\boldsymbol{u}$ a strzałką gradientu $\nabla f$</div>
+            <div class="symbol-chip"><strong>$\|\nabla f(\boldsymbol{x})\|$</strong> — długość strzałki gradientu = największa możliwa stromość w tym punkcie</div>
+            <div class="symbol-chip"><strong>$D_{\boldsymbol{u}} f(\boldsymbol{x})$</strong> — pojedyncza liczba: o ile rośnie (lub spada) wysokość na 1 metr marszu</div>
+          </div>
+        </div>
+
+        <p>
+          Spójrz teraz na magiczne trzy wartości $\cos\theta$ (bo cosinus każdego kąta mieści się między $-1$ a $+1$).
+          Ten jeden prosty wzór wyjaśnia <strong>wszystkie trzy sekrety gradientu</strong> naraz:
+        </p>
+        <ul>
+          <li>
+            <strong>Idziesz dokładnie za gradientem ($\theta = 0^\circ \Rightarrow \cos 0^\circ = +1$):</strong>
+            $D_{\boldsymbol{u}} f = +\|\nabla f\|$. To największa możliwa liczba — <strong>wysokość rośnie najszybciej!</strong>
+          </li>
+          <li>
+            <strong>Idziesz dokładnie przeciwnie ($\theta = 180^\circ \Rightarrow \cos 180^\circ = -1$):</strong>
+            $D_{\boldsymbol{u}} f = -\|\nabla f\|$. To najmniejsza (najbardziej ujemna) liczba — <strong>schodzisz w dół najszybciej!</strong>
+            Właśnie w stronę $-\nabla f$ stawia kroki algorytm uczący sieci neuronowe.
+          </li>
+          <li>
+            <strong>Idziesz pod kątem prostym do gradientu ($\theta = 90^\circ \Rightarrow \cos 90^\circ = 0$):</strong>
+            $D_{\boldsymbol{u}} f = 0$! Wysokość w ogóle się nie zmienia — ani nie wchodzisz, ani nie schodzisz.
+            A jak nazywa się na mapie ścieżka, na której wysokość w ogóle się nie zmienia? <strong>Poziomica!</strong>
+            Skoro wzdłuż poziomicy $D_{\boldsymbol{u}} f = \nabla f^\top \boldsymbol{u} = 0$, to wektor gradientu $\nabla f$
+            <strong>musi być prostopadły (ortogonalny, pod kątem $90^\circ$) do poziomicy!</strong>
+          </li>
+        </ul>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: spacer na skos pod kątem $45^\circ$</div>
+          <p>
+            Wracamy na naszą dolinę $f(x, y) = x^2 + 3y^2$ w punkcie $A = (1, 1)$, gdzie znamy już gradient $\nabla f(1, 1) = (2, 6)$.
+          </p>
+          <ul>
+            <li>
+              <strong>Jak stromo jest maksymalnie?</strong> Liczymy długość strzałki gradientu z twierdzenia Pitagorasa:
+              $\|\nabla f\| = \sqrt{2^2 + 6^2} = \sqrt{4 + 36} = \sqrt{40} \approx \mathbf{6{,}32}$.
+            </li>
+            <li>
+              <strong>A co, jeśli pójdziemy równo na północny wschód ($45^\circ$)?</strong>
+              Wektor długości $1$ w tym kierunku to $\boldsymbol{u} = \left(\frac{1}{\sqrt{2}},\; \frac{1}{\sqrt{2}}\right) \approx (0{,}707,\; 0{,}707)$.
+              Mnożymy składowe i dodajemy:
+              $$D_{\boldsymbol{u}} f = 2 \cdot \frac{1}{\sqrt{2}} + 6 \cdot \frac{1}{\sqrt{2}} = \frac{8}{\sqrt{2}} \approx \mathbf{5{,}66}.$$
+              Widzisz? $5{,}66$ to całkiem stromo pod górę, ale wciąż mniej niż maksimum $6{,}32$, bo nie poszliśmy idealnie w kierunku $(2, 6)$!
+            </li>
+            <li>
+              <strong>A wzdłuż poziomicy?</strong> Wektor prostopadły do $(2, 6)$ to np. $(-6, 2)$ (po podzieleniu przez długość: $\boldsymbol{t} = (-6, 2)/\sqrt{40}$).
+              Sprawdźmy iloczyn skalarny: $2 \cdot (-6) + 6 \cdot 2 = -12 + 12 = \mathbf{0}$! Idealnie po płaskim!
+            </li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s13_wykres_gradient_poziomice.png" alt="Pole wektorowe gradientów na mapie poziomic oraz zbliżenie na punkt A=(1,1) pokazujące kąt prosty 90 stopni między gradientem a poziomicą" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Po lewej: im ciaśniej ułożone poziomice (bliżej stromych ścian w kierunku $y$), tym dłuższe strzałki gradientu $\nabla f$; na samym dnie $(0,0)$ teren jest płaski i gradient znika.
+            Po prawej: lupa na punkt $A = (1, 1)$ pokazuje wprost, dlaczego $+\nabla f$ (zielona) i $-\nabla f$ (czerwona) przecinają poziomicę dokładnie pod kątem $90^\circ$.
+          </figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Uważaj na tę pułapkę: zawsze normalizuj kierunek $\boldsymbol{u}$!</div>
+          <p>
+            Wzór $D_{\boldsymbol{u}} f = \nabla f^\top \boldsymbol{u}$ działa poprawnie <strong>tylko wtedy, gdy wektor kierunku $\boldsymbol{u}$ ma długość $1$</strong>!
+            Jeśli chcesz sprawdzić nachylenie „na północny wschód” i przez pomyłkę wstawisz $\boldsymbol{v} = (1, 1)$ (który ma długość $\sqrt{2} \approx 1{,}41$, a nie $1$),
+            dostaniesz wynik $2\cdot 1 + 6\cdot 1 = 8$ — co jest nawet większe niż maksymalna stromość góry $6{,}32$!
+            Pamiętaj: zanim policzysz pochodną kierunkową, podziel wektor przez jego długość: $\boldsymbol{u} = \boldsymbol{v} / \|\boldsymbol{v}\|$.
+          </p>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 4: Interaktywny plac zabaw (JS + Canvas)
+           ================================================================= -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>4. Dotknij tego sam: mapa poziomic i kompas gradientu</h2>
+
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🧭 Interaktywna mapa wzgórza $f(x, y) = x^2 + 2y^2$</span>
+          </div>
+          <p>
+            <strong>Kliknij dowolne miejsce na mapie</strong> (albo przesuń suwaki $x$ i $y$), aby postawić turystę na zboczu.
+            Potem kręć suwakiem <strong>kierunku marszu $\theta$</strong> i obserwuj na żywo:
+            zielona strzałka to <strong>kompas gradientu $\nabla f$</strong>, a druga strzałka to <strong>Twój krok $\boldsymbol{u}$</strong>.
+            Spróbuj trafić tak, aby $D_{\boldsymbol{u}} f$ było równe $0$ (spacer po poziomicy)!
+          </p>
+
+          <div class="widget-controls">
+            <label>
+              Położenie $x$: <strong id="s13-x-val">1.00</strong>
+              <input id="s13-x" type="range" min="-2.0" max="2.0" step="0.05" value="1.0" />
+            </label>
+            <label>
+              Położenie $y$: <strong id="s13-y-val">0.80</strong>
+              <input id="s13-y" type="range" min="-1.5" max="1.5" step="0.05" value="0.8" />
+            </label>
+            <label>
+              Kierunek marszu $\theta$: <strong id="s13-ang-val">30°</strong>
+              <input id="s13-ang" type="range" min="0" max="360" step="1" value="30" />
+            </label>
+          </div>
+
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.9rem;">
+            <button class="btn btn-sm" type="button" id="s13-btn-up">⬆️ Ustaw dokładnie z gradientem (+∇f)</button>
+            <button class="btn btn-sm" type="button" id="s13-btn-down">⬇️ Ustaw najszybciej w dół (−∇f)</button>
+            <button class="btn btn-sm" type="button" id="s13-btn-flat">➡️ Ustaw wzdłuż poziomicy (90°)</button>
+          </div>
+
+          <div class="widget-canvas-wrap">
+            <canvas id="s13-canvas" width="660" height="390" style="cursor:crosshair;max-width:100%;"></canvas>
+          </div>
+
+          <div class="widget-readout" id="s13-readout">Przesuń suwak lub kliknij mapę, aby zobaczyć obliczenia.</div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 5: Macierz Jacobiego (M3-A3) + Schemat SVG inline
+           ================================================================= -->
+      <section class="lesson-section" id="jacobian">
+        <h2>5. Macierz Jacobiego — gdy wyjść jest więcej niż jedno!</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Gradient wystarcza, gdy funkcja wypluwa <strong>jedną liczbę</strong> (np. wysokość góry albo błąd modelu).
+            Kiedy jednak funkcja zwraca <strong>cały wektor liczb naraz</strong> (jak warstwa w sieci neuronowej!),
+            każde wyjście ma swój własny gradient — a spakowanie ich wszystkich wiersz pod wierszem w jedną tabelę to właśnie <strong>macierz Jacobiego</strong>!
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🎛️ Analogia stacji pogodowej (albo konsoli z suwakami)</div>
+          <p>
+            Wyobraź sobie inteligentny dom z dwoma pokrętłami na wejściu: $x_1$ (moc grzejnika) i $x_2$ (uchylenie okna).
+            Ale na wyjściu interesują Cię aż <strong>trzy pomiary naraz</strong>:
+            $f_1$ = temperatura w pokoju, $f_2$ = wilgotność powietrza, $f_3$ = rachunek za prąd.
+          </p>
+          <p>
+            Jedna strzałka gradientu już nie wystarczy — musisz wiedzieć, jak <em>każdy z dwóch kurków</em> wpływa na <em>każdy z trzech wyników</em>.
+            Tworzysz więc przejrzystą tabelę $3 \times 2$: <strong>każdy wiersz to jedno wyjście</strong> (jego własny gradient),
+            a <strong>każda kolumna to jedno wejście</strong>. Matematycy nazwali tę tabelę <strong>macierzą Jacobiego (jakobianem)</strong> $J_F(\boldsymbol{x})$.
+          </p>
+        </div>
+
+        <!-- Kolorowy schemat SVG inline: Anatomia macierzy Jacobiego -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 320" role="img" aria-label="Anatomia macierzy Jacobiego: porównanie pojedynczego gradientu z pełną macierzą Jacobiego dla wielu wyjść" style="width:100%;height:auto;display:block;">
+            <rect width="760" height="320" rx="14" fill="#ffffff" />
+
+            <!-- Nagłówek -->
+            <text x="380" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#1e293b">
+              Anatomia macierzy Jacobiego J_F(x): od 1 wyjścia do całej tabeli nachyleń
+            </text>
+
+            <!-- LEWY PANEL: 1 wyjście = gradient -->
+            <rect x="20" y="48" width="235" height="252" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <text x="137" y="74" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#2563eb">
+              Przypadek 1: jedno wyjście
+            </text>
+            <text x="137" y="94" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#475569">
+              f : ℝ² → ℝ (np. wysokość góry)
+            </text>
+
+            <!-- Kolumny wejścia -->
+            <rect x="42" y="114" width="90" height="26" rx="6" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" />
+            <text x="87" y="131" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#1d4ed8">wejście x₁</text>
+            <rect x="142" y="114" width="90" height="26" rx="6" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" />
+            <text x="187" y="131" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#6d28d9">wejście x₂</text>
+
+            <!-- 1 wiersz macierzy -->
+            <rect x="38" y="152" width="198" height="48" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+            <text x="87" y="181" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#15803d">∂f / ∂x₁</text>
+            <line x1="137" y1="158" x2="137" y2="194" stroke="#86efac" stroke-width="1.5" stroke-dasharray="3,3" />
+            <text x="187" y="181" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#15803d">∂f / ∂x₂</text>
+
+            <text x="137" y="226" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#15803d">
+              1 wiersz = gradient ∇fᵀ
+            </text>
+            <text x="137" y="246" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#475569">
+              Kształt: 1 × 2
+            </text>
+            <text x="137" y="268" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">
+              (jedna funkcja → jeden wiersz)
+            </text>
+
+            <!-- STRZAŁKA PRZEJŚCIA -->
+            <line x1="262" y1="175" x2="296" y2="175" stroke="#475569" stroke-width="2.5" />
+            <polygon points="296,169 308,175 296,181" fill="#475569" />
+
+            <!-- PRAWY PANEL: wiele wyjść = macierz Jacobiego -->
+            <rect x="315" y="48" width="425" height="252" rx="12" fill="#f8fafc" stroke="#2563eb" stroke-width="1.8" />
+            <text x="527" y="74" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700" fill="#1e293b">
+              Przypadek 2: wiele wyjść naraz (macierz Jacobiego m × n)
+            </text>
+            <text x="527" y="93" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#475569">
+              F : ℝ² → ℝ³ (np. 2 wejścia → 3 neurony wyjściowe, kształt 3 × 2)
+            </text>
+
+            <!-- Nagłówki kolumn (wejścia) -->
+            <rect x="466" y="106" width="118" height="24" rx="6" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" />
+            <text x="525" y="122" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#1d4ed8">kolumna 1: wejście x₁</text>
+            <rect x="594" y="106" width="118" height="24" rx="6" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" />
+            <text x="653" y="122" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#6d28d9">kolumna 2: wejście x₂</text>
+
+            <!-- Wiersz 1 -->
+            <rect x="330" y="140" width="122" height="36" rx="6" fill="#dcfce7" stroke="#86efac" stroke-width="1.2" />
+            <text x="391" y="162" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#166534">wiersz 1 (wyjście f₁)</text>
+            <rect x="466" y="140" width="246" height="36" rx="7" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5" />
+            <text x="525" y="163" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#15803d">∂f₁ / ∂x₁</text>
+            <line x1="589" y1="145" x2="589" y2="171" stroke="#86efac" stroke-width="1.2" stroke-dasharray="3,3" />
+            <text x="653" y="163" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#15803d">∂f₁ / ∂x₂</text>
+
+            <!-- Wiersz 2 -->
+            <rect x="330" y="184" width="122" height="36" rx="6" fill="#dbeafe" stroke="#93c5fd" stroke-width="1.2" />
+            <text x="391" y="206" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#1e40af">wiersz 2 (wyjście f₂)</text>
+            <rect x="466" y="184" width="246" height="36" rx="7" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" />
+            <text x="525" y="207" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">∂f₂ / ∂x₁</text>
+            <line x1="589" y1="189" x2="589" y2="215" stroke="#93c5fd" stroke-width="1.2" stroke-dasharray="3,3" />
+            <text x="653" y="207" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">∂f₂ / ∂x₂</text>
+
+            <!-- Wiersz 3 -->
+            <rect x="330" y="228" width="122" height="36" rx="6" fill="#fef3c7" stroke="#fcd34d" stroke-width="1.2" />
+            <text x="391" y="250" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#92400e">wiersz 3 (wyjście f₃)</text>
+            <rect x="466" y="228" width="246" height="36" rx="7" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" />
+            <text x="525" y="251" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#b45309">∂f₃ / ∂x₁</text>
+            <line x1="589" y1="233" x2="589" y2="259" stroke="#fcd34d" stroke-width="1.2" stroke-dasharray="3,3" />
+            <text x="653" y="251" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#b45309">∂f₃ / ∂x₂</text>
+
+            <!-- Podsumowanie u dołu prawego panelu -->
+            <text x="527" y="286" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.8" font-weight="700" fill="#334155">
+              Zapamiętaj łatwo: Wiersze = Wyjścia (m), Kolumny = Wejścia (n) → macierz m × n!
+            </text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Anatomia macierzy Jacobiego. Gdy funkcja daje 1 wynik, mamy 1 wiersz (gradient).
+            Gdy daje $m$ wyników (np. 3 liczby z warstwy sieci), układamy ich gradienty piętrowo w macierz $m \times n$.
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzór i przybliżenie liniowe dla wektorów (M3-A3)</div>
+          <div class="formula-display">
+            $$(\boldsymbol{J}_{\boldsymbol{f}}(\boldsymbol{x}))_{ij} = \frac{\partial f_i}{\partial x_j}(\boldsymbol{x}) \in \mathbb{R}^{m \times n},
+            \qquad
+            \boldsymbol{f}(\boldsymbol{x} + \boldsymbol{h}) \approx \boldsymbol{f}(\boldsymbol{x}) + \boldsymbol{J}_{\boldsymbol{f}}(\boldsymbol{x})\,\boldsymbol{h}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong>
+            Kratka w $i$-tym wierszu i $j$-tej kolumnie odpowiada na pytanie: „jak szybko zmienia się $i$-te wyjście, gdy lekko ruszę $j$-te wejście?”.
+            A cała macierz $\boldsymbol{J}$ działa jak lokalny „wzmacniacz”: mnożysz przez nią mały krok wejściowy $\boldsymbol{h}$ i od razu dostajesz przybliżoną zmianę całego wektora wyjściowego!
+          </p>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (przykład z wykładu + kluczowy przypadek z AI!)</div>
+          <p>
+            <strong>Przykład 1:</strong> Funkcja bierze 2 liczby $(x_1, x_2)$ i wypluwa 3 liczby:
+            $\boldsymbol{F}(x_1, x_2) = \begin{bmatrix} x_1 x_2 \\ \sin x_1 \\ x_2^2 \end{bmatrix}$.
+            Liczymy wiersz po wierszu (każdy wiersz to pochodne po $x_1$ i po $x_2$):
+            $$\boldsymbol{J}_{\boldsymbol{F}}(x_1, x_2) = \begin{bmatrix} x_2 & x_1 \\ \cos x_1 & 0 \\ 0 & 2x_2 \end{bmatrix} \quad (\text{kształt } 3 \times 2).$$
+            W punkcie $\boldsymbol{p} = (1, 2)$ dostajemy konkretne liczby:
+            $$\boldsymbol{J}_{\boldsymbol{F}}(1, 2) = \begin{bmatrix} 2 & 1 \\ \cos(1) \approx 0{,}54 & 0 \\ 0 & 4 \end{bmatrix}.$$
+            Widzisz zero w trzecim wierszu, pierwszej kolumnie? Bo trzecie wyjście ($x_2^2$) w ogóle nie zależy od $x_1$!
+          </p>
+          <p style="margin-bottom:0;">
+            <strong>Przykład 2 (ulubiony w AI!):</strong> Co jest jakobianem zwykłego przekształcenia liniowego
+            $\boldsymbol{f}(\boldsymbol{w}) = \boldsymbol{X}\boldsymbol{w} - \boldsymbol{y}$ (czyli wektora błędów modelu liniowego)?
+            Dokładnie tak jak pochodna z $3w - 5$ to po prostu $3$, tak tutaj jakobianem po $\boldsymbol{w}$ jest <strong>sama macierz $\boldsymbol{X}$</strong>!
+          </p>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Trik, dzięki któremu nigdy nie pomylisz wymiarów ($m \times n$ czy $n \times m$?)</div>
+          <p>
+            W różnych książkach spotkasz czasem transponowaną konwencję jakobianu. W naszym kursie (i w MML) używamy
+            układu <strong>(wyjścia $\times$ wejścia)</strong>. Jak to błyskawicznie sprawdzić w pamięci?
+            Spójrz na przybliżenie liniowe $\boldsymbol{J}\boldsymbol{h}$: wektor kroku $\boldsymbol{h}$ ma $n$ liczb (tyle co wejść),
+            a wynik musi mieć $m$ liczb (tyle co wyjść). Mnożenie macierzy $(m \times n) \cdot (n \times 1) = (m \times 1)$ pasuje idealnie!
+          </p>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 6: Wielowymiarowa reguła łańcuchowa (M3-A4)
+           ================================================================= -->
+      <section class="lesson-section" id="regula-lancuchowa">
+        <h2>6. Wielowymiarowa reguła łańcuchowa — efekt domina i sekret uczenia sieci</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Gdy sklejasz dwie funkcje jedna za drugą (jak dwie kolejne warstwy sieci neuronowej),
+            jakobian całego łańcucha to po prostu <strong>iloczyn macierzy Jacobiego obu etapów</strong> —
+            automatycznie sumuje wpływ wejścia na wyjście wzdłuż wszystkich możliwych ścieżek naraz!
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">⚙️ Analogia linii produkcyjnej z wieloma taśmami</div>
+          <p>
+            W Sesji 2 mieliśmy jeden łańcuszek kół zębatych: jeśli pierwszy etap wzmacnia ruch $3\times$, a drugi $4\times$, to razem mamy $3 \cdot 4 = 12\times$.
+            Teraz wyobraź sobie fabrykę, w której waga $w_1$ wpływa jednocześnie na <strong>trzy różne błędy cząstkowe</strong> ($r_1, r_2, r_3$),
+            a wszystkie trzy błędy składają się na końcową karę $L$.
+          </p>
+          <p>
+            Żeby dowiedzieć się, jak bardzo zmiana $w_1$ zmienia końcowy błąd $L$, musisz prześledzić <strong>każdą ścieżkę osobno</strong>
+            (wzdłuż każdej ścieżki mnożysz nachylenia) i <strong>dodać wszystkie ścieżki do siebie</strong>!
+            A czym w algebrze liniowej jest „pomnóż parami i zsumuj”? Dokładnie <strong>mnożeniem macierzy</strong>!
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Reguła łańcuchowa w wersji macierzowej (M3-A4)</div>
+          <div class="formula-display">
+            $$\boldsymbol{J}_{\boldsymbol{g} \circ \boldsymbol{f}}(\boldsymbol{x}) = \boldsymbol{J}_{\boldsymbol{g}}\big(\boldsymbol{f}(\boldsymbol{x})\big)\,\boldsymbol{J}_{\boldsymbol{f}}(\boldsymbol{x})$$
+          </div>
+          <p>
+            <strong>Wersja super-ważna dla uczenia AI (gdy na końcu jest jedna liczba — błąd/strata $L = g(\boldsymbol{f}(\boldsymbol{x}))$):</strong>
+          </p>
+          <div class="formula-display">
+            $$\nabla (g \circ \boldsymbol{f})(\boldsymbol{x}) = \boldsymbol{J}_{\boldsymbol{f}}(\boldsymbol{x})^\top \,\nabla g\big(\boldsymbol{f}(\boldsymbol{x})\big)$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong>
+            W przód liczysz wynik od wag $\boldsymbol{x} \to \boldsymbol{f}(\boldsymbol{x}) \to L$.
+            Ale gradient liczysz <strong>od tyłu</strong>: najpierw sprawdzasz wrażliwość błędu $\nabla g$, a potem
+            cofasz ją przez transponowany jakobian $\boldsymbol{J}_{\boldsymbol{f}}^\top$, aby dowiedzieć się, którą wagę w $\boldsymbol{x}$ trzeba poprawić!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\boldsymbol{f}: \mathbb{R}^n \to \mathbb{R}^m$</strong> — pierwsza skrzynka (np. obliczenie błędów/reszt)</div>
+            <div class="symbol-chip"><strong>$g: \mathbb{R}^m \to \mathbb{R}$</strong> — druga skrzynka (np. uśrednienie kwadratów błędów MSE)</div>
+            <div class="symbol-chip"><strong>$\boldsymbol{J}_{\boldsymbol{f}}^\top$</strong> — transpozycja odwraca kierunek: z $m$ błędów wraca do $n$ wag!</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: skąd bierze się słynny gradient błędu MSE?</div>
+          <p>
+            Sprawdźmy przykład wprost z kursu! Mamy $N = 3$ przykłady danych w macierzy $\boldsymbol{X}$ (kształt $3 \times 2$),
+            prawdziwe wyniki $\boldsymbol{y}$ (3 liczby) i dwie wagi modelu $\boldsymbol{w} = [0{,}5,\; 1{,}0]^\top$.
+            Chcemy policzyć gradient błędu średniokwadratowego $L(\boldsymbol{w}) = \frac{1}{3}\|\boldsymbol{X}\boldsymbol{w} - \boldsymbol{y}\|^2$.
+          </p>
+          <ol>
+            <li>
+              <strong>Dzielimy obliczenia na 2 proste klocki:</strong>
+              <ul>
+                <li>Klocek 1 (reszty): $\boldsymbol{r} = \boldsymbol{f}(\boldsymbol{w}) = \boldsymbol{X}\boldsymbol{w} - \boldsymbol{y}$ — jego jakobian to po prostu $\boldsymbol{J}_{\boldsymbol{f}} = \boldsymbol{X}$!</li>
+                <li>Klocek 2 (średni kwadrat): $g(\boldsymbol{r}) = \frac{1}{3}(r_1^2 + r_2^2 + r_3^2)$ — pochodna z $r_k^2$ to $2r_k$, więc $\nabla g(\boldsymbol{r}) = \frac{2}{3}\boldsymbol{r}$!</li>
+              </ul>
+            </li>
+            <li>
+              <strong>Łączymy je regułą łańcuchową $\boldsymbol{J}_{\boldsymbol{f}}^\top \nabla g$:</strong>
+              $$\nabla L(\boldsymbol{w}) = \boldsymbol{X}^\top \left(\frac{2}{N}\boldsymbol{r}\right) = \frac{2}{N}\boldsymbol{X}^\top(\boldsymbol{X}\boldsymbol{w} - \boldsymbol{y}).$$
+            </li>
+            <li>
+              <strong>Sprawdźmy na konkretnych liczbach z wykładu:</strong>
+              Dla $\boldsymbol{X} = \begin{bmatrix} 1 & 0 \\ 1 & 1 \\ 1 & 2 \end{bmatrix}$ i $\boldsymbol{y} = \begin{bmatrix} 1 \\ 2 \\ 2 \end{bmatrix}$
+              oraz $\boldsymbol{w} = \begin{bmatrix} 0{,}5 \\ 1{,}0 \end{bmatrix}$:
+              <ul>
+                <li>Reszty: $\boldsymbol{r} = \boldsymbol{X}\boldsymbol{w} - \boldsymbol{y} = [0{,}5,\; 1{,}5,\; 2{,}5]^\top - [1,\; 2,\; 2]^\top = [-0{,}5,\; -0{,}5,\; 0{,}5]^\top$.</li>
+                <li>Gradient klocka $g$: $\nabla g = \frac{2}{3}\boldsymbol{r} = [-0{,}333,\; -0{,}333,\; 0{,}333]^\top$.</li>
+                <li>Cofamy przez $\boldsymbol{X}^\top$: $\nabla L(\boldsymbol{w}) = \boldsymbol{X}^\top \nabla g = \begin{bmatrix} 1 & 1 & 1 \\ 0 & 1 & 2 \end{bmatrix}\begin{bmatrix} -1/3 \\ -1/3 \\ +1/3 \end{bmatrix} = \begin{bmatrix} -1/3 \\ +1/3 \end{bmatrix} \approx \begin{bmatrix} -0{,}333 \\ +0{,}333 \end{bmatrix}$.</li>
+              </ul>
+            </li>
+          </ol>
+          <p style="margin-bottom:0;">
+            <strong>Co mówi ten wynik?</strong> Pierwsza składowa gradientu jest ujemna ($-0{,}333$), więc zwiększając $w_1$, <em>zmniejszysz</em> błąd.
+            Druga jest dodatnia ($+0{,}333$), więc żeby zmniejszyć błąd, trzeba <em>zmniejszyć</em> $w_2$!
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach?</div>
+          <p>
+            Właśnie zobaczyłeś w akcji <strong>wsteczną propagację błędu (backpropagation)</strong> — serce PyTorcha, TensorFlow i współczesnego uczenia głębokiego!
+            Sieć neuronowa to po prostu długi łańcuch złożeń $\boldsymbol{f}_K(\dots \boldsymbol{f}_2(\boldsymbol{f}_1(\boldsymbol{x})))$.
+            Zamiast robić miliony kosztownych prób jak w schemacie różnicowym, komputer przechodzi raz w przód (liczy błąd), a potem raz <strong>wstecz</strong>,
+            mnożąc przez transponowane jakobiany $\boldsymbol{J}^\top$ — dokładnie tak, jak zrobiliśmy w powyższym przykładzie i jak będziesz kodować w <code>lab05</code> oraz zadaniu domowym 3!
+          </p>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 7: Sprawdź, czy już to czujesz (4 dodatkowe pytania = 5 łącznie!)
+           ================================================================= -->
+      <section class="lesson-section" id="quiz">
+        <h2>7. Sprawdź, czy już to czujesz</h2>
+
+        <!-- Pytanie 2 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Stoisz na mapie poziomic w punkcie, gdzie gradient wynosi $\nabla f = (3, -4)$.
+            W którą stronę musisz pójść, aby wysokość <strong>spadała najszybciej</strong>, i jak szybko będzie spadać na 1 metr kroku?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Gradient (3, −4) pokazuje kierunek najszybszego WZROSTU (pod górę). Żeby zejść w dół, musisz go odwrócić na przeciwny!">A) W kierunku $(3, -4)$, z tempem $5$ na metr.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Najszybszy spadek to zawsze −∇f = (−3, 4), a jego tempo (długość gradientu) to √(3² + (−4)²) = √(9 + 16) = √25 = 5 na metr!">B) W kierunku $(-3, 4)$, z tempem $-5$ na metr.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wektor (4, 3) jest prostopadły do (3, −4), bo 3·4 + (−4)·3 = 0. Idąc w tym kierunku, idziesz po poziomicy — wysokość w ogóle nie spada!">C) W kierunku $(4, 3)$, z tempem $-7$ na metr.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Warstwa sieci neuronowej przyjmuje na wejściu wektor <strong>10 cech</strong> i wypuszcza na wyjściu wektor <strong>4 liczb</strong>.
+            Jakie wymiary (wiersze $\times$ kolumny) ma jej macierz Jacobiego $\boldsymbol{J}$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Świetnie! Wiersze = wyjścia (4), kolumny = wejścia (10), więc jakobian ma kształt 4 × 10. Dzięki temu mnożenie J · h zamienia 10-elementowy krok wejścia na 4-elementową zmianę wyjścia!">A) $4 \times 10$</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Uwaga, odwrotnie! Spróbuj pomnożyć (10 × 4) przez krok wejściowy h o rozmiarze (10 × 1) — wymiary nie będą do siebie pasować! Wiersze to zawsze wyjścia (4), a kolumny to wejścia (10).">B) $10 \times 4$</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie, macierz kwadratowa 10 × 10 powstałaby tylko wtedy, gdyby wejście i wyjście miały po tyle samo liczb (10 → 10).">C) $10 \times 10$</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 4 • Pomyśl chwilkę</span>
+          <p class="check-question">
+            Wyjaśnij własnymi słowami (bez trudnego żargonu!), dlaczego strzałka gradientu $\nabla f$ <strong>musi</strong> stać dokładnie pod kątem prostym ($90^\circ$) do poziomicy.
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="s13-hint-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="s13-ans-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="s13-hint-4">
+            Pomyśl: co dzieje się z Twoją wysokością, kiedy idziesz wzdłuż poziomicy? I kiedy iloczyn skalarny $D_{\boldsymbol{u}} f = \|\nabla f\|\cos\theta$ daje zero?
+          </div>
+          <div class="reveal-panel" id="s13-ans-4">
+            <strong>Odpowiedź po ludzku:</strong> Kiedy idziesz wzdłuż poziomicy, Twoja wysokość w ogóle się nie zmienia —
+            czyli pochodna kierunkowa wzdłuż poziomicy wynosi $0$. Ze wzoru $D_{\boldsymbol{u}} f = \|\nabla f\|\cos\theta = 0$
+            (gdy teren nie jest płaski, więc $\|\nabla f\| > 0$) wynika, że $\cos\theta$ musi być równy $0$.
+            A cosinus jest równy zeru dokładnie dla kąta <strong>$90^\circ$</strong>! Gdyby gradient był pochylony choć odrobinę w stronę poziomicy, to idąc po poziomicy wchodziłbyś pod górę — co jest sprzeczne z definicją poziomicy.
+          </div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte z małym rachunkiem) -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Mały rachunek w głowie</span>
+          <p class="check-question">
+            Mamy złożenie $L = g(\boldsymbol{f}(\boldsymbol{x}))$, gdzie $\boldsymbol{f}(\boldsymbol{x}) = \begin{bmatrix} 2x_1 \\ x_1 + 3x_2 \end{bmatrix}$
+            (czyli $\boldsymbol{J}_{\boldsymbol{f}} = \begin{bmatrix} 2 & 0 \\ 1 & 3 \end{bmatrix}$), a gradient funkcji zewnętrznej w tym miejscu wynosi $\nabla g = \begin{bmatrix} 5 \\ 2 \end{bmatrix}$.
+            Ile wynosi gradient $\nabla L(\boldsymbol{x})$?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="s13-hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="s13-ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="s13-hint-5">
+            Użyj wzoru $\nabla L = \boldsymbol{J}_{\boldsymbol{f}}^\top \nabla g$. Pamiętaj o transpozycji (zamianie wierszy z kolumnami w $\boldsymbol{J}_{\boldsymbol{f}}$)!
+            Możesz też zsumować ścieżki w głowie: $x_1$ idzie do $f_1$ z wagą $2$ (a stamtąd razy $5$) ORAZ do $f_2$ z wagą $1$ (a stamtąd razy $2$).
+          </div>
+          <div class="reveal-panel" id="s13-ans-5">
+            <strong>Krok po kroku:</strong> Transponujemy $\boldsymbol{J}_{\boldsymbol{f}}$:
+            $$\boldsymbol{J}_{\boldsymbol{f}}^\top = \begin{bmatrix} 2 & 1 \\ 0 & 3 \end{bmatrix}.$$
+            Mnożymy przez $\nabla g = \begin{bmatrix} 5 \\ 2 \end{bmatrix}$:
+            $$\nabla L = \begin{bmatrix} 2 \cdot 5 + 1 \cdot 2 \\ 0 \cdot 5 + 3 \cdot 2 \end{bmatrix} = \begin{bmatrix} \mathbf{12} \\ \mathbf{6} \end{bmatrix}.$$
+            Zauważ, jak pięknie zgadza się to ze ścieżkami: $x_1$ działa przez dwie ścieżki ($2\cdot 5 + 1\cdot 2 = 12$), a $x_2$ tylko przez drugą ścieżkę ($3\cdot 2 = 6$)!
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEKCJA 8: Słowniczek „z matematycznego na polski”
+           ================================================================= -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>8. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Pochodna cząstkowa</strong> (partial derivative)</td>
+              <td>Nachylenie góry w jednym wybranym kierunku, gdy wszystkie pozostałe pokrętła są zamrożone.</td>
+              <td>$\frac{\partial f}{\partial x}$ (np. dla $x^2+3y^2$ to $2x$)</td>
+            </tr>
+            <tr>
+              <td><strong>Gradient</strong></td>
+              <td>Wektor wszystkich pochodnych cząstkowych; magiczny kompas pokazujący kierunek najszybszego wzrostu (pod górę).</td>
+              <td>$\nabla f(\boldsymbol{x}) = \left[\frac{\partial f}{\partial x_1}, \dots, \frac{\partial f}{\partial x_n}\right]^\top$</td>
+            </tr>
+            <tr>
+              <td><strong>Poziomica</strong> (contour line / level set)</td>
+              <td>Ścieżka na mapie o dokładnie tej samej wysokości; gradient stoi do niej zawsze pod kątem $90^\circ$.</td>
+              <td>$\{(x, y) : f(x, y) = 4\}$</td>
+            </tr>
+            <tr>
+              <td><strong>Pochodna kierunkowa</strong> (directional derivative)</td>
+              <td>Jak szybko zmienia się wysokość, gdy idziesz na skos w wybranym kierunku jednostkowym $\boldsymbol{u}$.</td>
+              <td>$D_{\boldsymbol{u}} f = \nabla f^\top \boldsymbol{u} = \|\nabla f\|\cos\theta$</td>
+            </tr>
+            <tr>
+              <td><strong>Przybliżenie liniowe</strong> (linearization)</td>
+              <td>Płaska deska (płaszczyzna styczna), która tuż obok punktu świetnie udaje zakrzywioną funkcję.</td>
+              <td>$f(\boldsymbol{x}+\boldsymbol{h}) \approx f(\boldsymbol{x}) + \nabla f(\boldsymbol{x})^\top \boldsymbol{h}$</td>
+            </tr>
+            <tr>
+              <td><strong>Macierz Jacobiego / jakobian</strong> (Jacobian)</td>
+              <td>Tabela wszystkich pochodnych cząstkowych, gdy funkcja ma wiele wejść i wiele wyjść (wiersze = wyjścia, kolumny = wejścia).</td>
+              <td>$J_{ij} = \frac{\partial f_i}{\partial x_j} \in \mathbb{R}^{m \times n}$</td>
+            </tr>
+            <tr>
+              <td><strong>Wielowymiarowa reguła łańcuchowa</strong></td>
+              <td>Zasada mnożenia jakobianów kolejnych warstw (sumowanie wpływu po wszystkich ścieżkach); podstawa wstecznej propagacji w AI.</td>
+              <td>$\boldsymbol{J}_{\boldsymbol{g}\circ\boldsymbol{f}} = \boldsymbol{J}_{\boldsymbol{g}}\boldsymbol{J}_{\boldsymbol{f}}$, $\;\nabla L = \boldsymbol{J}_{\boldsymbol{f}}^\top \nabla g$</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 13!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli coś wciąż jest mętne — zapytaj mnie w czacie, wytłumaczę inaczej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_12.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 12: PCA w praktyce — kompresja i odszumianie obrazów</strong>
+        </a>
+        <a class="nav-next" href="sesja_14.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 14: Krzywizna (Hesjan), siodła i schodzenie z góry (GD i SGD)</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("s13-canvas");
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext("2d");
+
+      var xSlider = document.getElementById("s13-x");
+      var ySlider = document.getElementById("s13-y");
+      var angSlider = document.getElementById("s13-ang");
+      var xValEl = document.getElementById("s13-x-val");
+      var yValEl = document.getElementById("s13-y-val");
+      var angValEl = document.getElementById("s13-ang-val");
+      var readoutEl = document.getElementById("s13-readout");
+
+      var btnUp = document.getElementById("s13-btn-up");
+      var btnDown = document.getElementById("s13-btn-down");
+      var btnFlat = document.getElementById("s13-btn-flat");
+
+      var W = canvas.width;
+      var H = canvas.height;
+      // Zakres świata z zachowaniem równej skali 1:1 (żeby kąt 90° wyglądał jak prawdziwe 90°!)
+      var scale = 115; // px na 1 jednostkę
+      var cx = W / 2;
+      var cy = H / 2;
+
+      function toCanvas(wx, wy) {
+        return [cx + wx * scale, cy - wy * scale];
+      }
+
+      function toWorld(px, py) {
+        return [(px - cx) / scale, (cy - py) / scale];
+      }
+
+      // Funkcja wzgórza: f(x, y) = x^2 + 2y^2
+      function fVal(x, y) {
+        return x * x + 2 * y * y;
+      }
+
+      function gradVal(x, y) {
+        return [2 * x, 4 * y];
+      }
+
+      function drawArrow(x1, y1, x2, y2, color, lineWidth, headLen) {
+        var dx = x2 - x1;
+        var dy = y2 - y1;
+        var len = Math.hypot(dx, dy);
+        if (len < 3) return;
+        var ang = Math.atan2(dy, dx);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2 - Math.cos(ang) * (headLen * 0.7), y2 - Math.sin(ang) * (headLen * 0.7));
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(ang - 0.42), y2 - headLen * Math.sin(ang - 0.42));
+        ctx.lineTo(x2 - headLen * Math.cos(ang + 0.42), y2 - headLen * Math.sin(ang + 0.42));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawEllipseLevel(level, stroke, lineWidth, fill) {
+        if (level <= 0.001) return;
+        var rx = Math.sqrt(level) * scale;
+        var ry = Math.sqrt(level / 2) * scale;
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lineWidth;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function render() {
+        var x = parseFloat(xSlider.value);
+        var y = parseFloat(ySlider.value);
+        var deg = parseFloat(angSlider.value);
+        var rad = (deg * Math.PI) / 180;
+
+        xValEl.textContent = x.toFixed(2);
+        yValEl.textContent = y.toFixed(2);
+        angValEl.textContent = Math.round(deg) + "°";
+
+        var z = fVal(x, y);
+        var g = gradVal(x, y);
+        var gx = g[0];
+        var gy = g[1];
+        var gNorm = Math.hypot(gx, gy);
+
+        var ux = Math.cos(rad);
+        var uy = Math.sin(rad);
+        var duf = gx * ux + gy * uy;
+
+        // Czyścimy tło na biało (czytelne w obu motywach)
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Delikatna siatka współrzędnych
+        ctx.strokeStyle = "#f1f5f9";
+        ctx.lineWidth = 1;
+        for (var gxGrid = -3; gxGrid <= 3; gxGrid += 0.5) {
+          var pxG = toCanvas(gxGrid, 0)[0];
+          ctx.beginPath();
+          ctx.moveTo(pxG, 0);
+          ctx.lineTo(pxG, H);
+          ctx.stroke();
+        }
+        for (var gyGrid = -2; gyGrid <= 2; gyGrid += 0.5) {
+          var pyG = toCanvas(0, gyGrid)[1];
+          ctx.beginPath();
+          ctx.moveTo(0, pyG);
+          ctx.lineTo(W, pyG);
+          ctx.stroke();
+        }
+
+        // Poziomice tła (elipsy x^2 + 2y^2 = c)
+        var bgLevels = [8.0, 6.0, 4.5, 3.0, 2.0, 1.2, 0.6, 0.25];
+        var bgFills = [
+          "rgba(37, 99, 235, 0.04)",
+          "rgba(37, 99, 235, 0.04)",
+          "rgba(37, 99, 235, 0.04)",
+          "rgba(37, 99, 235, 0.04)",
+          "rgba(37, 99, 235, 0.04)",
+          "rgba(37, 99, 235, 0.04)",
+          "rgba(37, 99, 235, 0.05)",
+          "rgba(22, 163, 74, 0.06)"
+        ];
+        for (var i = 0; i < bgLevels.length; i++) {
+          drawEllipseLevel(bgLevels[i], "#cbd5e1", 1.15, bgFills[i]);
+        }
+
+        // Osie x i y
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, cy);
+        ctx.lineTo(W, cy);
+        ctx.moveTo(cx, 0);
+        ctx.lineTo(cx, H);
+        ctx.stroke();
+
+        ctx.fillStyle = "#64748b";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillText("x", W - 18, cy - 8);
+        ctx.fillText("y", cx + 8, 16);
+
+        // Dno doliny (0,0)
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#16a34a";
+        ctx.fill();
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = "#15803d";
+        ctx.fillText("dno (0,0)", cx + 7, cy + 14);
+
+        // Wyróżniona poziomica przechodząca przez aktualny punkt (x, y)
+        if (z > 0.01) {
+          drawEllipseLevel(z, "#475569", 2.2, null);
+        }
+
+        var pt = toCanvas(x, y);
+        var px = pt[0];
+        var py = pt[1];
+
+        // Styczna do poziomicy w punkcie (x, y) (prostopadła do gradientu)
+        if (gNorm > 0.02) {
+          var tx = -gy / gNorm;
+          var ty = gx / gNorm;
+          var pT1 = toCanvas(x - 0.85 * tx, y - 0.85 * ty);
+          var pT2 = toCanvas(x + 0.85 * tx, y + 0.85 * ty);
+          ctx.save();
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.moveTo(pT1[0], pT1[1]);
+          ctx.lineTo(pT2[0], pT2[1]);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Wykrywanie specjalnych kierunków
+        var cosTheta = gNorm > 1e-4 ? duf / gNorm : 0;
+        var mode = "normal"; // up | down | flat | zero
+        if (gNorm < 0.03) {
+          mode = "zero";
+        } else if (cosTheta > 0.992) {
+          mode = "up";
+        } else if (cosTheta < -0.992) {
+          mode = "down";
+        } else if (Math.abs(cosTheta) < 0.065) {
+          mode = "flat";
+        }
+
+        // Zielona strzałka gradientu ∇f (skalowana czytelnie, z maksymalną długością na ekranie)
+        if (gNorm > 0.02) {
+          var visualGradLen = Math.min(1.15, Math.max(0.45, gNorm * 0.22));
+          var gEnd = toCanvas(x + (gx / gNorm) * visualGradLen, y + (gy / gNorm) * visualGradLen);
+          drawArrow(px, py, gEnd[0], gEnd[1], "#16a34a", 3.6, 12);
+
+          // Etykieta ∇f
+          ctx.fillStyle = "#15803d";
+          ctx.font = "bold 12px system-ui, sans-serif";
+          ctx.fillText("∇f", gEnd[0] + 6, gEnd[1] - 4);
+        }
+
+        // Strzałka kierunku marszu u (czerwona domyślnie, a podświetlona na zielono przy trafieniu!)
+        var uColor = mode === "up" || mode === "down" || mode === "flat" ? "#059669" : "#dc2626";
+        var uEnd = toCanvas(x + 0.82 * ux, y + 0.82 * uy);
+        drawArrow(px, py, uEnd[0], uEnd[1], uColor, 3.2, 11);
+
+        ctx.fillStyle = uColor;
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillText("u (Twój krok)", uEnd[0] + 7, uEnd[1] + 4);
+
+        // Punkt (x, y)
+        ctx.beginPath();
+        ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#1e293b";
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        // Legenda w rogu canvasu
+        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.fillRect(10, 10, 212, 66);
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(10, 10, 212, 66);
+
+        ctx.font = "bold 11.5px system-ui, sans-serif";
+        ctx.fillStyle = "#16a34a";
+        ctx.fillText("▬ Zielona strzałka: gradient ∇f", 18, 28);
+        ctx.fillStyle = uColor;
+        ctx.fillText("▬ Druga strzałka: Twój kierunek u", 18, 46);
+        ctx.fillStyle = "#b45309";
+        ctx.fillText("--- Przerywana: styczna do poziomicy", 18, 64);
+
+        // Żywy odczyt po polsku
+        var statusBadge = "";
+        if (mode === "zero") {
+          statusBadge =
+            '<span style="display:inline-block;padding:0.2rem 0.6rem;border-radius:999px;background:#dcfce7;color:#166534;font-weight:700;">' +
+            "🎯 Jesteś na samym dnie doliny! ∇f = (0, 0) — w każdą stronę jest płasko." +
+            "</span>";
+        } else if (mode === "up") {
+          statusBadge =
+            '<span style="display:inline-block;padding:0.2rem 0.6rem;border-radius:999px;background:#dcfce7;color:#166534;font-weight:700;">' +
+            "✅ TRAFIONE! Idziesz dokładnie z gradientem — to NAJSTROMSZA droga pod górę!" +
+            "</span>";
+        } else if (mode === "down") {
+          statusBadge =
+            '<span style="display:inline-block;padding:0.2rem 0.6rem;border-radius:999px;background:#dcfce7;color:#166534;font-weight:700;">' +
+            "✅ TRAFIONE! Idziesz dokładnie w kierunku −∇f — najszybsze schodzenie w dół (tak uczy się AI)!" +
+            "</span>";
+        } else if (mode === "flat") {
+          statusBadge =
+            '<span style="display:inline-block;padding:0.2rem 0.6rem;border-radius:999px;background:#dcfce7;color:#166534;font-weight:700;">' +
+            "✅ TRAFIONE! Kąt ok. 90° — idziesz wzdłuż poziomicy, wysokość prawie się nie zmienia (Dᵤf ≈ 0)!" +
+            "</span>";
+        } else if (duf > 0) {
+          statusBadge =
+            '<span style="display:inline-block;padding:0.2rem 0.6rem;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-weight:600;">' +
+            "↗️ Wchodzisz pod górę (Dᵤf > 0), ale da się jeszcze stromiej — obróć u w stronę zielonej strzałki!" +
+            "</span>";
+        } else {
+          statusBadge =
+            '<span style="display:inline-block;padding:0.2rem 0.6rem;border-radius:999px;background:#fef2f2;color:#b91c1c;font-weight:600;">' +
+            "↘️ Schodzisz w dół (Dᵤf < 0), ale możesz schodzić szybciej — ustaw się dokładnie tyłem do ∇f!" +
+            "</span>";
+        }
+
+        var angleBetween = gNorm > 1e-4
+          ? (Math.acos(Math.max(-1, Math.min(1, cosTheta))) * 180) / Math.PI
+          : 0;
+
+        readoutEl.innerHTML =
+          '<div style="margin-bottom:0.45rem;">' + statusBadge + "</div>" +
+          "<div>" +
+          "Punkt <strong>(" + x.toFixed(2) + ", " + y.toFixed(2) + ")</strong> → " +
+          "wysokość <strong>f = " + z.toFixed(2) + "</strong> | " +
+          "gradient <strong>∇f = (" + gx.toFixed(2) + ", " + gy.toFixed(2) + ")</strong> " +
+          "(maks. stromość <strong>‖∇f‖ = " + gNorm.toFixed(2) + "</strong>)<br />" +
+          "Twój kierunek <strong>u = (" + ux.toFixed(2) + ", " + uy.toFixed(2) + ")</strong> " +
+          "(kąt do ∇f: <strong>" + angleBetween.toFixed(0) + "°</strong>) → " +
+          "pochodna kierunkowa <strong>Dᵤf = " + (duf >= 0 ? "+" : "") + duf.toFixed(2) + "</strong>" +
+          "</div>";
+      }
+
+      // Interakcja: klikanie i przeciąganie na mapie
+      var isDragging = false;
+      function updateFromPointer(ev) {
+        var rect = canvas.getBoundingClientRect();
+        var sx = ((ev.clientX - rect.left) / rect.width) * W;
+        var sy = ((ev.clientY - rect.top) / rect.height) * H;
+        var world = toWorld(sx, sy);
+        var wx = Math.max(-2.0, Math.min(2.0, world[0]));
+        var wy = Math.max(-1.5, Math.min(1.5, world[1]));
+        xSlider.value = (Math.round(wx * 20) / 20).toFixed(2);
+        ySlider.value = (Math.round(wy * 20) / 20).toFixed(2);
+        render();
+      }
+
+      canvas.addEventListener("pointerdown", function (ev) {
+        isDragging = true;
+        updateFromPointer(ev);
+      });
+      window.addEventListener("pointermove", function (ev) {
+        if (isDragging) updateFromPointer(ev);
+      });
+      window.addEventListener("pointerup", function () {
+        isDragging = false;
+      });
+
+      function setAngleDeg(deg) {
+        var norm = ((Math.round(deg) % 360) + 360) % 360;
+        angSlider.value = String(norm);
+        render();
+      }
+
+      btnUp.addEventListener("click", function () {
+        var g = gradVal(parseFloat(xSlider.value), parseFloat(ySlider.value));
+        if (Math.hypot(g[0], g[1]) < 1e-4) return;
+        setAngleDeg((Math.atan2(g[1], g[0]) * 180) / Math.PI);
+      });
+
+      btnDown.addEventListener("click", function () {
+        var g = gradVal(parseFloat(xSlider.value), parseFloat(ySlider.value));
+        if (Math.hypot(g[0], g[1]) < 1e-4) return;
+        setAngleDeg((Math.atan2(-g[1], -g[0]) * 180) / Math.PI);
+      });
+
+      btnFlat.addEventListener("click", function () {
+        var g = gradVal(parseFloat(xSlider.value), parseFloat(ySlider.value));
+        if (Math.hypot(g[0], g[1]) < 1e-4) return;
+        setAngleDeg((Math.atan2(g[1], g[0]) * 180) / Math.PI + 90);
+      });
+
+      xSlider.addEventListener("input", render);
+      ySlider.addEventListener("input", render);
+      angSlider.addEventListener("input", render);
+
+      render();
+    })();
+  </script>
+</body>
+</html>

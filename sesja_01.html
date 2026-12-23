@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 01: Pochodna od zera — nachylenie, lupa i miska — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_01">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Po co wymyślono pochodną?</a></li>
+        <li><a href="#iloraz">2. Sieczna i styczna (A1)</a></li>
+        <li><a href="#plac-zabaw">3. Plac zabaw: zmniejsz krok h</a></li>
+        <li><a href="#lupa">4. Pod lupą — linearyzacja (A2)</a></li>
+        <li><a href="#zalamanie">5. Kiedy nie ma pochodnej? ReLU (A3)</a></li>
+        <li><a href="#miska">6. Druga pochodna: miska vs kopuła (A4)</a></li>
+        <li><a href="#quiz">7. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">8. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M1</span>
+          <span>Sesja 01</span>
+          <span>•</span>
+          <span>Zakres: M1-A1 – M1-A4</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 18 min</span>
+        </div>
+        <h1>Pochodna od zera — nachylenie, lupa i miska</h1>
+        <p class="lesson-lead">
+          Zanim model sztucznej inteligencji nauczy się czegokolwiek, musi wiedzieć jedną rzecz:
+          <strong>w którą stronę poprawić swoje ustawienia, żeby popełniać mniejszy błąd</strong>.
+          Dokładnie do tego służy pochodna — i wcale nie jest taka straszna, jak brzmi.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>czym jest pochodna (po ludzku: chwilowa prędkość i stromość wzgórza) i jak powstaje ze zmniejszania kroku $h$,</li>
+            <li>dlaczego pod wielką lupą każda gładka krzywa wygląda jak prosta (przybliżenie liniowe),</li>
+            <li>czemu ostry narożnik funkcji ReLU psuje pochodną w zerze i co z tym robi PyTorch,</li>
+            <li>jak po znaku drugiej pochodnej rozpoznać „miskę” (funkcję wypukłą z bezpiecznym dnem) od „kopuły” (wklęsłej).</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 1: Problem z życia (zero żargonu na start)
+           ================================================================ -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Po co w ogóle wymyślono pochodną?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Pochodna to jedna liczba, która mówi, jak szybko coś się zmienia dokładnie w tej chwili</strong> —
+            czyli jak stromo idziesz pod górkę albo z górki w jednym konkretnym punkcie drogi.
+          </p>
+        </div>
+
+        <p>
+          Wyobraź sobie, że jedziesz samochodem z Krakowa do Zakopanego. Trasa ma $100\text{ km}$,
+          a cała podróż zajęła Ci $2$ godziny. Ile wynosiła Twoja <strong>średnia prędkość</strong>?
+          Proste: $100 \div 2 = 50\text{ km/h}$.
+        </p>
+        <p>
+          Tylko że średnia prędkość nie mówi całej prawdy! Po drodze raz stałeś w korku ($0\text{ km/h}$),
+          a na dwupasmówce jechałeś $110\text{ km/h}$. Gdyby fotoradar pstryknął Ci zdjęcie w jednej konkretnej sekundzie,
+          nie obchodziłaby go Twoja średnia z dwóch godzin — obchodziłoby go tylko to,
+          <strong>co w dokładnie tej ułamkowej sekundzie pokazuje prędkościomierz</strong>.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Dwie codzienne analogie: prędkościomierz i wzgórze</div>
+          <ul>
+            <li><strong>Prędkościomierz w aucie:</strong> pokazuje <em>chwilowe tempo zmiany</em> położenia.
+              Jeśli wskazówka pokazuje $+80$, z każdą chwilą przybywa Ci kilometrów. Jeśli $0$, stoisz w miejscu.</li>
+            <li><strong>Spacer po wzgórzu:</strong> jeśli narysujesz profil górki (wykres wysokości),
+              pochodna mówi, jak bardzo przechylona jest deska położona dokładnie pod Twoimi butami.
+              <strong>Dodatnia</strong> = idziesz pod górkę. <strong>Ujemna</strong> = schodzisz w dół.
+              <strong>Zero</strong> = stoisz na płaskim (na szczycie albo na samym dnie doliny!).</li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s01_analogia_predkosc_lupa.png" alt="Ilustracja analogii pochodnej: samochód jadący pod górkę po zakrzywionej drodze, prędkościomierz oraz lupa powiększająca fragment drogi do prostej linii stycznej" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Cała idea pochodnej na jednym obrazku. Samochód jedzie pod zakrzywione wzgórze,
+            prędkościomierz pokazuje tempo zmiany dokładnie w tej sekundzie, a lupa powiększa malutki fragment krzywej drogi tak mocno,
+            że wygląda on jak prosta linia — jej nachylenie to właśnie pochodna.
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 2: M1-A1 — Iloraz różnicowy, sieczna i styczna
+           ================================================================ -->
+      <section class="lesson-section" id="iloraz">
+        <h2>2. Jak zmierzyć prędkość w jednej sekundzie? Sieczna i styczna (A1)</h2>
+
+        <p>
+          Zastanów się przez chwilę: jak zmierzyć prędkość <em>dokładnie w jednej sekundzie</em>, skoro
+          do policzenia prędkości potrzebujesz podzielić <strong>przejechaną drogę przez czas</strong>?
+          W czasie równym zero nie przejechałeś żadnej drogi — wyszłoby dzielenie $\frac{0}{0}$, które nie ma sensu!
+        </p>
+        <p>
+          Matematycy wpadli na genialnie prosty trik: <strong>zmierz średnią prędkość na bardzo krótkim odcinku czasu $h$</strong>,
+          a potem zmniejszaj ten odcinek $h$ coraz bardziej: $1$ sekunda, $0{,}1$ sekundy, $0{,}01$ sekundy, $0{,}001$ sekundy...
+          i patrz, do jakiej liczby przybliża się wynik!
+        </p>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach (małe liczby!)</div>
+          <p>
+            Załóżmy, że wysokość naszego wzgórza opisuje prosty wzór $f(x) = x^2$
+            (czyli dla $x=1$ wysokość to $1$, dla $x=2$ wysokość to $4$, dla $x=3$ wysokość to $9$).
+            Stoimy w punkcie <strong>$x_0 = 1$</strong> (na wysokości $1$) i chcemy sprawdzić, jak stromo jest dokładnie tutaj.
+          </p>
+          <p>Robimy krok w bok o długości $h$ i liczymy <em>zmianę wysokości podzieloną przez długość kroku</em>:</p>
+          <ul>
+            <li><strong>Duży krok $h = 1$:</strong> idziemy z $x=1$ do $x=2$. Wysokość skacze z $1$ do $4$ (przyrost $3$).
+              Średnie nachylenie = $\frac{4 - 1}{1} = \mathbf{3}$.</li>
+            <li><strong>Mniejszy krok $h = 0{,}5$:</strong> idziemy z $x=1$ do $x=1{,}5$. Wysokość skacze z $1$ do $2{,}25$ (przyrost $1{,}25$).
+              Średnie nachylenie = $\frac{2{,}25 - 1}{0{,}5} = \mathbf{2{,}5}$.</li>
+            <li><strong>Malutki krok $h = 0{,}1$:</strong> z $x=1$ do $x=1{,}1$. Wysokość skacze z $1$ do $1{,}21$.
+              Średnie nachylenie = $\frac{1{,}21 - 1}{0{,}1} = \mathbf{2{,}1}$.</li>
+            <li><strong>Mikrokrok $h = 0{,}01$:</strong> z $x=1$ do $x=1{,}01$. Wysokość skacze z $1$ do $1{,}0201$.
+              Średnie nachylenie = $\frac{1{,}0201 - 1}{0{,}01} = \mathbf{2{,}01}$.</li>
+          </ul>
+          <p>
+            Widzisz wzór? $3 \to 2{,}5 \to 2{,}1 \to 2{,}01 \to 2{,}001 \to \dots$
+            Liczba nieuchronnie zmierza do <strong>dokładnie $2$</strong>!
+            Dlatego w punkcie $x_0 = 1$ nachylenie (pochodna) funkcji $x^2$ wynosi $f'(1) = 2$.
+          </p>
+        </div>
+
+        <p>
+          Na wykresie ma to bardzo proste nazwy, które za chwilę zobaczysz na obrazku:
+        </p>
+        <ul>
+          <li><strong>Sieczna</strong> (od słowa <em>siekać / przecinać</em>) — prosta łącząca <strong>dwa punkty</strong> na krzywej: startowy $x_0$ oraz oddalony o krok $x_0 + h$. Jej nachylenie to nasza „średnia prędkość na kroku $h$”.</li>
+          <li><strong>Styczna</strong> (od słowa <em>stykać się / dotykać</em>) — prosta, która tylko delikatnie <strong>muska</strong> krzywą w jednym punkcie $x_0$, idealnie przylegając do jej kierunku. Powstaje wtedy, gdy drugi punkt podsunie się do pierwszego na zerową odległość ($h \to 0$).</li>
+        </ul>
+
+        <!-- Kolorowy schemat SVG inline: Anatomia ilorazu różnicowego -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 315" role="img" aria-label="Kolorowy schemat anatomii ilorazu różnicowego i pochodnej">
+            <rect width="760" height="315" rx="12" fill="#ffffff" />
+
+            <!-- Tytuł schematu -->
+            <text x="380" y="32" text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="800" fill="#0f172a">
+              Anatomia wzoru na pochodną — z czego to się składa?
+            </text>
+
+            <!-- Lewy blok: f'(x0) = -->
+            <rect x="26" y="122" width="112" height="58" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.2" />
+            <text x="82" y="158" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#15803d">f'(x₀)</text>
+
+            <text x="158" y="159" text-anchor="middle" font-family="system-ui, sans-serif" font-size="26" font-weight="700" fill="#334155">=</text>
+
+            <!-- Blok granicy: lim h->0 -->
+            <rect x="178" y="114" width="112" height="74" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.2" />
+            <text x="234" y="148" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#6d28d9">lim</text>
+            <text x="234" y="174" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#7c3aed">h → 0</text>
+
+            <!-- Prawy blok ułamka: licznik -->
+            <rect x="315" y="88" width="265" height="52" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2.2" />
+            <text x="447" y="122" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="800" fill="#1d4ed8">f(x₀ + h) − f(x₀)</text>
+
+            <!-- Kreska ułamkowa -->
+            <line x1="312" y1="152" x2="584" y2="152" stroke="#0f172a" stroke-width="3.2" stroke-linecap="round" />
+
+            <!-- Mianownik -->
+            <rect x="405" y="164" width="84" height="46" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="2.2" />
+            <text x="447" y="195" text-anchor="middle" font-family="system-ui, sans-serif" font-size="23" font-weight="800" fill="#b45309">h</text>
+
+            <!-- Klamra po prawej: cały ułamek -->
+            <path d="M 594 92 Q 610 92 610 112 L 610 136 Q 610 152 622 152 Q 610 152 610 168 L 610 192 Q 610 212 594 212"
+                  fill="none" stroke="#0284c7" stroke-width="2.6" stroke-linecap="round" />
+            <rect x="628" y="106" width="116" height="92" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.8" />
+            <text x="686" y="132" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#0369a1">ILORAZ</text>
+            <text x="686" y="148" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#0369a1">RÓŻNICOWY</text>
+            <text x="686" y="168" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#334155">nachylenie</text>
+            <text x="686" y="184" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#334155">siecznej</text>
+
+            <!-- Strzałki i opisy -->
+            <!-- Do f'(x0) -->
+            <line x1="82" y1="184" x2="82" y2="232" stroke="#16a34a" stroke-width="2" />
+            <polygon points="82,181 77,191 87,191" fill="#16a34a" />
+            <rect x="16" y="234" width="134" height="62" rx="8" fill="#f0fdf4" stroke="#86efac" stroke-width="1.4" />
+            <text x="83" y="254" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#15803d">Pochodna w x₀</text>
+            <text x="83" y="271" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">nachylenie stycznej</text>
+            <text x="83" y="286" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">(chwilowa prędkość)</text>
+
+            <!-- Do lim h->0 -->
+            <line x1="234" y1="192" x2="234" y2="232" stroke="#7c3aed" stroke-width="2" />
+            <polygon points="234,189 229,199 239,199" fill="#7c3aed" />
+            <rect x="164" y="234" width="142" height="62" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.4" />
+            <text x="235" y="254" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#6d28d9">Zmniejszaj krok!</text>
+            <text x="235" y="271" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">patrz, do jakiej liczby</text>
+            <text x="235" y="286" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">zbliża się ułamek</text>
+
+            <!-- Do licznika (u góry) -->
+            <line x1="447" y1="62" x2="447" y2="84" stroke="#2563eb" stroke-width="2" />
+            <polygon points="447,87 442,77 452,77" fill="#2563eb" />
+            <text x="447" y="55" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#1d4ed8">
+              O ile zmieniła się wysokość (lub przejechana droga)?
+            </text>
+
+            <!-- Do mianownika h (na dole) -->
+            <line x1="447" y1="214" x2="447" y2="234" stroke="#d97706" stroke-width="2" />
+            <polygon points="447,211 442,221 452,221" fill="#d97706" />
+            <rect x="330" y="234" width="236" height="62" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.4" />
+            <text x="448" y="254" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#b45309">Długość kroku w bok (lub czasu)</text>
+            <text x="448" y="271" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">np. h = 1 → 0,1 → 0,01 → 0,001</text>
+            <text x="448" y="286" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">(nigdy nie podstawiamy h = 0 na wprost!)</text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Cały oficjalny wzór na pochodną to po prostu „zmiana wysokości podzielona przez długość kroku”
+            w chwili, gdy krok staje się nieskończenie krótki.
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Oficjalny wzór z wykładu — rozebrany na kawałki</div>
+          <div class="formula-display">$$f'(x_0) = \lim_{h \to 0} \frac{f(x_0 + h) - f(x_0)}{h}$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Zrób malutki krok $h$ z miejsca $x_0$, zobacz o ile zmienił się wynik funkcji,
+            podziel tę zmianę przez długość kroku $h$ i sprawdź, do jakiej liczby zmierza ułamek, gdy $h$ kurczy się do zera.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$f'(x_0)$ lub $\frac{df}{dx}(x_0)$</strong> — pochodna (nachylenie stycznej) w punkcie $x_0$.</div>
+            <div class="symbol-chip"><strong>$x_0$</strong> — konkretne miejsce, w którym stoisz i mierzysz nachylenie.</div>
+            <div class="symbol-chip"><strong>$h$</strong> — mały krok w bok (przyrost argumentu), który będziemy kurczyć.</div>
+            <div class="symbol-chip"><strong>$\lim_{h \to 0}$</strong> — „granica przy $h$ dążącym do zera”, czyli liczba, do której zbliża się wynik.</div>
+          </div>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Mały haczyk z Twojego kursu (komputer nie liczy idealnie!)</div>
+          <p>
+            W materiale wykładowym jest przykład w Pythonie dla $f(x) = x^3$ w punkcie $x_0 = 2$ (dokładna pochodna to $f'(2) = 12$).
+            Gdy zmniejszasz krok $h$: $1{,}0 \to 0{,}1 \to 0{,}01 \to 0{,}001$, iloraz daje kolejno:
+            <code>19.0</code>, <code>12.61</code>, <code>12.0601</code> i <code>12.006000999997823</code>.
+            Zauważyłeś te dziwne końcówki <code>...999997823</code> zamiast czystego <code>12.006001</code>?
+            To <strong>błąd zaokrągleń komputera</strong> — gdy odejmujesz dwie prawie identyczne liczby,
+            komputer gubi końcowe cyfry. Dlatego w Sesji 04 zobaczysz, że w Pythonie nie wolno brać zbyt małego $h$ (np. $10^{-16}$)!
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 3: Interaktywny plac zabaw (JS + Canvas)
+           ================================================================ -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>3. Pobaw się suwakiem — zobacz, jak sieczna zamienia się w styczną</h2>
+        <p>
+          Nie wierz na słowo — dotknij tego sam! Poniżej masz parabolę $f(x) = x^2$.
+          Przesuwaj suwak kroku $h$ w lewo (coraz bliżej zera) i obserwuj, jak pomarańczowa <strong>sieczna</strong>
+          płynnie przykleja się do zielonej <strong>stycznej</strong>. Możesz też przestawić punkt startowy $x_0$ na inną część wzgórza!
+        </p>
+
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Plac zabaw: Sieczna → Styczna na krzywej $f(x) = x^2$</span>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <button class="btn btn-sm" type="button" id="btn-preset-big">Duży krok (h=1,5)</button>
+              <button class="btn btn-sm" type="button" id="btn-preset-mid">Średni (h=0,4)</button>
+              <button class="btn btn-sm btn-primary" type="button" id="btn-preset-tiny">Prawie zero (h=0,02)</button>
+            </div>
+          </div>
+
+          <div class="widget-controls">
+            <label>
+              Krok $h$: <strong id="w-h-val">1.40</strong>
+              <input id="w-h-slider" type="range" min="0.02" max="2.00" step="0.02" value="1.40" />
+            </label>
+            <label>
+              Punkt startowy $x_0$: <strong id="w-x0-val">1.0</strong>
+              <input id="w-x0-slider" type="range" min="-1.5" max="2.0" step="0.1" value="1.0" />
+            </label>
+          </div>
+
+          <div class="widget-canvas-wrap">
+            <canvas id="w-secant-canvas" width="700" height="340" aria-label="Interaktywny wykres siecznej i stycznej dla f(x)=x^2"></canvas>
+          </div>
+
+          <div class="widget-readout" id="w-readout">
+            Przesuń suwak kroku h w lewo, aby zobaczyć, jak nachylenie siecznej zbliża się do dokładnej pochodnej.
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 4: M1-A2 — Najlepsze przybliżenie liniowe (Lupa)
+           ================================================================ -->
+      <section class="lesson-section" id="lupa">
+        <h2>4. Pod wielką lupą krzywa staje się prosta — linearyzacja (A2)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Jeśli weźmiesz dowolną gładką krzywą i przybliżysz ją pod bardzo mocną lupą w okolicy punktu $x_0$,
+            przestaniesz widzieć zakręt — <strong>krzywa będzie wyglądać niemal dokładnie jak prosta styczna</strong>.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: Ziemia jest kulą, ale Twoje boisko jest płaskie</div>
+          <p>
+            Ziemia jest okrągła jak piłka, ale kiedy stoisz na boisku albo budujesz dom,
+            nie przejmujesz się krzywizną planety — w małym kawałku (pod „lupą”) powierzchnia kuli zachowuje się
+            jak płaski stół. Dokładnie tak samo zachowuje się każda gładka funkcja matematyczna:
+            w pobliżu punktu $x_0$ zamiast liczyć trudną krzywą, możesz użyć prostej stycznej,
+            a pomyłka będzie mikroskopijna!
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s01_wykres_sieczna_styczna_lupa.png" alt="Dwa wykresy: po lewej sieczne zbliżające się do stycznej dla f(x)=x^2, po prawej powiększenie pod lupą pokazujące jak mały jest błąd r(h)" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Po lewej widzisz, jak skracanie kroku $h$ zamienia sieczną w zieloną styczną.
+            Po prawej włączyliśmy wielką lupę wokół punktu $(1, 1)$: niebieska krzywa $x^2$ i zielona prosta styczna
+            prawie się zlewają, a czerwona szczelina błędu $r(h)$ jest maleńka!
+          </figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: ile to jest $\sqrt{4{,}1}$ bez kalkulatora?</div>
+          <p>
+            Trudno policzyć $\sqrt{4{,}1}$ w pamięci, ale każdy wie, że w punkcie $x_0 = 4$ wartość to $\sqrt{4} = 2$.
+            Z wykładu wiemy też, że nachylenie funkcji $\sqrt{x}$ w punkcie $4$ wynosi dokładnie $f'(4) = 0{,}25$
+            (czyli każdy mały krok w bok $h$ podnosi wynik o około ćwierć tego kroku).
+          </p>
+          <ul>
+            <li>Robimy mały krok $h = 0{,}1$ (od $4$ do $4{,}1$).</li>
+            <li>Szacujemy z prostej stycznej: $2 + 0{,}25 \cdot 0{,}1 = \mathbf{2{,}025}$.</li>
+            <li>Prawdziwa wartość z kalkulatora to: $\sqrt{4{,}1} \approx \mathbf{2{,}024846}$.</li>
+            <li>Błąd (reszta $r(h)$) to zaledwie <strong>$-0{,}000154$</strong>!</li>
+          </ul>
+          <p>
+            Co najlepsze: kiedy zmniejszysz krok $h$ dziesięć razy (z $0{,}1$ do $0{,}01$), błąd $r(h)$ nie maleje $10$ razy —
+            maleje aż <strong>$100$ razy</strong> (jak $h^2$)! Właśnie dlatego mówimy, że reszta znika <em>szybciej niż krok $h$</em>.
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzór na najlepsze przybliżenie liniowe (linearyzację)</div>
+          <div class="formula-display">$$f(x_0 + h) = f(x_0) + f'(x_0) \cdot h + r(h), \qquad \text{gdzie } \frac{r(h)}{h} \to 0$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Nowa wysokość po kroku $h$ to:
+            <em>stara wysokość</em> + <em>nachylenie razy krok</em> + <em>malutka poprawka (reszta)</em>,
+            która w porównaniu do samego kroku błyskawicznie znika do zera.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$f(x_0)$</strong> — skąd startujesz (wysokość w punkcie $x_0$).</div>
+            <div class="symbol-chip"><strong>$f'(x_0) \cdot h$</strong> — ile dodajesz, idąc prosto po stycznej o krok $h$.</div>
+            <div class="symbol-chip"><strong>$r(h)$</strong> — reszta, czyli drobna różnica między prawdziwą krzywą a styczną.</div>
+            <div class="symbol-chip"><strong>$\frac{r(h)}{h} \to 0$</strong> — gwarancja, że błąd kurczy się <em>szybciej</em> niż sam krok $h$ (zapisywane też jako $r(h) = o(h)$).</div>
+          </div>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach?</div>
+          <p>
+            Prawie cała optymalizacja w sztucznej inteligencji działa dokładnie na tej sztuczce!
+            Sieć neuronowa ma koszmarnie skomplikowaną krzywą błędu, ale w malutkim kroku $h$ udaje,
+            że ta krzywa jest prostą linią (to właśnie linearyzacja) — dzięki temu od razu wie,
+            w którą stronę zrobić następny krok (metoda Newtona, spadek po gradiencie w <code>lab02</code>, <code>ex02</code>, <code>ex04</code> i w module M3).
+          </p>
+        </div>
+
+        <!-- Szybkie sprawdzenie nr 1 w trakcie lekcji -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Szybkie sprawdzenie 1 z 5 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Ktoś mówi Ci, że dla pewnej funkcji $f$ w punkcie $x_0 = 3$ mamy $f(3) = 10$ oraz pochodną $f'(3) = 5$.
+            Co to oznacza po ludzku?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie tędy droga! Wartość funkcji w punkcie 3 to f(3) = 10. Liczba 5 mówi o tempie zmiany (nachyleniu), a nie o samej wysokości wykresu.">
+              A) Wykres przechodzi przez wysokość równą $5$.
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Pochodna f'(3) = 5 oznacza tempo zmiany: przy małym kroku w prawo o h = 0,1 wartość wzrośnie o około 5 · 0,1 = 0,5 (czyli z 10 do około 10,5).">
+              B) Wykres pnie się w tym miejscu stromo w górę — jeśli przesuniesz $x$ odrobinę w prawo (np. o $0{,}1$), wynik wzrośnie o około $5 \cdot 0{,}1 = 0{,}5$.
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Nie, dodatnia pochodna (+5) oznacza wspinaczkę pod górkę. Gdyby funkcja malała, pochodna byłaby ujemna (np. −5).">
+              C) Funkcja spada w dół w tempie $5$ jednostek na krok.
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 5: M1-A3 — Pochodne jednostronne i załamanie ReLU
+           ================================================================ -->
+      <section class="lesson-section" id="zalamanie">
+        <h2>5. Kiedy pochodna NIE istnieje? Ostry narożnik ReLU (A3)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Pochodna istnieje tylko tam, gdzie krzywa jest <strong>gładka</strong> — jeśli wykres ma ostry kąt (załamanie),
+            to z lewej strony ma inne nachylenie niż z prawej, więc <strong>nie da się wskazać jednej stycznej</strong>.
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: płaski chodnik, który nagle zamienia się w rampę</div>
+          <p>
+            Wyobraź sobie, że jedziesz na deskorolce po płaskim chodniku (nachylenie $0$) i w jednym miejscu
+            zaczyna się nagle ukośna rampa pod górkę (nachylenie $1$).
+            Teraz połóż kij od szczotki dokładnie na styku chodnika i rampy — możesz go oprzeć płasko,
+            możesz go przechylić lekko, możesz go oprzeć na rampie. <strong>Wiele różnych prostych pasuje do narożnika</strong>,
+            więc nie ma jednej jedynej stycznej!
+          </p>
+        </div>
+
+        <p>
+          Dokładnie taki kształt ma najsłynniejsza funkcja w dzisiejszych sieciach neuronowych — <strong>ReLU</strong>
+          (ang. <em>Rectified Linear Unit</em>), z którą spotkasz się w <code>lab09</code>. Jej przepis jest banalny:
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Funkcja ReLU i pochodne jednostronne</div>
+          <div class="formula-display">$$\mathrm{ReLU}(x) = \max(x,\, 0) = \begin{cases} 0 & \text{dla } x < 0 \text{ (płasko!)} \\ x & \text{dla } x \ge 0 \text{ (pod górkę pod kątem } 45^\circ\text{!)} \end{cases}$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Jeśli liczba jest ujemna — wyzeruj ją. Jeśli dodatnia — zostaw ją w spokoju.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>Pochodna prawostronna ($h \to 0^+$)</strong> — robimy malutki krok <em>w prawo</em> od zera. Dla ReLU wychodzi $\frac{h - 0}{h} = \mathbf{1}$.</div>
+            <div class="symbol-chip"><strong>Pochodna lewostronna ($h \to 0^-$)</strong> — robimy malutki krok <em>w lewo</em> od zera. Dla ReLU wychodzi $\frac{0 - 0}{h} = \mathbf{0}$.</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Sprawdźmy na małych liczbach (jak w kodzie z wykładu)</div>
+          <p>Weźmy malutki krok $h = 0{,}001$ w punkcie $x_0 = 0$:</p>
+          <ul>
+            <li><strong>Dla $\mathrm{ReLU}(x)$:</strong> z prawej $\frac{\mathrm{ReLU}(0{,}001) - 0}{0{,}001} = \frac{0{,}001}{0{,}001} = \mathbf{1}$, a z lewej $\frac{0 - \mathrm{ReLU}(-0{,}001)}{0{,}001} = \frac{0 - 0}{0{,}001} = \mathbf{0}$. Wyniki $1 \neq 0$ się nie zgadzają → <strong>pochodna w $0$ nie istnieje!</strong></li>
+            <li><strong>Dla wartości bezwzględnej $|x|$</strong> (kształt litery „V”): z prawej nachylenie to $\mathbf{+1}$, a z lewej $\mathbf{-1}$. Znowu $1 \neq -1$ → w ostrzu „V” też nie ma pochodnej!</li>
+          </ul>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Bardzo ważna pułapka: ciągłość to NIE to samo co różniczkowalność!</div>
+          <p>
+            Wykres $\mathrm{ReLU}(x)$ i $|x|$ da się narysować <strong>bez odrywania ołówka od kartki</strong> — czyli są to funkcje <strong>ciągłe</strong>.
+            Mimo to w punkcie $0$ nie mają pochodnej (nie są tam <strong>różniczkowalne</strong>), bo mają ostry dzióbek!
+            Zapamiętaj regułę w jedną stronę:
+            <br />✅ <em>Ma pochodną (gładka)</em> $\implies$ na pewno jest <em>ciągła</em> (nie ma dziur ani skoków).
+            <br />❌ <em>Jest ciągła</em> $\not\implies$ wcale nie musi mieć pochodnej (może mieć ostry narożnik!).
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Co robi PyTorch i Python, skoro ReLU nie ma pochodnej w zerze?</div>
+          <p>
+            Skoro w zerze matematyczna pochodna nie istnieje, biblioteki do AI po prostu <strong>umawiają się na jedną konkretną liczbę</strong>,
+            żeby program się nie wywrócił. W PyTorch dla $\mathrm{ReLU}'(0)$ przyjęto umownie <strong><code>0</code></strong>.
+            A gdy w kodzie napiszesz warunek <code>if x &gt; 0: return x else: return 0</code>, automatyczne różniczkowanie zwróci pochodną
+            tej gałęzi kodu, która akurat się wykonała (to pojawia się w <code>ex04</code> i <code>lab09</code>).
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 6: M1-A4 — Druga pochodna i wypukłość (Miska vs Kopuła)
+           ================================================================ -->
+      <section class="lesson-section" id="miska">
+        <h2>6. Druga pochodna: skąd wiemy, że to dno miski, a nie szczyt? (A4)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Pierwsza pochodna $f'$ mówi, jak szybko jedziesz (nachylenie).
+            <strong>Druga pochodna $f''$ mówi, czy właśnie wciskasz gaz, czy hamulec</strong> — czyli jak zakrzywia się wykres:
+            w kształt <strong>miski</strong> (wypukły, uśmiech 😊) czy <strong>kopuły</strong> (wklęsły, smutna mina ☹️).
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: kulka puszczona w misce vs na kopule</div>
+          <ul>
+            <li><strong>Miska (funkcja wypukła, $f'' &gt; 0$):</strong> gdy schodzisz w głąb miski, najpierw idziesz stromo w dół (nachylenie ujemne),
+              na dnie jest płasko ($0$), a po drugiej stronie idziesz pod górkę (nachylenie dodatnie).
+              Nachylenie <em>ciągle rośnie</em> — więc tempo zmiany nachylenia ($f''$) jest <strong>dodatnie</strong>!
+              Każda nitka (cięciwa) rozpięta między dwoma punktami na brzegu miski wisi <strong>nad</strong> jej dnem.</li>
+            <li><strong>Kopuła / parasol (funkcja wklęsła, $f'' &lt; 0$):</strong> najpierw wspinasz się w górę (nachylenie dodatnie),
+              na szczycie jest płasko ($0$), potem spadasz w dół (nachylenie ujemne).
+              Nachylenie <em>ciągle maleje</em> — więc $f''$ jest <strong>ujemne</strong>!
+              Cięciwa między dwoma punktami przechodzi <strong>pod</strong> kopułą.</li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s01_wykres_relu_wypuklosc.png" alt="Dwa wykresy: po lewej ostry narożnik ReLU bez jednej stycznej, po prawej porównanie wypukłej miski f''>0 z wklęsłą kopułą f''<0" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Po lewej ostry narożnik funkcji $\mathrm{ReLU}(x)$ w zerze — lewe i prawe nachylenie nie zgadzają się ze sobą.
+            Po prawej wizualna ściągawka z drugiej pochodnej: <strong>miska ($f'' &gt; 0$)</strong> trzyma wodę i ma <strong>minimum</strong> na dnie,
+            a <strong>kopuła ($f'' &lt; 0$)</strong> ma <strong>maksimum</strong> na szczycie.
+          </figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Test drugiej pochodnej — rozbieramy wzór</div>
+          <div class="formula-display">$$f''(x) = \bigl(f'(x)\bigr)' \qquad \text{(pochodna z pochodnej!)}$$</div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Jeśli stoisz na płaskim miejscu ($f'(x_0) = 0$, tzw. <em>punkt stacjonarny</em>),
+            sprawdź znak $f''(x_0)$ — od razu dowiesz się, czy trafiłeś na dno doliny, czy na szczyt góry:
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$f'(x_0) = 0$ i $f''(x_0) &gt; 0$</strong> — dno miski! <strong>Minimum lokalne</strong> (w pobliżu nie ma niższego punktu).</div>
+            <div class="symbol-chip"><strong>$f'(x_0) = 0$ i $f''(x_0) &lt; 0$</strong> — szczyt kopuły! <strong>Maksimum lokalne</strong> (w pobliżu nie ma wyższego punktu).</div>
+            <div class="symbol-chip"><strong>$f''(x) \ge 0$ na przedziale</strong> — funkcja jest <strong>wypukła</strong> (wykres nigdy nie schodzi pod żadną swoją styczną).</div>
+            <div class="symbol-chip"><strong>$f''(x) \le 0$ na przedziale</strong> — funkcja jest <strong>wklęsła</strong> (wykres nigdy nie wchodzi nad żadną swoją styczną).</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Przykład z wykładu na małych liczbach: kształt litery „W”</div>
+          <p>
+            W materiałach kursu pojawia się funkcja $f(x) = x^4 - 2x^2$ (wygląda jak wielka, gładka litera <strong>W</strong> — ma dwie dolinki i jedną górkę w środku).
+            Jej pierwsza pochodna to $f'(x) = 4x^3 - 4x$, a druga to $f''(x) = 12x^2 - 4$ (jak to liczyć szybko z głowy, nauczysz się już w Sesji 02!).
+          </p>
+          <p>Gdzie wykres jest płaski ($f'(x) = 0$)? W trzech punktach: $x = -1$, $x = 0$ oraz $x = 1$. Sprawdzamy drugą pochodną $12x^2 - 4$:</p>
+          <ul>
+            <li>W $x = -1$: $f''(-1) = 12(1) - 4 = \mathbf{+8 &gt; 0}$ → <strong>dno dolinki (minimum lokalne)</strong>!</li>
+            <li>W $x = 0$: $f''(0) = 12(0) - 4 = \mathbf{-4 &lt; 0}$ → <strong>szczyt środkowej górki (maksimum lokalne)</strong>!</li>
+            <li>W $x = +1$: $f''(1) = 12(1) - 4 = \mathbf{+8 &gt; 0}$ → <strong>dno drugiej dolinki (minimum lokalne)</strong>!</li>
+          </ul>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dwa podchwytliwe haczyki, które lubią pojawiać się na quizach!</div>
+          <ul>
+            <li><strong>Co jeśli $f'(x_0) = 0$ oraz $f''(x_0) = 0$?</strong> Wtedy test drugiej pochodnej <strong>nie rozstrzyga!</strong>
+              Spójrz: dla $f(x) = x^4$ mamy $f''(0) = 0$ i w zerze jest świetne minimum (szeroka miska),
+              a dla $f(x) = x^3$ też mamy $f''(0) = 0$, ale wykres tylko na chwilę robi płaski stopień i idzie dalej w górę (ani minimum, ani maksimum!).</li>
+            <li><strong>$f'' &gt; 0$ wystarcza do wypukłości, ale nie jest konieczne!</strong>
+              Funkcja $x^4$ jest wypukła wszędzie, mimo że w samym punkcie $x = 0$ jej druga pochodna wynosi $0$ (dokładny warunek wypukłości to $f'' \ge 0$, a nie ostre $f'' &gt; 0$).</li>
+          </ul>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Dlaczego naukowcy od AI kochają funkcje wypukłe („miski”)?</div>
+          <p>
+            Uczenie modelu AI to szukanie <strong>najniższego punktu funkcji błędu (straty)</strong> — im niżej, tym mądrzejszy model.
+            Jeśli funkcja błędu ma kształt jednej wielkiej miski (jest <strong>wypukła</strong>), to <strong>każde minimum lokalne jest od razu minimum globalnym</strong> (najniższym miejscem na całej mapie!).
+            Nie ma ryzyka, że algorytm utknie w płytkim dołku po drodze.
+            Właśnie z tego powodu klasyczne modele z <code>lab05</code> (jak regresja liniowa czy logistyczna) są takie wdzięczne do trenowania!
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 7: Interaktywne sprawdzenie wiedzy (pytania 2–5)
+           ================================================================ -->
+      <section class="lesson-section" id="quiz">
+        <h2>7. Sprawdź, czy już to czujesz</h2>
+        <p>
+          Bez stresu — to nie jest egzamin na ocenę! Kliknij odpowiedź lub pomyśl chwilkę i odkryj podpowiedź,
+          żeby utrwalić intuicję z całej Sesji 01.
+        </p>
+
+        <!-- Pytanie 2 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Sprawdzenie 2 z 5 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Wiemy, że $\sqrt{4} = 2$ oraz że pochodna funkcji $\sqrt{x}$ w punkcie $x_0 = 4$ wynosi $f'(4) = 0{,}25$.
+            Używając przybliżenia liniowego (stycznej pod lupą), ile w przybliżeniu wynosi $\sqrt{4{,}2}$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Prawie! Zauważ, że krok od 4 do 4,2 to h = 0,2 (nie 0,1). Mnożymy więc 0,25 · 0,2 = 0,05, a nie 0,025.">
+              A) $2{,}025$
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Idealnie! Startujemy z f(4) = 2, robimy krok h = 0,2 w prawo, więc dokładamy f'(4) · h = 0,25 · 0,2 = 0,05. Wynik 2,05 jest niezwykle bliski prawdziwemu √4,2 ≈ 2,04939!">
+              B) $2{,}05$
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Za dużo! Dodałeś sam krok h = 0,2 zamiast pomnożyć go przez nachylenie f'(4) = 0,25. Styczna rośnie 4 razy wolniej niż x.">
+              C) $2{,}20$
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3 (MCQ) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Sprawdzenie 3 z 5 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Dlaczego funkcja aktywacji $\mathrm{ReLU}(x) = \max(x, 0)$ <strong>nie ma pochodnej</strong> w punkcie $x = 0$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="To nie jest przyczyna! Wykres ReLU jest w pełni ciągły — da się go narysować bez odrywania ołówka i w zerze przyjmuje spokojnie wartość 0.">
+              A) Bo jej wykres jest przerwany i ma dziurę w punkcie $x = 0$.
+            </button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Pochodna jak najbardziej może być równa zero! Np. na dnie miski f(x) = x² w zerze mamy f'(0) = 0 i pochodna świetnie istnieje.">
+              B) Bo dla $x &lt; 0$ funkcja jest równa $0$, a z zera nie da się policzyć pochodnej.
+            </button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Strzał w dziesiątkę! Pochodna lewostronna wynosi 0 (płasko), a prawostronna wynosi 1 (pod górkę). Skoro się różnią (0 ≠ 1), w zerze jest ostry narożnik i nie ma jednej stycznej.">
+              C) Bo z lewej strony wykres ma nachylenie $0$, a z prawej $1$ — pochodne jednostronne nie są równe.
+            </button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 4 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Sprawdzenie 4 z 5 • Pomyśl chwilkę</span>
+          <p class="check-question">
+            Dla pewnej gładkiej funkcji sprawdzasz punkt $x_0$ i widzisz, że $f'(x_0) = 0$ oraz $f''(x_0) = 8$.
+            Czy w $x_0$ jest minimum lokalne (dno miski), czy maksimum lokalne (szczyt kopuły)?
+            A co mógłbyś powiedzieć, gdyby zamiast $8$ wyszło $f''(x_0) = 0$?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-4" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-4" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-4">
+            Pomyśl o kształcie miski: w niej nachylenie rośnie z ujemnego na dodatnie, więc druga pochodna jest dodatnia ($f'' &gt; 0$).
+            A w drugim pytaniu przypomnij sobie parę funkcji $x^4$ i $x^3$ w punkcie $0$!
+          </div>
+          <div class="reveal-panel" id="ans-4">
+            <p style="margin-top:0;">
+              <strong>1)</strong> Skoro $f'(x_0) = 0$ (jest płasko) oraz $f''(x_0) = 8 &gt; 0$ (kształt miski), w $x_0$ mamy <strong>minimum lokalne</strong>!
+            </p>
+            <p style="margin-bottom:0;">
+              <strong>2)</strong> Gdyby wyszło $f''(x_0) = 0$, to sam test drugiej pochodnej <strong>nie rozstrzyga</strong> — może tam być minimum (jak dla $x^4$ w zerze), maksimum (jak dla $-x^4$), albo w ogóle żadne z nich (płaski stopień jak w $x^3$). Trzeba zbadać funkcję dokładniej!
+            </p>
+          </div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte) -->
+        <div class="check-card">
+          <span class="check-badge">Sprawdzenie 5 z 5 • Pomyśl chwilkę</span>
+          <p class="check-question">
+            Dlaczego w uczeniu maszynowym (AI) informacja, że funkcja straty jest <strong>wypukła</strong>, to fantastyczna wiadomość dla programisty?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-5">
+            Wyobraź sobie, że z zamkniętymi oczami schodzisz zawsze w dół w pojedynczej gładkiej misce vs w górach pełnych osobnych dolin.
+          </div>
+          <div class="reveal-panel" id="ans-5">
+            Bo funkcja wypukła ma kształt <strong>jednej miski</strong> — nie ma w niej fałszywych, płytkich dołków-pułapek.
+            <strong>Każde minimum lokalne jest od razu minimum globalnym</strong> (absolutnie najlepszym możliwym wynikiem).
+            Dzięki temu algorytm schodzący w dół po nachyleniu (pochodnej) na pewno dotrze do prawdziwego dna, niezależnie od tego, skąd wystartował!
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 8: Słowniczek i ściągawka
+           ================================================================ -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>8. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Pochodna</strong> (<em>derivative</em>)</td>
+              <td>Chwilowe tempo zmian — jak stromo jest w jednym punkcie wykresu (wskazanie prędkościomierza).</td>
+              <td>$f'(x_0)$ lub $\frac{df}{dx}(x_0)$; dla $x^2$ w $1$ to $2$</td>
+            </tr>
+            <tr>
+              <td><strong>Iloraz różnicowy</strong></td>
+              <td>Średnie nachylenie na odcinku długości $h$: „o ile w górę” podzielone przez „o ile w bok”.</td>
+              <td>$\dfrac{f(x_0+h)-f(x_0)}{h}$</td>
+            </tr>
+            <tr>
+              <td><strong>Sieczna</strong></td>
+              <td>Prosta przecinająca krzywą w dwóch punktach (na początku i na końcu kroku $h$).</td>
+              <td>Łączy $(x_0, f(x_0))$ z $(x_0+h, f(x_0+h))$</td>
+            </tr>
+            <tr>
+              <td><strong>Styczna</strong></td>
+              <td>Prosta delikatnie muskająca krzywą w jednym punkcie, idealnie zgodna z jej kierunkiem.</td>
+              <td>$y = f(x_0) + f'(x_0)(x - x_0)$</td>
+            </tr>
+            <tr>
+              <td><strong>Linearyzacja</strong> (<em>linearization</em>)</td>
+              <td>Zastąpienie krzywej prostą styczną na malutkim kawałku „pod lupą” (błąd $r(h)$ znika szybciej niż $h$).</td>
+              <td>$f(x_0+h) \approx f(x_0) + f'(x_0)h$</td>
+            </tr>
+            <tr>
+              <td><strong>Pochodne jednostronne</strong></td>
+              <td>Nachylenie mierzone osobno od prawej ($h \to 0^+$) i od lewej ($h \to 0^-$). Muszą być równe, by istniała pochodna!</td>
+              <td>Dla $\mathrm{ReLU}$ w $0$: prawa $= 1$, lewa $= 0$</td>
+            </tr>
+            <tr>
+              <td><strong>ReLU</strong> (<em>Rectified Linear Unit</em>)</td>
+              <td>Popularna funkcja w sieciach neuronowych: ujemne zeruje, dodatnie przepuszcza. Ma załamanie w $x=0$.</td>
+              <td>$\mathrm{ReLU}(x) = \max(x, 0)$</td>
+            </tr>
+            <tr>
+              <td><strong>Druga pochodna</strong></td>
+              <td>Pochodna z pochodnej — mówi, czy nachylenie rośnie (kształt miski) czy maleje (kształt kopuły).</td>
+              <td>$f''(x) = (f'(x))'$</td>
+            </tr>
+            <tr>
+              <td><strong>Funkcja wypukła</strong> (<em>convex</em>)</td>
+              <td>Kształt „miski”: cięciwa leży nad wykresem, a styczne pod nim. Każde minimum lokalne jest globalne!</td>
+              <td>$f''(x) \ge 0$ (np. $x^2$, $x^4$)</td>
+            </tr>
+            <tr>
+              <td><strong>Funkcja wklęsła</strong> (<em>concave</em>)</td>
+              <td>Kształt „kopuły / parasola”: cięciwa leży pod wykresem, a styczne nad nim.</td>
+              <td>$f''(x) \le 0$ (np. $-x^2$)</td>
+            </tr>
+            <tr>
+              <td><strong>Punkt stacjonarny</strong></td>
+              <td>Miejsce, gdzie wykres jest idealnie płaski — kandydat na dno doliny albo szczyt górki.</td>
+              <td>$f'(x_0) = 0$</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 01!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli coś wciąż jest mętne — zapytaj mnie w czacie, wytłumaczę jeszcze prościej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="index.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Spis wszystkich sesji</strong>
+        </a>
+        <a class="nav-next" href="sesja_02.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 02: Reguły różniczkowania i sprytne liczby Dual</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    /* Interaktywny widget Sesji 01: Sieczna -> Styczna na paraboli f(x) = x^2 */
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("w-secant-canvas");
+      var hSlider = document.getElementById("w-h-slider");
+      var x0Slider = document.getElementById("w-x0-slider");
+      var hValEl = document.getElementById("w-h-val");
+      var x0ValEl = document.getElementById("w-x0-val");
+      var readoutEl = document.getElementById("w-readout");
+      if (!canvas || !hSlider || !x0Slider) return;
+
+      var ctx = canvas.getContext("2d");
+
+      function fmt(num, digits) {
+        return num.toFixed(digits).replace(".", ",");
+      }
+
+      function f(x) {
+        return x * x;
+      }
+
+      function draw() {
+        var h = parseFloat(hSlider.value);
+        var x0 = parseFloat(x0Slider.value);
+        var y0 = f(x0);
+        var x1 = x0 + h;
+        var y1 = f(x1);
+
+        var secantSlope = (y1 - y0) / h; // dokładnie 2*x0 + h
+        var exactSlope = 2 * x0;
+        var diff = Math.abs(secantSlope - exactSlope);
+
+        hValEl.textContent = fmt(h, 2);
+        x0ValEl.textContent = fmt(x0, 1);
+
+        var W = canvas.width;
+        var H = canvas.height;
+
+        // Zakres osi dobrany tak, by krzywa i punkty były zawsze dobrze widoczne
+        var xMin = -2.4;
+        var xMax = 4.2;
+        var yMin = -1.5;
+        var yMax = 10.5;
+
+        var padL = 48;
+        var padR = 20;
+        var padT = 22;
+        var padB = 34;
+
+        function toPxX(x) {
+          return padL + ((x - xMin) / (xMax - xMin)) * (W - padL - padR);
+        }
+        function toPxY(y) {
+          return H - padB - ((y - yMin) / (yMax - yMin)) * (H - padT - padB);
+        }
+
+        // Białe tło
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Siatka pomocnicza
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (var gx = -2; gx <= 4; gx += 1) {
+          var px = toPxX(gx);
+          ctx.moveTo(px, padT);
+          ctx.lineTo(px, H - padB);
+        }
+        for (var gy = 0; gy <= 10; gy += 2) {
+          var py = toPxY(gy);
+          ctx.moveTo(padL, py);
+          ctx.lineTo(W - padR, py);
+        }
+        ctx.stroke();
+
+        // Osie współrzędnych
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        // Oś X (y = 0)
+        var yZero = toPxY(0);
+        ctx.moveTo(padL, yZero);
+        ctx.lineTo(W - padR, yZero);
+        // Oś Y (x = 0)
+        var xZero = toPxX(0);
+        ctx.moveTo(xZero, padT);
+        ctx.lineTo(xZero, H - padB);
+        ctx.stroke();
+
+        // Podpisy osi
+        ctx.fillStyle = "#475569";
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        for (var lx = -2; lx <= 4; lx += 1) {
+          if (lx === 0) continue;
+          ctx.fillText(String(lx), toPxX(lx), yZero + 16);
+        }
+        ctx.textAlign = "right";
+        for (var ly = 2; ly <= 10; ly += 2) {
+          ctx.fillText(String(ly), xZero - 6, toPxY(ly) + 4);
+        }
+
+        // Przycinanie rysowania krzywych do ramki wykresu
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(padL, padT, W - padL - padR, H - padT - padB);
+        ctx.clip();
+
+        // 1. Parabola f(x) = x^2 (niebieska)
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (var i = 0; i <= 220; i++) {
+          var xv = xMin + (i / 220) * (xMax - xMin);
+          var yv = f(xv);
+          if (i === 0) ctx.moveTo(toPxX(xv), toPxY(yv));
+          else ctx.lineTo(toPxX(xv), toPxY(yv));
+        }
+        ctx.stroke();
+
+        // 2. Dokładna styczna w x0 (zielona, przerywana)
+        ctx.strokeStyle = "#16a34a";
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(toPxX(xMin), toPxY(y0 + exactSlope * (xMin - x0)));
+        ctx.lineTo(toPxX(xMax), toPxY(y0 + exactSlope * (xMax - x0)));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 3. Sieczna przez (x0, y0) i (x1, y1) (pomarańczowa)
+        ctx.strokeStyle = "#d97706";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(toPxX(xMin), toPxY(y0 + secantSlope * (xMin - x0)));
+        ctx.lineTo(toPxX(xMax), toPxY(y0 + secantSlope * (xMax - x0)));
+        ctx.stroke();
+
+        // 4. Trójkąt kroku h i przyrostu Δf (tylko gdy h >= 0.16, żeby nie robił bałaganu)
+        if (h >= 0.16) {
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(toPxX(x0), toPxY(y0));
+          ctx.lineTo(toPxX(x1), toPxY(y0));
+          ctx.lineTo(toPxX(x1), toPxY(y1));
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = "#b45309";
+          ctx.font = "bold 12px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("h = " + fmt(h, 2), toPxX((x0 + x1) / 2), toPxY(y0) + 15);
+        }
+
+        // 5. Punkty (x1, y1) oraz (x0, y0)
+        ctx.fillStyle = "#d97706";
+        ctx.beginPath();
+        ctx.arc(toPxX(x1), toPxY(y1), 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#16a34a";
+        ctx.beginPath();
+        ctx.arc(toPxX(x0), toPxY(y0), 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.restore();
+
+        // Mini-legenda w lewym górnym rogu płótna
+        ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(padL + 10, padT + 8, 224, 68, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.textAlign = "left";
+
+        ctx.fillStyle = "#2563eb";
+        ctx.fillRect(padL + 20, padT + 20, 18, 4);
+        ctx.fillStyle = "#1e293b";
+        ctx.fillText("Krzywa f(x) = x²", padL + 46, padT + 26);
+
+        ctx.fillStyle = "#d97706";
+        ctx.fillRect(padL + 20, padT + 40, 18, 4);
+        ctx.fillStyle = "#1e293b";
+        ctx.fillText("Sieczna (krok h = " + fmt(h, 2) + ")", padL + 46, padT + 46);
+
+        ctx.fillStyle = "#16a34a";
+        ctx.fillRect(padL + 20, padT + 60, 18, 4);
+        ctx.fillStyle = "#1e293b";
+        ctx.fillText("Dokładna styczna w x₀", padL + 46, padT + 66);
+
+        // Żywy komentarz po polsku
+        var comment;
+        if (h <= 0.08) {
+          comment = "🎯 <strong>Idealnie!</strong> Krok jest malutki — pomarańczowa sieczna niemal całkowicie przykleiła się do zielonej stycznej, a błąd wynosi tylko <strong>" + fmt(diff, 2) + "</strong>!";
+        } else if (h <= 0.45) {
+          comment = "👀 <strong>Coraz bliżej!</strong> Pomarańczowa sieczna już prawie zgadza się z zieloną styczną (różnica nachyleń to tylko <strong>" + fmt(diff, 2) + "</strong>). Zjedź jeszcze niżej z krokiem h!";
+        } else {
+          comment = "📏 <strong>Duży krok!</strong> Sieczna mierzy tylko średnie nachylenie na długim kawałku, więc myli się aż o <strong>" + fmt(diff, 2) + "</strong>. Przesuń suwak h w lewo!";
+        }
+
+        var dirNote = exactSlope > 0.01 ? "pod górkę ↗️" : (exactSlope < -0.01 ? "w dół ↘️" : "na samym dnie (płasko) ➡️");
+
+        readoutEl.innerHTML =
+          "Punkt startu: <strong>x₀ = " + fmt(x0, 1) + "</strong> (idziesz " + dirNote + ") &nbsp;|&nbsp; " +
+          "Nachylenie siecznej: <strong style=\"color:#d97706;\">" + fmt(secantSlope, 2) + "</strong> &nbsp;|&nbsp; " +
+          "Dokładna pochodna f'(x₀) = 2x₀: <strong style=\"color:#16a34a;\">" + fmt(exactSlope, 2) + "</strong><br />" +
+          comment;
+      }
+
+      hSlider.addEventListener("input", draw);
+      x0Slider.addEventListener("input", draw);
+
+      var btnBig = document.getElementById("btn-preset-big");
+      var btnMid = document.getElementById("btn-preset-mid");
+      var btnTiny = document.getElementById("btn-preset-tiny");
+      if (btnBig) btnBig.addEventListener("click", function () { hSlider.value = "1.50"; draw(); });
+      if (btnMid) btnMid.addEventListener("click", function () { hSlider.value = "0.40"; draw(); });
+      if (btnTiny) btnTiny.addEventListener("click", function () { hSlider.value = "0.02"; draw(); });
+
+      draw();
+    })();
+  </script>
+</body>
+</html>

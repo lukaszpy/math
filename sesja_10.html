@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 10: Rozkład SVD — każda macierz to 3 proste ruchy — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+</head>
+<body data-session-id="sesja_10">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#po-co">1. Co z prostokątnymi macierzami?</a></li>
+        <li><a href="#trzy-ruchy">2. SVD: 3 proste ruchy (E1)</a></li>
+        <li><a href="#rzad-uwarunkowanie-pinv">3. Rząd, $\kappa$ i cofanie $A^+$ (E2)</a></li>
+        <li><a href="#kompresja">4. Kompresja i warstwy SVD (E3)</a></li>
+        <li><a href="#plac-zabaw">5. Plac zabaw: animacja SVD</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M2 + SI</span>
+          <span>Sesja 10</span>
+          <span>•</span>
+          <span>Zakres: M2-E1, M2-E2, M2-E3</span>
+          <span>•</span>
+          <span>Czas czytania: ok. 22 min</span>
+        </div>
+        <h1>Rozkład SVD — każda macierz to 3 proste ruchy</h1>
+        <p class="lesson-lead">
+          W poprzedniej sesji twierdzenie spektralne działało jak magia, ale miało wielkie ograniczenie: wymagało
+          macierzy kwadratowej i symetrycznej. Teraz poznasz <strong>szwajcarski scyzoryk algebry liniowej</strong> —
+          rozkład <strong>SVD</strong>, który działa dla <em>absolutnie każdej</em> macierzy (nawet prostokątnej!)
+          i rozbija ją na 3 banalne ruchy: <strong>obrót → rozciągnięcie → drugi obrót</strong>.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>jak każda macierz $A = U\Sigma V^\top$ zamienia okrąg w elipsę w <strong>3 prostych krokach</strong> i jak wartości osobliwe $\sigma_i$ łączą się z $A^\top A$,</li>
+            <li>jak z samych wartości osobliwych $\sigma_i$ od razu odczytać <strong>rząd macierzy</strong> i jej <strong>wskaźnik uwarunkowania $\kappa(A)$</strong>,</li>
+            <li>jak działa <strong>macierz pseudoodwrotna $A^+$</strong> („bezpieczny przycisk Cofnij” nawet dla macierzy prostokątnych i z zerami) oraz co pod maską robi <code>np.linalg.lstsq</code>,</li>
+            <li>dlaczego obrazy i tabele danych można <strong>skompresować i odszumić</strong> za pomocą kilku najprostszych warstw $A_k = \sum_{i=1}^k \sigma_i u_i v_i^\top$ (twierdzenie Eckarta–Younga).</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 1: Po co w ogóle wymyślono SVD?
+           ================================================================ -->
+      <section class="lesson-section" id="po-co">
+        <h2>1. Problem z prawdziwego świata: większość macierzy w AI to prostokąty!</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Rozkład SVD</strong> (ang. <em>Singular Value Decomposition</em>, czyli rozkład według wartości
+            osobliwych) pokazuje, że <strong>absolutnie każda macierz</strong> — nieważne jak krzywa, niesymetryczna
+            czy prostokątna — wykonuje w istocie tylko trzy dziecinnie proste czynności:
+            <strong>obraca → rozciąga/zgniata wzdłuż prostych osi → znowu obraca</strong>.
+          </p>
+        </div>
+
+        <p>
+          W Sesji 09 widzieliśmy piękne <strong>twierdzenie spektralne</strong> ($A = Q\Lambda Q^\top$).
+          Pozwalało ono spojrzeć na macierz jak na zwykłe rozciąganie wzdłuż prostopadłych osi.
+          Był jednak jeden poważny haczyk: działało ono <strong>tylko dla macierzy kwadratowych i symetrycznych</strong>
+          ($A = A^\top$).
+        </p>
+        <p>
+          Tymczasem w sztucznej inteligencji i analizie danych niemal każda tabela jest <strong>prostokątna</strong>:
+        </p>
+        <ul>
+          <li>zbiór danych z $1000$ mieszkań i $8$ cech to macierz $1000 \times 8$,</li>
+          <li>oceny $50\,000$ użytkowników dla $2000$ filmów na platformie streamingowej to macierz $50\,000 \times 2000$,</li>
+          <li>zwykłe zdjęcie prostokątne o rozmiarze $800 \times 600$ pikseli to macierz $800 \times 600$.</li>
+        </ul>
+        <p>
+          Dla takich macierzy nie da się nawet policzyć zwykłych wartości własnych (bo wejście i wyjście mogą mieć
+          zupełnie inną liczbę wymiarów!). Czy to oznacza, że tracimy całą piękną geometrię z Sesji 09?
+          <strong>Wcale nie!</strong> Wystarczy pozwolić, aby kierunki „na wejściu” ($V$) i kierunki „na wyjściu” ($U$)
+          były <em>dwoma różnymi</em> układami prostopadłych osi. I dokładnie tym jest rozkład <strong>SVD</strong>.
+        </p>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: gumowy krążek na obrotowym talerzu</div>
+          <p>
+            Wyobraź sobie płaski, idealnie okrągły <strong>gumowy krążek</strong> (albo okrągły placek z elastycznego ciasta),
+            na którym narysowaliśmy dwie prostopadłe strzałki — niebieską i fioletową (pod kątem $90^\circ$).
+            Każda macierz $A$ potrafi zrobić z tego krążka elipsę, a rozkład SVD zdradza jej sekretny przepis w 3 krokach:
+          </p>
+          <ol>
+            <li><strong>Ruch 1 — pierwszy obrót ($V^\top$):</strong> Kładziemy krążek na obrotowej podstawce i przekręcamy go tak, aby niebieska i fioletowa strzałka ustawiły się idealnie poziomo i pionowo. Nic nie rozciągamy — krążek nadal jest idealnym kołem!</li>
+            <li><strong>Ruch 2 — rozciągnięcie i zgniecenie ($\Sigma$):</strong> Łapiemy za lewy i prawy brzeg i rozciągamy krążek poziomo (np. $2{,}4$ razy), a z góry i z dołu lekko go zgniatamy (np. do $0{,}65$ wysokości). Z koła robi się ładna pozioma elipsa!</li>
+            <li><strong>Ruch 3 — drugi obrót ($U$):</strong> Na koniec przekręcamy gotową elipsę pod docelowy kąt (np. o $+32^\circ$). Gotowe!</li>
+          </ol>
+          <p>
+            Najbardziej niesamowite? <strong>Żadna macierz nie potrafi zrobić niczego bardziej skomplikowanego</strong>
+            (co najwyżej może przy okazji obrotu odbić figurę jak w lustrze albo zgnieść któryś wymiar całkiem na płasko do zera).
+          </p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s10_analogia_svd_trzy_ruchy.png" alt="Ilustracja 3 prostych ruchów rozkładu SVD: najpierw obrót gumowego krążka na podstawce, potem rozciągnięcie poziome i zgniecenie pionowe w elipsę, na końcu drugi obrót gotowej elipsy" />
+          <figcaption>
+            <strong>Rysunek 1:</strong> Cała filozofia SVD bez ani jednego wzoru.
+            <strong>Karta 1 (•):</strong> obracamy okrągły krążek, aż jego prostopadłe strzałki ustawią się równo z osiami ($V^\top$).
+            <strong>Karta 2 (••):</strong> rozciągamy wzdłuż jednej osi i zgniatamy wzdłuż drugiej, tworząc elipsę ($\Sigma$).
+            <strong>Karta 3 (•••):</strong> obracamy gotową elipsę do jej końcowego położenia ($U$).
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 2: Rozkład SVD krok po kroku (M2-E1)
+           ================================================================ -->
+      <section class="lesson-section" id="trzy-ruchy">
+        <h2>2. Rozkład SVD $A = U\Sigma V^\top$ krok po kroku (M2-E1)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Zapis $A = U\Sigma V^\top$ znaczy dosłownie: pomnożenie wektora $x$ przez macierz $A$ daje dokładnie to samo,
+            co najpierw <strong>obrót przez $V^\top$</strong>, potem <strong>skalowanie przez $\Sigma$</strong>,
+            a na końcu <strong>obrót przez $U$</strong> — czytamy od prawej strony (od wektora $x$)!
+          </p>
+        </div>
+
+        <p>
+          Pamiętasz z Sesji 06, że gdy nakładamy na wektor $x$ kilka macierzy po kolei, zapisujemy je od prawej do lewej?
+          W iloczynie $Ax = U\big(\Sigma (V^\top x)\big)$ najbliżej wektora $x$ stoi $V^\top$, więc to ona działa jako pierwsza!
+          Przyjrzyjmy się teraz oficjalnemu wzorowi z wykładu i rozbierzmy każdą jego literkę na części pierwsze.
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór SVD na kawałki</div>
+          <div class="formula-display">
+            $$A = U\,\Sigma\,V^\top, \qquad A v_i = \sigma_i u_i, \qquad \sigma_i = \sqrt{\lambda_i(A^\top A)}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Każdą macierz $A$ rozmiaru $m \times n$ da się zapisać jako
+            iloczyn trzech prostszych klocków: obrotu wejściowego $V^\top$, czystego rozciągania/zgniatania $\Sigma$ oraz
+            obrotu wyjściowego $U$. Specjalny kierunek wejściowy $v_i$ po przejściu przez $A$ trafia dokładnie w specjalny
+            kierunek wyjściowy $u_i$, wydłużony (lub skrócony) o nieujemną liczbę $\sigma_i$ (w materiałach kursu zapisywaną
+            też czasem jako $s_i$).
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$A$</strong> ($m \times n$) — dowolna macierz (może być prostokątna i niesymetryczna!).</div>
+            <div class="symbol-chip"><strong>$V^\top$</strong> — <strong>macierz ortogonalna</strong> (czysty obrót lub obrót z odbiciem, zachowuje długości i kąty $90^\circ$). Jej wiersze to prawe wektory osobliwe $v_1, v_2, \dots$</div>
+            <div class="symbol-chip"><strong>$\Sigma$</strong> — macierz z samymi zerami poza główną przekątną. Na przekątnej stoją <strong>wartości osobliwe</strong> $\sigma_1 \ge \sigma_2 \ge \dots \ge 0$ (zawsze nieujemne i posortowane od największej!).</div>
+            <div class="symbol-chip"><strong>$U$</strong> — druga <strong>macierz ortogonalna</strong> (obrót wyjściowy). Jej kolumny to lewe wektory osobliwe $u_1, u_2, \dots$ — wskazują kierunki półosi elipsy!</div>
+            <div class="symbol-chip"><strong>$\sigma_i$</strong> (albo $s_i$) — $i$-ta <strong>wartość osobliwa</strong>: długość $i$-tej półosi elipsy, czyli siła rozciągnięcia w tym kierunku.</div>
+            <div class="symbol-chip"><strong>$\sigma_i = \sqrt{\lambda_i(A^\top A)}$</strong> — związek z Sesją 09! Macierz $A^\top A$ jest już kwadratowa i symetryczna, więc ma nieujemne wartości własne $\lambda_i$ — a wartości osobliwe $A$ to po prostu ich pierwiastki!</div>
+          </div>
+        </div>
+
+        <p>
+          Skąd bierze się ten magiczny związek $\sigma_i^2 = \lambda_i(A^\top A)$? Sprawdźmy w jednej linijce!
+          Skoro $A = U\Sigma V^\top$ oraz $U^\top U = I$ (bo $U$ to obrót, więc jego transpozycja go cofa!), to:
+        </p>
+        <div class="formula-display">
+          $$A^\top A = (V \Sigma^\top U^\top)(U \Sigma V^\top) = V (\Sigma^\top \Sigma) V^\top$$
+        </div>
+        <p>
+          Spójrz na prawą stronę! To jest dokładnie <strong>rozkład spektralny z Sesji 09</strong> dla symetrycznej macierzy $A^\top A$!
+          Jej wektorami własnymi są kolumny $V$ (czyli $v_i$), a jej wartościami własnymi są kwadraty liczb z przekątnej $\Sigma$, czyli $\sigma_i^2$!
+          A na deser: dla macierzy kwadratowej iloczyn wszystkich wartości osobliwych daje pole/objętość skalowania:
+          $\sigma_1 \cdot \sigma_2 \cdots \sigma_n = |\det A|$.
+        </p>
+
+        <!-- Kolorowy schemat SVG inline: Anatomia A = U Sigma V^T -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 285" role="img" aria-label="Kolorowy schemat blokowy anatomii rozkładu SVD z wymiarami: prostokąt A (m na n) równa się U (m na r) razy kwadrat diagonalny Sigma (r na r) razy szeroki prostokąt V transponowane (r na n)">
+            <rect width="100%" height="100%" rx="12" fill="#ffffff" />
+
+            <!-- Naglowek schematu -->
+            <text x="380" y="28" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15.5" font-weight="800" fill="#0f172a">
+              Anatomia zredukowanego SVD: jak pasują do siebie kształty klocków?
+            </text>
+
+            <!-- BLOK A (m x n) -->
+            <rect x="26" y="64" width="122" height="144" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="2.4" />
+            <text x="87" y="130" text-anchor="middle" font-family="system-ui, sans-serif" font-size="26" font-weight="800" fill="#1d4ed8">A</text>
+            <text x="87" y="154" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#334155">Twoja macierz</text>
+            <text x="87" y="170" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">(dowolna!)</text>
+            <!-- Wymiary A -->
+            <text x="87" y="55" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#2563eb">n kolumn</text>
+            <text x="16" y="138" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#2563eb" transform="rotate(-90 16 138)">m wierszy</text>
+            <rect x="46" y="218" width="82" height="24" rx="12" fill="#dbeafe" />
+            <text x="87" y="234" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#1e40af">m × n</text>
+
+            <!-- Znak = -->
+            <text x="176" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="28" font-weight="800" fill="#475569">=</text>
+
+            <!-- BLOK U (m x r) -->
+            <rect x="206" y="64" width="82" height="144" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.4" />
+            <!-- Pionowe paski symbolizujace kolumny u_i -->
+            <line x1="233" y1="74" x2="233" y2="198" stroke="#bbf7d0" stroke-width="2" stroke-dasharray="4 3" />
+            <line x1="260" y1="74" x2="260" y2="198" stroke="#bbf7d0" stroke-width="2" stroke-dasharray="4 3" />
+            <text x="247" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="25" font-weight="800" fill="#15803d">U</text>
+            <text x="247" y="151" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#166534">obrót wyj.</text>
+            <text x="247" y="166" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">kolumny uᵢ</text>
+            <text x="247" y="55" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#16a34a">r kolumn</text>
+            <rect x="209" y="218" width="76" height="24" rx="12" fill="#dcfce7" />
+            <text x="247" y="234" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#166534">m × r</text>
+
+            <!-- Kropka mnozenia -->
+            <text x="310" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#64748b">·</text>
+
+            <!-- BLOK SIGMA (r x r) -->
+            <rect x="332" y="92" width="94" height="94" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.4" />
+            <!-- Przekatna z kropkami wartosci osobliwych -->
+            <line x1="344" y1="104" x2="414" y2="174" stroke="#c4b5fd" stroke-width="6" stroke-linecap="round" />
+            <circle cx="354" cy="114" r="5" fill="#7c3aed" />
+            <circle cx="379" cy="139" r="4" fill="#7c3aed" />
+            <circle cx="404" cy="164" r="3" fill="#7c3aed" />
+            <text x="401" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#94a3b8">0</text>
+            <text x="357" y="172" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#94a3b8">0</text>
+            <text x="379" y="79" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#6d28d9">Σ</text>
+            <text x="379" y="203" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#5b21b6">skalowanie σ₁ ≥ … ≥ σᵣ</text>
+            <rect x="342" y="218" width="74" height="24" rx="12" fill="#ede9fe" />
+            <text x="379" y="234" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#5b21b6">r × r</text>
+
+            <!-- Kropka mnozenia -->
+            <text x="448" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#64748b">·</text>
+
+            <!-- BLOK V^T (r x n) -->
+            <rect x="470" y="92" width="144" height="94" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="2.4" />
+            <!-- Poziome paski symbolizujace wiersze v_i^T -->
+            <line x1="480" y1="123" x2="604" y2="123" stroke="#fde68a" stroke-width="2" stroke-dasharray="4 3" />
+            <line x1="480" y1="155" x2="604" y2="155" stroke="#fde68a" stroke-width="2" stroke-dasharray="4 3" />
+            <text x="542" y="132" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#b45309">Vᵀ</text>
+            <text x="542" y="153" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#92400e">obrót wejściowy</text>
+            <text x="542" y="168" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" fill="#475569">wiersze vᵢᵀ</text>
+            <text x="542" y="82" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#d97706">n kolumn</text>
+            <text x="626" y="143" text-anchor="start" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#d97706">r wierszy</text>
+            <rect x="504" y="218" width="76" height="24" rx="12" fill="#fef3c7" />
+            <text x="542" y="234" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#92400e">r × n</text>
+
+            <!-- Kolejnosc dzialania strzalka na dole -->
+            <rect x="195" y="253" width="435" height="24" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
+            <text x="412" y="269" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#334155">
+              ← Kolejność działania na wektor x:  najpierw Vᵀ (krok 1),  potem Σ (krok 2),  na końcu U (krok 3)
+            </text>
+          </svg>
+          <figcaption>
+            <strong>Schemat 1:</strong> Kształty klocków w rozkładzie SVD (wersja zredukowana / ekonomiczna, gdzie $r \le \min(m, n)$ to liczba
+            niezerowych wartości osobliwych). Zauważ, jak wymiary „zazębiają się” jak klocki Lego:
+            $(m \times \mathbf{r}) \cdot (\mathbf{r} \times \mathbf{r}) \cdot (\mathbf{r} \times n) = (m \times n)$.
+            W pełnym SVD (domyślnym w NumPy) $U$ ma rozmiar $m \times m$, $\Sigma$ ma rozmiar $m \times n$ (dopełnione zerami), a $V^\top$ ma rozmiar $n \times n$.
+          </figcaption>
+        </figure>
+
+        <figure class="figure">
+          <img src="img/s10_wykres_svd_okrag_elipsa.png" alt="Cztery panele pokazujące działanie SVD na okrąg jednostkowy: 1. start z okręgiem i wektorami v1, v2, 2. obrót przez V transponowane o +40 stopni, 3. rozciągnięcie i zgniecenie przez Sigma na elipsę o półosiach 2,4 i 0,65, 4. drugi obrót przez U o +32 stopnie" />
+          <figcaption>
+            <strong>Wykres 1:</strong> Zobacz na liczbach, jak okrąg jednostkowy (promień $1$) i pomarańczowy punkt $x$
+            przechodzą przez 3 etapy rozkładu SVD. Zwróć uwagę na mały znaczek kąta prostego $90^\circ$ w środku układu:
+            wektory $v_1, v_2$ zaczynają prostopadle i po przejściu przez $A$ kończą jako prostopadłe półosie elipsy $\sigma_1 u_1, \sigma_2 u_2$!
+          </figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: przykład prosto z wykładu (M2-E1)</div>
+          <p>
+            Weźmy prostą, niesymetryczną macierz $2 \times 2$ z materiałów kursu:
+            $M = \begin{bmatrix} 2 & 1 \\ 0 & 1 \end{bmatrix}$.
+            Nie jest symetryczna ($M \ne M^\top$), więc twierdzenie spektralne z Sesji 09 tutaj nie działa!
+            A jak radzi sobie SVD?
+          </p>
+          <ol>
+            <li>Liczymy symetryczną macierz $M^\top M = \begin{bmatrix} 2 & 0 \\ 1 & 1 \end{bmatrix}\begin{bmatrix} 2 & 1 \\ 0 & 1 \end{bmatrix} = \begin{bmatrix} 4 & 2 \\ 2 & 2 \end{bmatrix}$.</li>
+            <li>Jej wartości własne to $\lambda_1 \approx 5{,}236$ i $\lambda_2 \approx 0{,}764$.</li>
+            <li>Wyciągamy pierwiastki i mamy <strong>wartości osobliwe</strong>:
+              $\sigma_1 = \sqrt{5{,}236} \approx \mathbf{2{,}288}$ oraz $\sigma_2 = \sqrt{0{,}764} \approx \mathbf{0{,}874}$.</li>
+            <li>Szybki test na zdrowy rozsądek: $\sigma_1 \cdot \sigma_2 \approx 2{,}288 \cdot 0{,}874 = \mathbf{2{,}000}$,
+              czyli dokładnie tyle samo co $|\det M| = |2 \cdot 1 - 1 \cdot 0| = 2$! Okrąg o polu $\pi$ zamienił się w elipsę o polu $2\pi$.</li>
+          </ol>
+<pre><code>import numpy as np
+M = np.array([[2.0, 1.0], [0.0, 1.0]])
+U, s, Vt = np.linalg.svd(M)        # Uwaga: s to wektor 1D, a Vt to już V^T!
+print(s.round(3))                  # [2.288 0.874]
+np.allclose((U * s) @ Vt, M)       # True  (U * s mnoży kolumny U przez s_i)
+np.allclose(M @ Vt[0], s[0] * U[:, 0])  # True: M v_1 = sigma_1 u_1</code></pre>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Trzy klasyczne pułapki SVD w NumPy!</div>
+          <ul>
+            <li><strong>Pułapka 1: <code>Vt</code> jest już transponowane!</strong> Funkcja <code>np.linalg.svd(A)</code> zwraca <code>U, s, Vt</code> — trzecim wynikiem jest $V^\top$, a <em>nie</em> $V$. Dlatego wektory wejściowe $v_i$ leżą w <strong>wierszach</strong> <code>Vt[i]</code> (a nie w kolumnach!), podczas gdy $u_i$ leżą w <strong>kolumnach</strong> <code>U[:, i]</code>.</li>
+            <li><strong>Pułapka 2: Prostokątna macierz + <code>full_matrices=False</code>.</strong> Dla macierzy prostokątnej (np. $1000 \times 50$) domyślne <code>np.linalg.svd(A)</code> tworzy ogromną kwadratową macierz $U$ o rozmiarze $1000 \times 1000$! Wtedy skrót <code>(U * s) @ Vt</code> rzuci błąd <code>ValueError</code>. Zawsze dopisuj <code>full_matrices=False</code>, żeby dostać oszczędny rozkład zredukowany (jak na Schemacie 1).</li>
+            <li><strong>Pułapka 3: Obrót czy lustrzane odbicie?</strong> Macierze ortogonalne $U$ i $V^\top$ zachowują wszystkie długości i kąty $90^\circ$, ale czasem mogą dodatkowo wykonać odbicie lustrzane (przewrócić kartkę na drugą stronę, gdy wyznacznik wynosi $-1$). Intuicja „sztywnego ruchu bez rozciągania” pozostaje dokładnie taka sama.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 3: Rząd, uwarunkowanie i macierz pseudoodwrotna (M2-E2)
+           ================================================================ -->
+      <section class="lesson-section" id="rzad-uwarunkowanie-pinv">
+        <h2>3. Rentgen macierzy: rząd, $\kappa(A)$ i „bezpieczne cofanie” $A^+$ (M2-E2)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Wartości osobliwe $\sigma_i$ działają jak <strong>zdjęcie rentgenowskie macierzy</strong>: od razu mówią,
+            ile wymiarów naprawdę przetrwało (<strong>rząd</strong>), jak bardzo macierz jest „rozchwiana”
+            (<strong>uwarunkowanie $\kappa$</strong>) oraz pozwalają zbudować <strong>macierz pseudoodwrotną $A^+$</strong> —
+            czyli uniwersalny przycisk „Cofnij”, który nigdy nie wybucha przez dzielenie przez zero.
+          </p>
+        </div>
+
+        <h3>A. Rząd macierzy — ile wymiarów przeżyło zgniatanie?</h3>
+        <p>
+          Pomyśl znowu o naszym okrągłym krążku. Jeżeli $\sigma_1 = 2{,}4$ i $\sigma_2 = 0{,}65$, to po przejściu przez
+          macierz mamy porządną, dwuwymiarową elipsę — przeżyły oba wymiary, więc <strong>rząd wynosi $2$</strong>.
+        </p>
+        <p>
+          A co się stanie, jeśli druga wartość osobliwa wynosi <strong>$\sigma_2 = 0$</strong>?
+          W kroku skalowania ($\Sigma$) zgniatamy cały krążek pionowo do zera — zamienia się w płaski, jednowymiarowy odcinek!
+          Przetrwał tylko $1$ wymiar, więc <strong>rząd wynosi $1$</strong>. Stąd genialnie prosta reguła:
+        </p>
+        <p style="text-align:center;font-weight:700;font-size:1.05rem;">
+          $\text{rząd}(A) \;=\; r \;=\; \text{liczba niezerowych wartości osobliwych } \sigma_i > 0$
+        </p>
+        <p>
+          W komputerze (pamiętasz Sesję 04 o błędach zaokrągleń!) matematyczne zero często wychodzi jako np.
+          $1{,}2 \cdot 10^{-16}$. Dlatego <code>np.linalg.matrix_rank(A)</code> po prostu liczy SVD i uznaje za zero
+          każdą wartość mniejszą od progu $\sigma_1 \cdot \max(m, n) \cdot \varepsilon$ (gdzie $\varepsilon = 2^{-52} \approx 2{,}2 \cdot 10^{-16}$).
+        </p>
+
+        <h3>B. Wskaźnik uwarunkowania $\kappa(A)$ — piłka czy cienka igła?</h3>
+        <p>
+          W Sesji 07 poznaliśmy wskaźnik uwarunkowania $\kappa(A)$, który ostrzegał, że drobny błąd pomiaru może
+          rozsypać wynik układu równań. Dzięki SVD widzisz $\kappa(A)$ gołym okiem jako <strong>proporcje naszej elipsy</strong>:
+        </p>
+        <div class="formula-display">
+          $$\kappa(A) = \frac{\sigma_1}{\sigma_r} = \frac{\text{najdłuższa półoś elipsy}}{\text{najkrótsza niezerowa półoś elipsy}}$$
+        </div>
+        <ul>
+          <li>Gdy $\sigma_1 = 2$ i $\sigma_2 = 2$, elipsa jest idealnym kołem: $\kappa = 2/2 = \mathbf{1}$. To najbezpieczniejsza możliwa sytuacja!</li>
+          <li>Gdy $\sigma_1 = 1000$ i $\sigma_2 = 0{,}001$, elipsa jest spłaszczona jak cieniutka igła: $\kappa = 1000 / 0{,}001 = \mathbf{10^6}$. Cofając takie spłaszczenie, wzmacniamy każdy drobny szum aż milion razy!</li>
+        </ul>
+
+        <h3>C. Macierz pseudoodwrotna Moore’a–Penrose’a $A^+$ — bezpieczny przycisk „Cofnij”</h3>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: jak cofnąć 3 kroki w odwrotnej kolejności (i nie podzielić przez zero!)</div>
+          <p>
+            Załóżmy, że założyłeś najpierw skarpetki ($V^\top$), potem buty ($\Sigma$), a na końcu zasznurowałeś sznurówki ($U$).
+            Jak to cofnąć? <strong>W dokładnie odwrotnej kolejności!</strong>
+          </p>
+          <ol>
+            <li>Najpierw cofasz drugi obrót $U$ → czyli obracasz z powrotem przez <strong>$U^\top$</strong>.</li>
+            <li>Potem cofasz rozciągnięcie $\Sigma$ → jeśli coś rozciągnęliśmy $\times 2{,}4$, to dzielimy przez $2{,}4$ (mnożymy przez $\frac{1}{2{,}4}$). <strong>A co, jeśli jakaś wartość osobliwa wynosiła $0$ (zgnietliśmy wymiar na naleśnik)?</strong> Nie próbujemy dzielić $1/0$ — po prostu <strong>zostawiamy tam $0$</strong>! Tę „odwróconą bezpiecznie” macierz oznaczamy $\Sigma^+$.</li>
+            <li>Na końcu cofasz pierwszy obrót $V^\top$ → czyli obracasz z powrotem przez <strong>$V$</strong>.</li>
+          </ol>
+          <p>
+            Taki 3-krokowy „rewers” działa nawet wtedy, gdy macierz $A$ jest <strong>prostokątna</strong> albo <strong>osobliwa</strong> (nie ma zwykłej odwrotności $A^{-1}$)!
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na macierz pseudoodwrotną</div>
+          <div class="formula-display">
+            $$A^+ = V\,\Sigma^+\,U^\top, \qquad (\Sigma^+)_{ii} = \begin{cases} 1/\sigma_i & \text{gdy } \sigma_i > 0 \\ 0 & \text{gdy } \sigma_i = 0 \end{cases}$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Żeby zbudować pseudoodwrotność $A^+$ (rozmiaru $n \times m$),
+            odwracamy kolejność obrotów ($U$ i $V$ zamieniają się miejscami i transpozycją), a w macierzy $\Sigma^\top$
+            każdą dodatnią liczbę $\sigma_i$ zamieniamy na $1/\sigma_i$, zaś zera zostawiamy w spokoju jako zera.
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$A^+$</strong> ($n \times m$) — macierz pseudoodwrotna Moore’a–Penrose’a (w NumPy: <code>np.linalg.pinv(A)</code>).</div>
+            <div class="symbol-chip"><strong>Układ nadokreślony (wysoka $A$)</strong> — gdy równań jest za dużo i brak idealnego rozwiązania, $x = A^+ b$ znajduje <strong>najlepszy kompromis najmniejszych kwadratów</strong> (minimalizuje $\|Ax - b\|$). Gdy kolumny są niezależne, $A^+ = (A^\top A)^{-1}A^\top$!</div>
+            <div class="symbol-chip"><strong>Układ niedookreślony (szeroka $A$)</strong> — gdy równań jest za mało i rozwiązań jest nieskończenie wiele, $x = A^+ b$ wybiera to <strong>najkrótsze</strong> (o najmniejszej normie $\|x\|$, prostopadłe do jądra $N(A)$)!</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: szeroka macierz $2 \times 3$ (M2-E2)</div>
+          <p>
+            Rozważmy układ z wykładu: tylko $2$ równania, ale aż $3$ niewiadome $(x_1, x_2, x_3)$:
+          </p>
+          <div class="formula-display">
+            $$A = \begin{bmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \end{bmatrix}, \qquad b = \begin{bmatrix} 6 \\ 15 \end{bmatrix}$$
+          </div>
+          <p>
+            Rozwiązań jest <strong>nieskończenie wiele</strong>! Sprawdź sam:
+          </p>
+          <ul>
+            <li>Wektor $x = (1, 1, 1)$ działa: $1\cdot 1 + 2\cdot 1 + 3\cdot 1 = 6$ oraz $4\cdot 1 + 5\cdot 1 + 6\cdot 1 = 15$. Jego długość (norma) to $\sqrt{1^2+1^2+1^2} = \sqrt{3} \approx \mathbf{1{,}732}$.</li>
+            <li>Wektor $k = (1, -2, 1)$ daje same zera: $Ak = (0, 0)$ (leży w jądrze $N(A)$). Więc dowolny wektor $x + t\cdot k$, np. dla $t=2$: $(3, -3, 3)$, też daje idealnie $(6, 15)$! Ale jego norma to aż $\sqrt{9+9+9} = \sqrt{27} \approx \mathbf{5{,}196}$.</li>
+          </ul>
+          <p>
+            Co zwraca <code>np.linalg.pinv(A) @ b</code>? Dokładnie <strong>$x = (1, 1, 1)$</strong> — rozwiązanie o najmniejszej
+            możliwej długości, idealnie prostopadłe do jądra ($x \cdot k = 1 - 2 + 1 = 0$)!
+          </p>
+<pre><code>A = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+b = np.array([6.0, 15.0])
+x = np.linalg.pinv(A) @ b   # array([1., 1., 1.]) -> najkrótsze rozwiązanie!
+# To samo policzy np.linalg.lstsq(A, b, rcond=None)[0]</code></pre>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i Twoich labach?</div>
+          <p>
+            Pamiętasz z Sesji 08 przestrogę, że w regresji liniowej <strong>nie wolno bezmyślnie liczyć równań normalnych</strong>
+            $(X^\top X)^{-1} X^\top y$? Teraz już wiesz dlaczego! Mnożenie $X^\top X$ podnosi wartości osobliwe do kwadratu
+            ($\sigma_i^2$), więc <strong>podnosi wskaźnik uwarunkowania $\kappa$ do kwadratu</strong> (z $10^6$ robi się zabójcze $10^{12}$!).
+            Funkcja <code>np.linalg.lstsq(X, y)</code> pod maską używa właśnie <strong>SVD</strong> (czyli liczy $X^+ y$ bez tworzenia $X^\top X$),
+            dlatego jest o niebo bardziej stabilna — korzystasz z niej m.in. w <code>lab04</code> (projekt krok 3) i ćwiczeniach M2 <code>ex07</code>.
+          </p>
+        </div>
+
+        <!-- Szybkie sprawdzenie w trakcie lekcji (Pytanie 1) -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Szybkie sprawdzenie • Pytanie 1 z 5</span>
+          <p class="check-question">
+            Mnożymy wektor $x$ przez macierz rozłożoną w SVD: $Ax = U\Sigma V^\top x$.
+            W jakiej kolejności macierze działają na wektor $x$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Czytamy od strony wektora x, czyli od prawej do lewej! Najbliżej x stoi Vᵀ, a nie U.">A) Najpierw obrót $U$, potem skalowanie $\Sigma$, na końcu obrót $V^\top$.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie tak! Najbliżej wektora x stoi Vᵀ (krok 1: obrót wejściowy), potem wynik trafia do Σ (krok 2: rozciąganie/zgniatanie), a na końcu obraca go U (krok 3).">B) Najpierw obrót $V^\top$, potem skalowanie $\Sigma$, na końcu obrót $U$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Kolejność mnożenia macierzy ma ogromne znaczenie — najpierw trzeba ustawić krążek na osiach (Vᵀ), dopiero potem go rozciągnąć (Σ).">C) Kolejność nie ma znaczenia, bo mnożenie macierzy jest przemienne.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 4: Przybliżenie niskiego rzędu i Eckart–Young (M2-E3)
+           ================================================================ -->
+      <section class="lesson-section" id="kompresja">
+        <h2>4. Składanie obrazka z warstw: kompresja SVD i Eckart–Young (M2-E3)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            Każdą macierz (np. zdjęcie albo tabelę ocen filmów) można rozłożyć na <strong>sumę bardzo prostych,
+            przezroczystych warstw rzędu 1</strong> ułożonych od najważniejszego ogólnego szkicu do najdrobniejszego
+            szumu — zostawiając tylko $k$ pierwszych warstw, dostajesz <strong>najlepszą możliwą kompresję</strong>!
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia: portret rysowany na kilku przezroczystych kalkach</div>
+          <p>
+            Wyobraź sobie, że masz namalować obrazek, ale zamiast zapamiętywać każdy piksel osobno, nakładasz na siebie
+            przezroczyste arkusze kalki:
+          </p>
+          <ul>
+            <li><strong>Kalka nr 1 ($\sigma_1 u_1 v_1^\top$)</strong> — ma największą wagę $\sigma_1$. Pokazuje tylko zgrubny układ jasnych i ciemnych pasów, ale już oddaje ponad połowę „treści” obrazka!</li>
+            <li><strong>Kalki nr 2–6</strong> — dokładają główne kształty, krawędzie i litery. Po nałożeniu zaledwie 6 kalek widzisz już prawie idealny, ostry obraz!</li>
+            <li><strong>Kalki nr 7–32</strong> — mają malutkie wagi $\sigma_i$. Siedzą tam głównie przypadkowe „kropki” i szum aparatu. Gdy je po prostu wyrzucisz do kosza, plik staje się dużo mniejszy, a obrazek… <strong>często wygląda czyściej niż oryginał!</strong></li>
+          </ul>
+        </div>
+
+        <p>
+          Jak zbudowana jest pojedyncza „kalka” (macierz rzędu $1$)? To iloczyn zewnętrzny jednej kolumny $u_i$
+          i jednego wiersza $v_i^\top$, pomnożony przez ważność tej warstwy $\sigma_i$:
+          <strong>$\sigma_i u_i v_i^\top$</strong>. Cała macierz $A$ to po prostu suma wszystkich takich warstw,
+          a gdy urwiemy sumę po $k$ krokach, dostajemy <strong>przybliżenie rzędu $k$</strong> ($A_k$).
+        </p>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Twierdzenie Eckarta–Younga — najlepsza możliwa kompresja!</div>
+          <div class="formula-display">
+            $$A_k = \sum_{i=1}^{k} \sigma_i\, u_i v_i^\top, \qquad \|A - A_k\|_F^2 = \sum_{i > k} \sigma_i^2$$
+          </div>
+          <p>
+            <strong>Przetłumaczone na zwykły polski:</strong> Żadna inna macierz rzędu co najwyżej $k$ nie będzie bliższa
+            oryginałowi $A$ (pod względem sumy kwadratów różnic wszystkich pól, czyli tzw. <strong>normy Frobeniusa</strong>
+            $\|B\|_F = \sqrt{\sum_{ij} B_{ij}^2}$) niż ucięta suma SVD $A_k$. Co więcej, nie musisz nawet tworzyć $A_k$,
+            żeby znać dokładny błąd — kwadrat błędu to po prostu <strong>suma kwadratów odrzuconych wartości osobliwych</strong>!
+          </p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$u_i v_i^\top$</strong> — pojedyncza prosta „warstwa” (macierz rzędu 1, gdzie każdy wiersz jest wielokrotnością $v_i^\top$).</div>
+            <div class="symbol-chip"><strong>$\|A\|_F^2 = \sum_i \sigma_i^2$</strong> — „całkowita energia” macierzy: suma kwadratów wszystkich jej liczb jest równa sumie kwadratów wszystkich $\sigma_i$!</div>
+            <div class="symbol-chip"><strong>Zachowana energia (%)</strong> — ułamek $\dfrac{\sum_{i=1}^k \sigma_i^2}{\sum_i \sigma_i^2} \cdot 100\%$ mówi od razu, jaki procent „treści” zachowałeś!</div>
+            <div class="symbol-chip"><strong>Oszczędność pamięci</strong> — zamiast zapisywać $m \cdot n$ liczb całej macierzy, dla $A_k$ zapisujesz tylko $k(m + n + 1)$ liczb ($k$ wektorów $u_i$, $k$ wektorów $v_i$ i $k$ liczb $\sigma_i$).</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s10_wykres_kompresja_rzedu_k.png" alt="Kompresja zaszumionego obrazka 32 na 32 z literą A przy pomocy SVD dla k=1, 3 i 6 oraz dwa wykresy na dole: spadające wartości osobliwe sigma_i i krzywa zachowanej energii w procentach" />
+          <figcaption>
+            <strong>Wykres 2:</strong> Twierdzenie Eckarta–Younga w praktyce na zaszumionym obrazku $32 \times 32$ ($1024$ piksele).
+            Już <strong>$k = 1$</strong> warstwa (zaledwie $6{,}3\%$ liczb!) łapie $61{,}5\%$ energii, <strong>$k = 3$</strong> ($19\%$ liczb)
+            wyraźnie pokazuje literę „A” ($83{,}7\%$ energii), a <strong>$k = 6$</strong> ($38{,}1\%$ liczb) zachowuje aż <strong>$95{,}2\%$ energii</strong>
+            i przy okazji pięknie wygładza szum w tle!
+          </figcaption>
+        </figure>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: rekomendacje filmów z wykładu (M2-E3)</div>
+          <p>
+            Spójrz na małą tabelę ocen $6$ użytkowników (wiersze) dla $5$ filmów (kolumny) z materiałów kursu —
+            pierwsze 3 filmy to np. sci-fi, a 2 ostatnie to komedie romantyczne:
+          </p>
+          <div class="formula-display">
+            $$A = \begin{bmatrix}
+              5 & 5 & 4 & 0 & 0 \\
+              4 & 5 & 5 & 0 & 0 \\
+              5 & 4 & 5 & 0 & 0 \\
+              0 & 0 & 0 & 5 & 4 \\
+              0 & 0 & 0 & 4 & 5 \\
+              1 & 1 & 1 & 4 & 4
+            \end{bmatrix}$$
+          </div>
+          <p>
+            Gołym okiem widać tu <strong>dwa główne gusta</strong> (bloki): fani filmów 1–3 (wiersze 1–3) i fani filmów 4–5 (wiersze 4–6).
+            Gdy policzymy SVD tej macierzy $6 \times 5$, dostajemy $5$ wartości osobliwych:
+          </p>
+          <p style="text-align:center;font-weight:700;">
+            $\sigma_1 \approx \mathbf{14{,}1}, \quad \sigma_2 \approx \mathbf{10{,}6}, \quad \sigma_3 = \mathbf{1}, \quad \sigma_4 = \mathbf{1}, \quad \sigma_5 = \mathbf{1}$
+          </p>
+          <ul>
+            <li>Dwie wielkie liczby ($14{,}1$ i $10{,}6$) odpowiadają dokładnie tym dwóm ukrytym gustom (matematycy nazywają je <strong>czynnikami ukrytymi</strong>, ang. <em>latent factors</em>).</li>
+            <li>Trzy jedynki na końcu to tylko drobne różnice typu „dał 4 zamiast 5”.</li>
+            <li>Jeśli zostawimy tylko $k = 2$ warstwy ($A_2$), dokładny kwadrat błędu to suma kwadratów odrzuconych jedynek:
+              $\|A - A_2\|_F^2 = 1^2 + 1^2 + 1^2 = \mathbf{3}$ (przy całkowitej energii ponad $314$ — czyli zachowaliśmy ponad $99\%$ informacji!).</li>
+            <li>Pamięć: zamiast $6 \cdot 5 = 30$ ocen przechowujemy $2 \cdot (6 + 5 + 1) = 24$ liczby (dla wielkiej tabeli $10\,000 \times 1000$ z $k=10$ byłoby to zaledwie $110\,010$ liczb zamiast $10\,000\,000$ — prawie <strong>100 razy mniej!</strong>).</li>
+          </ul>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Mały haczyk przy systemach rekomendacji!</div>
+          <p>
+            W prawdziwym Netflixie czy Spotify większość tabeli ocen jest <strong>pusta</strong> (użytkownik po prostu nie obejrzał
+            danego filmu). <strong>Brak oceny to NIE jest ocena 0!</strong> Zwykłe SVD wymaga kompletnej tabeli bez dziur,
+            więc w prawdziwych systemach rekomendacji dopasowuje się czynniki niskiego rzędu (podobne do $U_k$ i $V_k^\top$)
+            metodą optymalizacji wyłącznie na <em>znanych</em> ocenach.
+          </p>
+        </div>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI (i dlaczego spotkasz SVD jeszcze nie raz)?</div>
+          <ul>
+            <li><strong>PCA (Analiza Głównych Składowych — Sesja 12, <code>lab04-project</code>, <code>hw02</code>):</strong> zamiast tworzyć wielką macierz kowariancji, w praktyce po prostu odejmujemy średnią od danych i robimy SVD! Wiersze <code>Vt</code> to składowe główne, a $\sigma_i^2/(n-1)$ to wariancje.</li>
+            <li><strong>LoRA (douczanie wielkich modeli językowych LLM):</strong> zamiast modyfikować gigantyczną macierz wag $4096 \times 4096$ (ponad $16$ milionów parametrów!), nowoczesne AI uczy tylko małej poprawki niskiego rzędu $k = 8$ — dokładnie w duchu $A_k$!</li>
+            <li><strong>Kompresja, odszumianie obrazów i wyszukiwanie tekstu (LSA):</strong> odrzucenie małych wartości osobliwych usuwa szum i wydobywa ukryte tematy dokumentów.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 5: Interaktywny plac zabaw JS (animacja 3 kroków SVD)
+           ================================================================ -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Plac zabaw: zobacz 3 ruchy SVD w zwolnionym tempie!</h2>
+        <p>
+          Przesuwaj powoli suwak <strong>Etap SVD</strong> od <code>0</code> do <code>3</code> (albo klikaj przyciski skoków
+          i przycisk animacji), aby zobaczyć, jak okrąg jednostkowy i pomarańczowy punkt $x$ płynnie przechodzą przez:
+          <strong>1) obrót $V^\top$</strong> → <strong>2) skalowanie $\Sigma$</strong> → <strong>3) obrót $U$</strong>.
+          Możesz też bawić się wartościami $\sigma_1, \sigma_2$ — spróbuj zjechać $\sigma_2$ aż do <code>0.0</code>
+          i zobacz, jak elipsa zamienia się w płaski odcinek (spadek rzędu z $2$ do $1$)!
+        </p>
+
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Animator 3 ruchów rozkładu SVD ($A = U\Sigma V^\top$)</span>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+              <button class="btn btn-sm" type="button" id="svd-btn-0">0: Start</button>
+              <button class="btn btn-sm" type="button" id="svd-btn-1">1: Obrót $V^\top$</button>
+              <button class="btn btn-sm" type="button" id="svd-btn-2">2: Skalowanie $\Sigma$</button>
+              <button class="btn btn-sm" type="button" id="svd-btn-3">3: Obrót $U$</button>
+              <button class="btn btn-sm btn-primary" type="button" id="svd-play">▶ Animuj</button>
+            </div>
+          </div>
+
+          <div class="widget-controls">
+            <label style="flex:1.4;min-width:210px;">
+              Etap SVD ($t \in [0, 3]$): <span id="svd-t-val" style="color:var(--primary);">0.00</span>
+              <input id="svd-t" type="range" min="0" max="3" step="0.02" value="0" />
+            </label>
+            <label>
+              Rozciągnięcie $\sigma_1$: <span id="svd-s1-val">2.40</span>
+              <input id="svd-s1" type="range" min="0.5" max="2.6" step="0.05" value="2.4" />
+            </label>
+            <label>
+              Rozciągnięcie $\sigma_2$: <span id="svd-s2-val">0.65</span>
+              <input id="svd-s2" type="range" min="0.0" max="2.0" step="0.05" value="0.65" />
+            </label>
+          </div>
+
+          <div class="widget-canvas-wrap">
+            <canvas id="svd-canvas" width="660" height="360"></canvas>
+          </div>
+          <div class="widget-readout" id="svd-readout">
+            Przesuń suwak <strong>Etap SVD</strong> od 0 do 3 lub kliknij <strong>▶ Animuj</strong>, aby obejrzeć 3 proste ruchy!
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 6: Sprawdź, czy już to czujesz (4 kolejne karty = 5 łącznie)
+           ================================================================ -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz</h2>
+        <p>
+          Pytanie 1 rozwiązałeś już wyżej — czas na 4 krótkie wyzwania z rzędu, uwarunkowania, pseudoodwrotności
+          i kompresji SVD!
+        </p>
+
+        <!-- Pytanie 2 (MCQ): rząd i wskaźnik uwarunkowania -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 z 5 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Policzyłeś SVD pewnej macierzy $4 \times 4$ i otrzymałeś wartości osobliwe
+            $\sigma = [12,\; 3,\; 0,\; 0]$. Jaki jest <strong>rząd</strong> tej macierzy oraz jej
+            wskaźnik uwarunkowania (na niezerowych kierunkach $\sigma_1 / \sigma_r$)?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Rząd to liczba NIEZEROWYCH wartości osobliwych. Tutaj dwie z nich to zera, więc rząd nie może wynosić 4!">A) Rząd wynosi $4$, a $\kappa = 12 / 3 = 4$.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Mamy dokładnie 2 niezerowe wartości osobliwe (12 i 3), więc rząd r = 2. Stosunek największej do najmniejszej niezerowej to 12 / 3 = 4 (dla całej macierzy 4×4 pełne uwarunkowanie jest nieskończone, bo macierz jest nieodwracalna).">B) Rząd wynosi $2$, a stosunek $\sigma_1 / \sigma_r = 12 / 3 = 4$.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wartości osobliwe 12 i 3 to długości półosi, a nie liczba wymiarów! Liczymy, ILE jest dodatnich wartości osobliwych.">C) Rząd wynosi $15$ (bo $12 + 3$), a $\kappa = 0$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 3 (Otwarte): twierdzenie Eckarta–Younga na małych liczbach -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 3 z 5 • Policz w pamięci (małe liczby)</span>
+          <p class="check-question">
+            Pewna macierz $A$ ma wartości osobliwe $\sigma = [10,\; 5,\; 2,\; 1]$.
+            Zostawiamy tylko $k = 2$ najważniejsze warstwy i budujemy przybliżenie $A_2$.
+            Ile dokładnie wynosi <strong>kwadrat błędu Frobeniusa</strong> $\|A - A_2\|_F^2$ oraz jaki procent całkowitej
+            energii zachowaliśmy?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-3" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-3" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-3">
+            Z twierdzenia Eckarta–Younga: kwadrat błędu to suma kwadratów <strong>odrzuconych</strong> wartości osobliwych ($\sigma_3$ i $\sigma_4$).
+            A całkowita energia to suma kwadratów <strong>wszystkich czterech</strong> wartości osobliwych!
+          </div>
+          <div class="reveal-panel" id="ans-3">
+            <p>
+              <strong>Kwadrat błędu:</strong> Odrzuciliśmy $\sigma_3 = 2$ oraz $\sigma_4 = 1$, więc:
+              $$\|A - A_2\|_F^2 = 2^2 + 1^2 = 4 + 1 = \mathbf{5}$$
+            </p>
+            <p>
+              <strong>Zachowana energia:</strong> Całkowita energia to $10^2 + 5^2 + 2^2 + 1^2 = 100 + 25 + 4 + 1 = 130$.
+              Pierwsze 2 warstwy dają $100 + 25 = 125$, czyli $\frac{125}{130} \approx \mathbf{96{,}2\%}$ całej energii!
+            </p>
+          </div>
+        </div>
+
+        <!-- Pytanie 4 (MCQ): co wybiera macierz pseudoodwrotna A^+ -->
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 4 z 5 • Wybierz odpowiedź</span>
+          <p class="check-question">
+            Masz układ równań $Ax = b$, w którym niewiadomych jest więcej niż równań (np. $2$ równania i $3$ niewiadome),
+            więc istnieje <strong>nieskończenie wiele idealnych rozwiązań</strong>. Które z nich wybierze wektor $x = A^+ b$?
+          </p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Właśnie po to wymyślono macierz pseudoodwrotną A⁺, żeby zadziałała bez błędu nawet dla macierzy prostokątnych!">A) Zgłosi błąd dzielenia przez zero, bo $A$ nie jest kwadratowa.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wybór losowy byłby nieprzewidywalny. A⁺ zawsze wybiera jedno, ściśle określone, najprostsze rozwiązanie.">B) Wybierze losowe rozwiązanie z nieskończonego zbioru.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Idealnie! Spośród wszystkich rozwiązań o najmniejszym błędzie A⁺b wybiera zawsze to o najmniejszej normie (najkrótsze), prostopadłe do jądra N(A).">C) Wybierze rozwiązanie o <strong>najmniejszej długości (normie $\|x\|$)</strong>, prostopadłe do jądra $N(A)$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <!-- Pytanie 5 (Otwarte): oszczędność pamięci przy kompresji + pułapka Vt -->
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 z 5 • Praktyka z NumPy i kompresji</span>
+          <p class="check-question">
+            Masz kwadratowe zdjęcie o rozmiarze $100 \times 100$ pikseli ($10\,000$ liczb). Kompresujesz je przez SVD,
+            zostawiając tylko $k = 5$ warstw. Ile liczb musisz zapisać zamiast $10\,000$? I jak w NumPy wyciągnąć
+            pierwszy prawy wektor osobliwy $v_1$ z wyniku <code>U, s, Vt = np.linalg.svd(A)</code>?
+          </p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="hint-5" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="ans-5" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="hint-5">
+            Użyj wzoru na liczbę zapamiętanych liczb: $k(m + n + 1)$. A w NumPy pamiętaj, że <code>Vt</code> jest już transponowane!
+          </div>
+          <div class="reveal-panel" id="ans-5">
+            <ul>
+              <li><strong>Liczba zapisanych liczb:</strong> $k(m + n + 1) = 5 \cdot (100 + 100 + 1) = 5 \cdot 201 = \mathbf{1005}$ liczb — prawie <strong>10 razy mniej pamięci</strong> niż $10\,000$!</li>
+              <li><strong>Wektor $v_1$ w NumPy:</strong> to <strong>pierwszy wiersz</strong> <code>Vt[0]</code> (bo <code>Vt</code> to już transpozycja $V^\top$!). Natomiast $u_1$ to pierwsza kolumna <code>U[:, 0]</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SEKCJA 7: Słowniczek „z matematycznego na polski”
+           ================================================================ -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Rozkład SVD</strong><br />(<em>singular value decomposition</em>)</td>
+              <td>Rozbicie <em>dowolnej</em> macierzy (nawet prostokątnej!) na 3 proste ruchy: obrót → skalowanie → drugi obrót.</td>
+              <td>$A = U\Sigma V^\top$<br /><code>U, s, Vt = np.linalg.svd(A, full_matrices=False)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wartości osobliwe</strong><br />(<em>singular values</em>)</td>
+              <td>Nieujemne liczby mówiące, ile razy macierz rozciąga lub zgniata w kolejnych prostopadłych kierunkach (długości półosi elipsy). Zawsze posortowane malejąco.</td>
+              <td>$\sigma_1 \ge \sigma_2 \ge \dots \ge 0$<br />$\sigma_i = \sqrt{\lambda_i(A^\top A)}$</td>
+            </tr>
+            <tr>
+              <td><strong>Prawe i lewe wektory osobliwe</strong></td>
+              <td>Prostopadłe osie na wejściu ($v_i$, wiersze $V^\top$) oraz prostopadłe kierunki półosi elipsy na wyjściu ($u_i$, kolumny $U$).</td>
+              <td>$A v_i = \sigma_i u_i$<br /><code>Vt[i]</code> oraz <code>U[:, i]</code></td>
+            </tr>
+            <tr>
+              <td><strong>Rząd macierzy</strong></td>
+              <td>Liczba wymiarów, które przetrwały zgniatanie — czyli po prostu liczba niezerowych wartości osobliwych.</td>
+              <td>$r = \#\{\sigma_i > 0\}$<br /><code>np.linalg.matrix_rank(A)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wskaźnik uwarunkowania</strong></td>
+              <td>Jak bardzo „spłaszczona w igłę” jest elipsa (stosunek największego rozciągnięcia do najmniejszego). Duże $\kappa$ = ogromna wrażliwość na szum!</td>
+              <td>$\kappa(A) = \sigma_1 / \sigma_r$<br /><code>np.linalg.cond(A)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Macierz pseudoodwrotna</strong><br />(Moore’a–Penrose’a)</td>
+              <td>Uniwersalny, bezpieczny „przycisk Cofnij”: odwraca niezerowe $\sigma_i$ na $1/\sigma_i$, a zera zostawia jako $0$. Daje rozwiązanie najmniejszych kwadratów o najmniejszej normie.</td>
+              <td>$A^+ = V\Sigma^+ U^\top$<br /><code>np.linalg.pinv(A)</code>, <code>np.linalg.lstsq</code></td>
+            </tr>
+            <tr>
+              <td><strong>Norma Frobeniusa</strong></td>
+              <td>„Pitagoras dla całej tabeli liczb”: podnieś wszystkie elementy macierzy do kwadratu, dodaj je i wyciągnij pierwiastek. Jej kwadrat to suma $\sigma_i^2$.</td>
+              <td>$\|A\|_F^2 = \sum_{ij} A_{ij}^2 = \sum_i \sigma_i^2$</td>
+            </tr>
+            <tr>
+              <td><strong>Przybliżenie rzędu $k$</strong><br />(twierdzenie Eckarta–Younga)</td>
+              <td>Najlepsza możliwa kompresja macierzy do sumy $k$ najprostszych warstw. Dokładny kwadrat błędu to suma kwadratów odrzuconych $\sigma_i$.</td>
+              <td>$A_k = \sum_{i=1}^k \sigma_i u_i v_i^\top$<br />$\|A - A_k\|_F^2 = \sum_{i>k} \sigma_i^2$</td>
+            </tr>
+            <tr>
+              <td><strong>Czynniki ukryte</strong><br />(<em>latent factors</em>)</td>
+              <td>Główne ukryte wzorce (np. gatunki filmowe lub kształty w obrazach) odpowiadające największym wartościom osobliwym.</td>
+              <td>Pierwsze kolumny $U$ i wiersze $V^\top$</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 10!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli którykolwiek z 3 ruchów SVD, pseudoodwrotność $A^+$ albo kompresja Eckarta–Younga wciąż budzą wątpliwości — zapytaj w czacie, wytłumaczę jeszcze prościej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja Wstecz / Dalej -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_09.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 09: Wartości własne, twierdzenie spektralne i kowariancja</strong>
+        </a>
+        <a class="nav-next" href="sesja_11.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 11: Modele liniowe w praktyce: QR, przeuczenie, Ridge i klasyfikacja</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var canvas = document.getElementById("svd-canvas");
+      if (!canvas) return;
+      var ctx = canvas.getContext("2d");
+
+      var sliderT = document.getElementById("svd-t");
+      var sliderS1 = document.getElementById("svd-s1");
+      var sliderS2 = document.getElementById("svd-s2");
+      var valT = document.getElementById("svd-t-val");
+      var valS1 = document.getElementById("svd-s1-val");
+      var valS2 = document.getElementById("svd-s2-val");
+      var readout = document.getElementById("svd-readout");
+      var playBtn = document.getElementById("svd-play");
+
+      var THETA_V = (-40 * Math.PI) / 180; // v1 pod katem -40 deg; V^T obraca o +40 deg
+      var THETA_U = (32 * Math.PI) / 180;  // U obraca o +32 deg
+      var X_ANGLE = THETA_V + (38 * Math.PI) / 180; // punkt sledzony x na okregu
+
+      var animId = null;
+      var isPlaying = false;
+
+      function rotMat(rad) {
+        var c = Math.cos(rad);
+        var s = Math.sin(rad);
+        return [
+          [c, -s],
+          [s, c]
+        ];
+      }
+
+      function mulMat(A, B) {
+        return [
+          [A[0][0] * B[0][0] + A[0][1] * B[1][0], A[0][0] * B[0][1] + A[0][1] * B[1][1]],
+          [A[1][0] * B[0][0] + A[1][1] * B[1][0], A[1][0] * B[0][1] + A[1][1] * B[1][1]]
+        ];
+      }
+
+      function mulVec(M, v) {
+        return [M[0][0] * v[0] + M[0][1] * v[1], M[1][0] * v[0] + M[1][1] * v[1]];
+      }
+
+      // Oblicza biezaca macierz transformacji dla etapu t in [0, 3]
+      function getTransform(t, s1, s2) {
+        var p1 = Math.min(Math.max(t, 0), 1);       // 0..1: obrot V^T (o -THETA_V = +40 deg)
+        var p2 = Math.min(Math.max(t - 1, 0), 1);   // 1..2: skalowanie Sigma
+        var p3 = Math.min(Math.max(t - 2, 0), 1);   // 2..3: obrot U (o +32 deg)
+
+        var R1 = rotMat(-THETA_V * p1);
+        var curS1 = 1 + (s1 - 1) * p2;
+        var curS2 = 1 + (s2 - 1) * p2;
+        var S = [
+          [curS1, 0],
+          [0, curS2]
+        ];
+        var R2 = rotMat(THETA_U * p3);
+
+        var M = mulMat(R2, mulMat(S, R1));
+        return { M: M, p1: p1, p2: p2, p3: p3, curS1: curS1, curS2: curS2 };
+      }
+
+      function drawArrow(x0, y0, x1, y1, color, width) {
+        var dx = x1 - x0;
+        var dy = y1 - y0;
+        var len = Math.hypot(dx, dy);
+        if (len < 3) return;
+        var ang = Math.atan2(dy, dx);
+        var head = Math.min(11, len * 0.35);
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1 - Math.cos(ang) * (head * 0.7), y1 - Math.sin(ang) * (head * 0.7));
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x1 - head * Math.cos(ang - 0.42), y1 - head * Math.sin(ang - 0.42));
+        ctx.lineTo(x1 - head * Math.cos(ang + 0.42), y1 - head * Math.sin(ang + 0.42));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function render() {
+        var t = parseFloat(sliderT.value);
+        var s1 = parseFloat(sliderS1.value);
+        var s2 = parseFloat(sliderS2.value);
+
+        valT.textContent = t.toFixed(2);
+        valS1.textContent = s1.toFixed(2);
+        valS2.textContent = s2.toFixed(2);
+
+        var W = canvas.width;
+        var H = canvas.height;
+        var cx = W / 2;
+        var cy = H / 2;
+        var scale = 62; // px na 1 jednostke
+
+        function toPx(pt) {
+          return [cx + pt[0] * scale, cy - pt[1] * scale];
+        }
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Siatka pomocnicza
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        for (var gx = -5; gx <= 5; gx++) {
+          var px = cx + gx * scale;
+          ctx.beginPath();
+          ctx.moveTo(px, 12);
+          ctx.lineTo(px, H - 12);
+          ctx.stroke();
+        }
+        for (var gy = -3; gy <= 3; gy++) {
+          var py = cy - gy * scale;
+          ctx.beginPath();
+          ctx.moveTo(12, py);
+          ctx.lineTo(W - 12, py);
+          ctx.stroke();
+        }
+
+        // Osie ukladu
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(14, cy);
+        ctx.lineTo(W - 14, cy);
+        ctx.moveTo(cx, 14);
+        ctx.lineTo(cx, H - 14);
+        ctx.stroke();
+
+        // Liczby na osiach
+        ctx.fillStyle = "#64748b";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        for (var nx = -4; nx <= 4; nx++) {
+          if (nx !== 0) ctx.fillText(String(nx), cx + nx * scale, cy + 15);
+        }
+        ctx.textAlign = "right";
+        for (var ny = -2; ny <= 2; ny++) {
+          if (ny !== 0) ctx.fillText(String(ny), cx - 7, cy - ny * scale + 4);
+        }
+
+        // Przerywany referencyjny okrag jednostkowy
+        ctx.save();
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, scale, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Transformacja okregu jednostkowego
+        var tr = getTransform(t, s1, s2);
+        var M = tr.M;
+        var steps = 160;
+
+        ctx.save();
+        ctx.beginPath();
+        for (var i = 0; i <= steps; i++) {
+          var ang = (i / steps) * Math.PI * 2;
+          var p = mulVec(M, [Math.cos(ang), Math.sin(ang)]);
+          var scr = toPx(p);
+          if (i === 0) ctx.moveTo(scr[0], scr[1]);
+          else ctx.lineTo(scr[0], scr[1]);
+        }
+        ctx.closePath();
+        ctx.fillStyle = t < 1 ? "rgba(37, 99, 235, 0.10)" : t < 2 ? "rgba(124, 58, 237, 0.11)" : "rgba(13, 148, 136, 0.14)";
+        ctx.fill();
+        ctx.strokeStyle = t < 1 ? "#2563eb" : t < 2 ? "#7c3aed" : "#0d9488";
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.restore();
+
+        // Wektory bazowe wejsciowe v1, v2 i ich biezace obrazy
+        var v1 = [Math.cos(THETA_V), Math.sin(THETA_V)];
+        var v2 = [-Math.sin(THETA_V), Math.cos(THETA_V)];
+        var tv1 = mulVec(M, v1);
+        var tv2 = mulVec(M, v2);
+        var pV1 = toPx(tv1);
+        var pV2 = toPx(tv2);
+
+        // Znacznik kata prostego 90 deg (jesli oba wektory niezerowe)
+        var n1 = Math.hypot(tv1[0], tv1[1]);
+        var n2 = Math.hypot(tv2[0], tv2[1]);
+        if (n1 > 0.12 && n2 > 0.12) {
+          var sq = 0.22;
+          var u1 = [(tv1[0] / n1) * sq, (tv1[1] / n1) * sq];
+          var u2 = [(tv2[0] / n2) * sq, (tv2[1] / n2) * sq];
+          var q1 = toPx(u1);
+          var q12 = toPx([u1[0] + u2[0], u1[1] + u2[1]]);
+          var q2 = toPx(u2);
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(q1[0], q1[1]);
+          ctx.lineTo(q12[0], q12[1]);
+          ctx.lineTo(q2[0], q2[1]);
+          ctx.stroke();
+        }
+
+        drawArrow(cx, cy, pV1[0], pV1[1], "#2563eb", 3.0);
+        drawArrow(cx, cy, pV2[0], pV2[1], "#7c3aed", 3.0);
+
+        // Etykiety wektorow
+        ctx.font = "bold 13px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        var lbl1 = t < 0.05 ? "v₁" : t < 1.05 ? "e₁" : t < 2.05 ? "σ₁e₁" : "σ₁u₁";
+        var lbl2 = t < 0.05 ? "v₂" : t < 1.05 ? "e₂" : t < 2.05 ? "σ₂e₂" : "σ₂u₂";
+        ctx.fillStyle = "#2563eb";
+        ctx.fillText(lbl1, pV1[0] + 8, pV1[1] - 6);
+        if (n2 > 0.08) {
+          ctx.fillStyle = "#7c3aed";
+          ctx.fillText(lbl2, pV2[0] + 8, pV2[1] - 6);
+        }
+
+        // Punkt sledzony x
+        var x0 = [Math.cos(X_ANGLE), Math.sin(X_ANGLE)];
+        var tx = mulVec(M, x0);
+        var pX = toPx(tx);
+        ctx.fillStyle = "#d97706";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pX[0], pX[1], 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#b45309";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        var lblX = t < 0.05 ? "x" : t < 1.05 ? "Vᵀx" : t < 2.05 ? "ΣVᵀx" : "Ax";
+        ctx.fillText(lblX, pX[0] + 10, pX[1] - 6);
+
+        // Pasek postepu 3 etapow w lewym gornym rogu canvasu
+        var badgeText =
+          t === 0
+            ? "START: Okrąg jednostkowy"
+            : t <= 1
+            ? "ETAP 1/3: Obrót Vᵀ (" + Math.round(tr.p1 * 40) + "°)"
+            : t <= 2
+            ? "ETAP 2/3: Skalowanie Σ (×" + tr.curS1.toFixed(2) + ", ×" + tr.curS2.toFixed(2) + ")"
+            : "ETAP 3/3: Obrót U (+" + Math.round(tr.p3 * 32) + "°)";
+        ctx.fillStyle = "#f8fafc";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(14, 12, 278, 28, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 12.5px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(badgeText, 24, 30);
+
+        // Zywy opis tekstowy po polsku
+        var sMax = Math.max(s1, s2);
+        var sMin = Math.min(s1, s2);
+        var rankTxt = sMin < 0.01 ? "<strong>1</strong> (elipsa zgnieciona w płaski odcinek!)" : "<strong>2</strong> (pełna elipsa 2D)";
+        var kappaTxt = sMin < 0.01 ? "<strong>∞</strong> (nieodwracalna — potrzebujesz pseudoodwrotności A⁺!)" : "<strong>" + (sMax / sMin).toFixed(2) + "</strong>";
+
+        var phaseDesc = "";
+        if (t < 0.02) {
+          phaseDesc = "<strong>Start (t = 0):</strong> Okrąg o promieniu 1 z prostopadłymi osiami wejściowymi <code>v₁, v₂</code>. Punkt pomarańczowy startuje w (" + tx[0].toFixed(2) + ", " + tx[1].toFixed(2) + ").";
+        } else if (t <= 1.0) {
+          phaseDesc = "<strong>Krok 1 — obrót Vᵀ (" + Math.round(tr.p1 * 100) + "%):</strong> Kręcimy okręgiem o +" + (tr.p1 * 40).toFixed(1) + "°, aby <code>v₁, v₂</code> położyły się idealnie na osiach x i y. Żadna długość się nie zmienia!";
+        } else if (t <= 2.0) {
+          phaseDesc = "<strong>Krok 2 — skalowanie Σ (" + Math.round(tr.p2 * 100) + "%):</strong> Rozciągamy poziomo (×" + tr.curS1.toFixed(2) + ") i pionowo (×" + tr.curS2.toFixed(2) + "). " + (s2 < 0.01 && tr.p2 > 0.9 ? "⚠️ Ponieważ σ₂ = 0, cały okrąg spłaszczył się na prostą!" : "Z okręgu powstaje pozioma elipsa.");
+        } else {
+          phaseDesc = "<strong>Krok 3 — obrót U (" + Math.round(tr.p3 * 100) + "%):</strong> Obracamy gotową elipsę o +" + (tr.p3 * 32).toFixed(1) + "° do końcowych kierunków <code>u₁, u₂</code>. Punkt docelowy <code>Ax</code> = (" + tx[0].toFixed(2) + ", " + tx[1].toFixed(2) + ").";
+        }
+
+        readout.innerHTML =
+          phaseDesc +
+          "<br /><span style='color:var(--text-muted);font-size:0.88rem;'>Parametry docelowej macierzy A: rząd = " +
+          rankTxt +
+          " &nbsp;•&nbsp; uwarunkowanie κ(A) = " +
+          kappaTxt +
+          "</span>";
+      }
+
+      function stopAnim() {
+        isPlaying = false;
+        if (animId) cancelAnimationFrame(animId);
+        animId = null;
+        playBtn.textContent = "▶ Animuj";
+      }
+
+      function startAnim() {
+        if (parseFloat(sliderT.value) >= 2.98) sliderT.value = "0";
+        isPlaying = true;
+        playBtn.textContent = "⏸ Pauza";
+        var lastTs = null;
+        function tick(ts) {
+          if (!isPlaying) return;
+          if (lastTs === null) lastTs = ts;
+          var dt = (ts - lastTs) / 1000;
+          lastTs = ts;
+          var next = parseFloat(sliderT.value) + dt * 0.55;
+          if (next >= 3) {
+            sliderT.value = "3";
+            render();
+            stopAnim();
+            return;
+          }
+          sliderT.value = next.toFixed(2);
+          render();
+          animId = requestAnimationFrame(tick);
+        }
+        animId = requestAnimationFrame(tick);
+      }
+
+      sliderT.addEventListener("input", function () {
+        stopAnim();
+        render();
+      });
+      sliderS1.addEventListener("input", render);
+      sliderS2.addEventListener("input", render);
+
+      [0, 1, 2, 3].forEach(function (stage) {
+        var btn = document.getElementById("svd-btn-" + stage);
+        if (btn) {
+          btn.addEventListener("click", function () {
+            stopAnim();
+            sliderT.value = String(stage);
+            render();
+          });
+        }
+      });
+
+      playBtn.addEventListener("click", function () {
+        if (isPlaying) stopAnim();
+        else startAnim();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

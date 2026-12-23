@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesja 18: Całka jako pole, wzór trapezów, wartość oczekiwana, wariancja i korelacja — Matematyka w AI od zera</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <!-- KaTeX (wzory matematyczne) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <style>
+    .code-block {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 0.95rem 1.15rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.87rem;
+      line-height: 1.55;
+      margin: 0.9rem 0;
+      border: 1px solid #334155;
+    }
+    .code-block .cm { color: #94a3b8; }
+    .code-block .kw { color: #93c5fd; font-weight: 600; }
+    .code-block .fn { color: #c4b5fd; }
+    .code-block .num { color: #86efac; }
+    .mode-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0.6rem 0 0.85rem;
+      align-items: center;
+    }
+    .mode-btn {
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .mode-btn.is-active { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+  </style>
+</head>
+<body data-session-id="sesja_18">
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-badge">PySI</span>
+        Matematyka w AI od zera
+      </a>
+      <div class="topbar-actions">
+        <a class="btn btn-sm" href="index.html">📚 Spis wszystkich sesji</a>
+        <button class="btn btn-sm" type="button" data-theme-toggle>🌙 Ciemny motyw</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lesson-layout">
+    <!-- Boczny spis treści -->
+    <aside class="toc-sidebar" aria-label="Spis treści sesji">
+      <p class="toc-title">W tej sesji</p>
+      <ul class="toc-list">
+        <li><a href="#calka-i-trapezy">1. Całka jako krojenie pola (Riemann, trapezy, quad)</a></li>
+        <li><a href="#wartosc-oczekiwana">2. Wartość oczekiwana — środek ciężkości</a></li>
+        <li><a href="#wariancja">3. Wariancja, odchylenie i tajemnica N − 1</a></li>
+        <li><a href="#korelacja">4. Kowariancja i korelacja (plus pułapka paraboli!)</a></li>
+        <li><a href="#plac-zabaw">5. Pobaw się suwakiem: Krojenie pola na paski</a></li>
+        <li><a href="#quiz">6. Sprawdź, czy już to czujesz</a></li>
+        <li><a href="#slowniczek">7. Słowniczek i ściągawka</a></li>
+      </ul>
+    </aside>
+
+    <!-- Główna treść lekcji -->
+    <main class="lesson-main">
+      <section class="lesson-header">
+        <div class="lesson-kicker">
+          <span class="module-tag">Moduł M4 + SI</span>
+          <span>Sesja 18</span>
+          <span>•</span>
+          <span>Zakres: M4-B1..C3, SI-13 (quad) • lab06</span>
+        </div>
+        <h1>Całka jako pole, wzór trapezów, wartość oczekiwana, wariancja i korelacja</h1>
+        <p class="lesson-lead">
+          W poprzedniej sesji zobaczyliśmy, że prawdopodobieństwo ciągłe to pole pod krzywą. Teraz nauczymy komputer to pole dokładnie kroić (całka, wzór trapezów, <code>quad</code>) oraz podsumowywać cały rozkład trzema kluczowymi liczbami: gdzie jest środek ciężkości, jak duży jest rozrzut i czy dwie cechy tańczą razem.
+        </p>
+        <div class="lesson-goals">
+          <strong>Po tej sesji będziesz potrafić bez stresu wyjaśnić:</strong>
+          <ul>
+            <li>Jak działa <strong>całka oznaczona</strong>, dlaczego <strong>wzór trapezów</strong> ($O(h^2)$) miażdży zwykłe prostokąty Riemanna ($O(h)$) oraz kiedy sprytna funkcja <code>scipy.integrate.quad</code> potrafi… przegapić wąski szczyt!</li>
+            <li>Dlaczego <strong>wartość oczekiwana $\mathbb{E}[X]$</strong> to środek ciężkości na równoważni i czemu $\mathbb{E}[X+Y] = \mathbb{E}[X] + \mathbb{E}[Y]$ działa <strong>zawsze</strong>, a $\operatorname{Var}(X+Y) = \operatorname{Var}(X) + \operatorname{Var}(Y)$ tylko dla zmiennych niezależnych.</li>
+            <li>Skąd się bierze słynne $\sigma/\sqrt{N}$, dlaczego w NumPy piszemy <code>ddof=1</code> oraz czemu <strong>korelacja $r = 0$ NIE oznacza braku zależności</strong>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 1 -->
+      <section class="lesson-section" id="calka-i-trapezy">
+        <h2>1. Całka jako krojenie pola (Riemann, trapezy i <code>quad</code>)</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku (w jednym zdaniu)</div>
+          <p>
+            <strong>Całka oznaczona</strong> $\int_a^b f(x)\,dx$ to po prostu dokładne <strong>pole pod wykresem</strong> (na plusie nad osią, na minusie pod osią). Komputer liczy je, krojąc wykres na cienkie pionowe paski — z płaskim dachem (prostokąty Riemanna) albo ze skośnym dachem (trapezy).
+          </p>
+        </div>
+
+        <div class="box box-analogy">
+          <div class="box-title">🌍 Analogia z codziennego życia: paski puzzli i drewniana równoważnia</div>
+          <p>
+            Wyobraź sobie dwie sceny obok siebie:
+          </p>
+          <ul>
+            <li><strong>Po lewej (całka):</strong> chcesz zmierzyć powierzchnię działki, której północna granica biegnie wzdłuż krętej rzeki. Kroisz działkę na wąskie paski o szerokości $h$. Jeśli każdy pasek przykryjesz płaskim prostokątem, w rogach będą wystawać trójkąciki błędu. Jeśli zamiast tego połączysz końce każdego paska ukośnym odcinkiem (<strong>trapez!</strong>), paski niemal idealnie przytulają się do brzegu rzeki!</li>
+            <li><strong>Po prawej (wartość oczekiwana):</strong> kładziesz na drewnianej desce klocki reprezentujące prawdopodobieństwa różnych wyników i szukasz jednego punktu podparcia, w którym deska utrzyma idealny poziom. Ten punkt równowagi to właśnie <strong>wartość oczekiwana</strong>!</li>
+          </ul>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s18_analogia_rownowaznia_calka.png" alt="Ilustracja analogii: krzywa pokrojona na kolorowe paski-trapezy oraz deska zrównoważona na trójkątnym podparciu" />
+          <figcaption><strong>Rysunek 1:</strong> Dwie kluczowe intuicje tej sesji: <strong>całka</strong> jako suma cienkich pasków-trapezów pod krzywą oraz <strong>wartość oczekiwana</strong> jako punkt podparcia równoważni.</figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Suma Riemanna ($O(h)$) vs Wzór Trapezów ($O(h^2)$)</div>
+          <div class="formula-display">$$\underbrace{\sum_{i=0}^{n-1} f(x_i)\,h}_{\text{Prostokąty Riemanna: błąd } O(h)} \qquad \text{vs} \qquad \underbrace{T_n = h\Big(\tfrac{1}{2}f(x_0) + f(x_1) + \dots + f(x_{n-1}) + \tfrac{1}{2}f(x_n)\Big)}_{\text{Wzór trapezów: błąd } O(h^2)}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Każdy środkowy słupek należy do dwóch sąsiednich trapezów naraz (raz jako prawy, raz jako lewy bok), więc wchodzi z wagą $1$, a tylko dwa skrajne brzegi $x_0$ i $x_n$ wchodzą z wagą $\frac{1}{2}$. Ten drobny zabieg ze skośnym dachem zmienia wszystko: <strong>dwukrotnie cieńsze paski zmniejszają błąd prostokątów tylko 2×, ale błąd trapezów aż 4×!</strong></p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$h = (b-a)/n$</strong> — szerokość jednego paska (im większe $n$, tym cieńszy pasek)</div>
+            <div class="symbol-chip"><strong>$O(h^2)$</strong> — dla gładkiej funkcji główny składnik błędu to $\frac{h^2}{12}(f'(b) - f'(a))$</div>
+            <div class="symbol-chip"><strong><code>np.trapezoid(y, x)</code></strong> — gotowy wzór trapezów w NumPy</div>
+            <div class="symbol-chip"><strong>$G(b) - G(a)$</strong> — gdy znasz funkcję pierwotną ($G' = f$), dostajesz wynik analityczny bez krojenia!</div>
+          </div>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s18_wykres_riemann_trapezy.png" alt="Porównanie sumy Riemanna, wzoru trapezów i scipy.integrate.quad dla całki dającej pi" />
+          <figcaption><strong>Wykres 1:</strong> Całka $\int_0^1 \frac{4}{1+x^2}\,dx = \pi$. <strong>Lewo:</strong> dla $n=4$ czerwone prostokąty wyraźnie wystają nad krzywą, a zielone trapezy przylegają niemal idealnie. <strong>Prawo:</strong> w skali log-log prostokąty spadają z nachyleniem $-1$, trapezy z nachyleniem $-2$, a adaptacyjna funkcja <code>scipy.integrate.quad</code> trafia w $\pi$ z dokładnością maszynową już przy <strong>21 punktach</strong>!</figcaption>
+        </figure>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dwie niespodzianki całkowania numerycznego (z M4 i lab06!)</div>
+          <ol>
+            <li><strong>Super-bonus dla funkcji okresowych:</strong> jeśli całkujesz gładką funkcję okresową (np. $\frac{1}{2+\cos x}$) po pełnym okresie $[0, 2\pi]$, to $f'(a) = f'(b)$ (i wszystkie wyższe pochodne na końcach też są równe!). Składnik $O(h^2)$ znika i błąd wzoru trapezów spada błyskawicznie — z $n=8$ do $n=16$ aż 40 000 razy!</li>
+            <li><strong>Pułapka ślepego <code>scipy.integrate.quad</code>:</strong> funkcja <code>quad</code> jest genialna, bo zagęszcza punkty tam, gdzie krzywa szybko się zmienia. <strong>Ale widzi funkcję TYLKO w punktach, w których ją wywoła!</strong> Jeśli poprosisz ją o całkę z bardzo wąskiego szczytu $\mathcal{N}(5, 0{,}01^2)$ na ogromnym przedziale $[0, 100]$ albo $\int_{-\infty}^{\infty} x \cdot p(x)\,dx$ dla $\mathcal{N}(170, 8^2)$, wszystkie początkowe punkty mogą trafić w płaskie „zero” obok szczytu i <code>quad</code> z pełnym przekonaniem zwróci <code>(0.0, 0.0)</code>! <strong>Ratunek:</strong> zawęź przedział albo wskaż jej obszar szczytu przez <code>points=[4.9, 5.1]</code> (lub dla rozkładów użyj gotowego <code>dist.expect(...)</code>).</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- SEKCJA 2 -->
+      <section class="lesson-section" id="wartosc-oczekiwana">
+        <h2>2. Wartość oczekiwana — środek ciężkości rozkładu</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            <strong>Wartość oczekiwana $\mathbb{E}[X]$</strong> to średni wynik, jaki dostałbyś po milionie powtórzeń losowania — czyli <strong>średnia ważona</strong> wszystkich możliwych wartości, gdzie wagami są ich prawdopodobieństwa.
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Rozbieramy wzór na wartość oczekiwaną</div>
+          <div class="formula-display">$$\mathbb{E}[X] = \sum_x x\,p(x) \quad (\text{dyskretny}) \qquad\text{lub}\qquad \mathbb{E}[X] = \int_{-\infty}^{\infty} x\,p(x)\,dx \quad (\text{ciągły})$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Bierzesz każdą możliwą wartość $x$, mnożysz ją przez to, jak często występuje ($p(x)$), i wszystko sumujesz (albo całkujesz). Dla funkcji zmiennej losowej $g(X)$ po prostu podstawiasz $g(x)$ zamiast $x$: $\mathbb{E}[g(X)] = \sum_x g(x)\,p(x)$!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\mathbb{E}[X]$</strong> — „expected value”, często oznaczana krótko literą $\mu$</div>
+            <div class="symbol-chip"><strong>Liniowość ZAWSZE:</strong> $\mathbb{E}[aX + bY + c] = a\mathbb{E}[X] + b\mathbb{E}[Y] + c$ — działa nawet gdy $X$ i $Y$ są zależne!</div>
+            <div class="symbol-chip"><strong>Uwaga na $g(X)$:</strong> na ogół $\mathbb{E}[g(X)] \neq g(\mathbb{E}[X])$ (np. $\mathbb{E}[X^2] \neq (\mathbb{E}[X])^2$)!</div>
+            <div class="symbol-chip"><strong>Nie musi być osiągalna:</strong> dla kostki $\mathbb{E}[X] = 3{,}5$, mimo że kostka nie ma ścianki 3,5!</div>
+          </div>
+        </div>
+
+        <div class="box box-example">
+          <div class="box-title">🧮 Policzymy na palcach: jedna kostka i dwie zależne zmienne</div>
+          <ul>
+            <li><strong>Jedna kostka $X$:</strong> każda z liczb $1, 2, 3, 4, 5, 6$ ma wagę $1/6$, więc $\mathbb{E}[X] = (1+2+3+4+5+6)/6 = \mathbf{3{,}5}$.</li>
+            <li><strong>Kwadrat oczek $X^2$:</strong> $\mathbb{E}[X^2] = (1^2+2^2+3^2+4^2+5^2+6^2)/6 = 91/6 \approx \mathbf{15{,}17}$. A $(\mathbb{E}[X])^2 = 3{,}5^2 = \mathbf{12{,}25}$. Zobacz — są różne! (Ich różnica $15{,}17 - 12{,}25 = 2{,}92$ to dokładnie wariancja kostki!)</li>
+            <li><strong>Liniowość nawet przy zależności:</strong> niech $X_1$ to pierwsza kostka ($\mathbb{E}[X_1] = 3{,}5$), a $S = X_1 + X_2$ to suma dwóch kostek ($\mathbb{E}[S] = 7{,}0$). Choć $X_1$ i $S$ są silnie zależne, wartość oczekiwana ich sumy to po prostu $\mathbb{E}[X_1 + S] = 3{,}5 + 7{,}0 = \mathbf{10{,}5}$!</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 3 -->
+      <section class="lesson-section" id="wariancja">
+        <h2>3. Wariancja, odchylenie standardowe i tajemnica $N - 1$</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            Dwa miasta mogą mieć średnią temperaturę $15^\circ\text{C}$ — ale w jednym jest zawsze $14$–$16^\circ\text{C}$, a w drugim od $-10^\circ\text{C}$ do $+40^\circ\text{C}$. Sama średnia nie wystarcza! <strong>Wariancja</strong> mierzy średni kwadrat rozrzutu wokół środka, a <strong>odchylenie standardowe $\sigma$</strong> to jej pierwiastek, który wraca do zwykłych jednostek (np. stopni albo centymetrów).
+          </p>
+        </div>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wariancja, odchylenie i średnia z $N$ prób</div>
+          <div class="formula-display">$$\operatorname{Var}(X) = \mathbb{E}\big[(X - \mu)^2\big] = \mathbb{E}[X^2] - \mu^2, \qquad \sigma = \sqrt{\operatorname{Var}(X)}$$</div>
+          <div class="formula-display">$$\operatorname{Var}(aX + b) = a^2\operatorname{Var}(X), \qquad \operatorname{Var}(\bar{X}_N) = \frac{\sigma^2}{N} \implies \sigma(\bar{X}_N) = \frac{\sigma}{\sqrt{N}}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Przesunięcie wyników o stałą $+b$ w ogóle nie zmienia ich rozrzutu (znika!), a pomnożenie przez $a$ rozciąga wariancję aż $a^2$ razy (bo podnosimy odchylenia do kwadratu!). Natomiast gdy uśredniasz $N$ <em>niezależnych</em> pomiarów (i.i.d.), losowe błędy na plus i na minus częściowo się znoszą i rozrzut średniej maleje dokładnie $\sqrt{N}$ razy!</p>
+          <div class="symbol-grid">
+            <div class="symbol-chip"><strong>$\operatorname{Var}(X+Y)$ (niezależne)</strong> — po prostu $\operatorname{Var}(X) + \operatorname{Var}(Y)$!</div>
+            <div class="symbol-chip"><strong>$\operatorname{Var}(X+X)$ (zależne!)</strong> — to $\operatorname{Var}(2X) = 4\operatorname{Var}(X)$, a NIE $2\operatorname{Var}(X)$!</div>
+            <div class="symbol-chip"><strong>Bernoulli($\theta$)</strong> — $\mathbb{E}[X] = \theta$, $\operatorname{Var}(X) = \theta(1 - \theta)$ (maks. przy $\theta=0{,}5$)</div>
+            <div class="symbol-chip"><strong>Wariancja z próby $s^2$</strong> — $\frac{1}{N - 1}\sum (x_n - \bar{x})^2$, w NumPy: <code>x.var(ddof=1)</code></div>
+          </div>
+        </div>
+
+        <div class="box box-trap">
+          <div class="box-title">⚠️ Dlaczego w próbie dzielimy przez $N - 1$ (<code>ddof=1</code>), a nie przez $N$?</div>
+          <p>
+            Gdy szacujesz rozrzut z małej próby (np. 5 pomiarów), nie znasz prawdziwej średniej populacji $\mu$ — liczysz więc odchylenia od <strong>średniej z tej samej próby $\bar{x}$</strong>. A $\bar{x}$ z definicji leży jak najbliżej tych 5 liczb, więc suma kwadratów $(x_n - \bar{x})^2$ jest zawsze odrobinę za mała (systematycznie zaniża prawdę o czynnik $\frac{N-1}{N}$). Podzielenie przez $N - 1$ naprawia to zaniżenie! W NumPy domyślne <code>np.std(x)</code> dzieli przez $N$ (<code>ddof=0</code>), dlatego dla próby pisz zawsze <code>x.std(ddof=1)</code>!
+          </p>
+        </div>
+      </section>
+
+      <!-- SEKCJA 4 -->
+      <section class="lesson-section" id="korelacja">
+        <h2>4. Kowariancja i korelacja — czy dwie cechy tańczą razem?</h2>
+
+        <div class="box box-tldr">
+          <div class="box-title">💡 Po ludzku</div>
+          <p>
+            <strong>Kowariancja</strong> sprawdza, czy gdy jedna zmienna jest powyżej swojej średniej, druga też zwykle jest powyżej (wynik dodatni), czy poniżej (wynik ujemny). <strong>Współczynnik korelacji $\rho \in [-1, 1]$</strong> to po prostu kowariancja „oczyszczona z jednostek” — czy mierzysz wzrost w metrach czy w milimetrach, korelacja jest zawsze ta sama!
+          </p>
+        </div>
+
+        <!-- Schemat SVG: E[X], Var, Corr -->
+        <figure class="figure">
+          <svg viewBox="0 0 760 220" role="img" aria-label="Ściągawka trzech miar: wartość oczekiwana, wariancja i korelacja">
+            <rect width="100%" height="100%" rx="12" fill="#ffffff" />
+            <text x="380" y="26" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#0f172a">Trzy liczby podsumowujące dane + reguły dodawania</text>
+
+            <!-- Karta 1 -->
+            <rect x="20" y="44" width="228" height="158" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8" />
+            <text x="134" y="68" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#1e40af">1. Środek: E[X]</text>
+            <text x="134" y="90" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#1e3a8a">Środek ciężkości rozkładu</text>
+            <rect x="36" y="104" width="196" height="40" rx="7" fill="#ffffff" stroke="#bfdbfe" />
+            <text x="134" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#1d4ed8">E[X + Y] = E[X] + E[Y]</text>
+            <text x="134" y="164" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803d">✅ Działa ZAWSZE!</text>
+            <text x="134" y="182" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.2" fill="#475569">(nawet dla zmiennych zależnych)</text>
+
+            <!-- Karta 2 -->
+            <rect x="266" y="44" width="228" height="158" rx="10" fill="#faf5ff" stroke="#7c3aed" stroke-width="1.8" />
+            <text x="380" y="68" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#5b21b6">2. Rozrzut: Var(X)</text>
+            <text x="380" y="90" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#4c1d95">Średni kwadrat odchylenia</text>
+            <rect x="282" y="104" width="196" height="40" rx="7" fill="#ffffff" stroke="#ddd6fe" />
+            <text x="380" y="121" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="800" fill="#6d28d9">Var(X+Y) = Var(X)+Var(Y)</text>
+            <text x="380" y="137" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.5" font-weight="800" fill="#dc2626">+ 2 · Cov(X, Y)</text>
+            <text x="380" y="164" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#b45309">⚠️ Suma bez 2·Cov TYLKO</text>
+            <text x="380" y="182" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.2" fill="#475569">gdy X i Y są nieskorelowane / niezależne!</text>
+
+            <!-- Karta 3 -->
+            <rect x="512" y="44" width="228" height="158" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8" />
+            <text x="626" y="68" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#15803d">3. Wspólny ruch: ρ</text>
+            <text x="626" y="90" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#166534">Korelacja = cosinus kąta!</text>
+            <rect x="528" y="104" width="196" height="40" rx="7" fill="#ffffff" stroke="#bbf7d0" />
+            <text x="626" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#15803d">ρ = Cov(X, Y) / (σₓ · σᵧ)</text>
+            <text x="626" y="164" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#dc2626">⚠️ Mierzy TYLKO prostą linię!</text>
+            <text x="626" y="182" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.2" fill="#475569">ρ ∈ [−1, +1], bez jednostek</text>
+          </svg>
+          <figcaption><strong>Schemat 2:</strong> Najważniejsza ściągawka z Sesji 18. Zwróć uwagę na cudowne połączenie z Sesją 5: korelacja z próby $r$ to dokładnie <strong>cosinus kąta między wyśrodkowanymi wektorami</strong> <code>x - x.mean()</code> i <code>y - y.mean()</code>!</figcaption>
+        </figure>
+
+        <div class="box box-formula">
+          <div class="box-title">🔬 Wzory na kowariancję i korelację</div>
+          <div class="formula-display">$$\operatorname{Cov}(X, Y) = \mathbb{E}\big[(X - \mu_X)(Y - \mu_Y)\big] = \mathbb{E}[XY] - \mu_X\mu_Y, \qquad \rho = \frac{\operatorname{Cov}(X, Y)}{\sigma_X\,\sigma_Y}$$</div>
+          <p><strong>Przetłumaczone na zwykły polski:</strong> Jeśli oba odchylenia mają zwykle ten sam znak (oba na plusie albo oba na minusie), ich iloczyn jest dodatni i kowariancja rośnie. Dzieląc przez $\sigma_X \sigma_Y$, ściskamy wynik do uniwersalnej skali od $-1$ (idealnie przeciwna prosta) przez $0$ (brak trendu liniowego) aż do $+1$ (idealnie rosnąca prosta).</p>
+        </div>
+
+        <figure class="figure">
+          <img src="img/s18_wykres_oczekiwana_korelacja.png" alt="Trzy chmury punktów: korelacja dodatnia, ujemna oraz pułapka paraboli Y=X^2 z korelacją 0" />
+          <figcaption><strong>Wykres 2:</strong> <strong>Lewo i środek:</strong> korelacja $+0{,}82$ (rosną razem) i $-0{,}85$ (gdy $X$ rośnie, $Y$ spada). <strong>Prawo (PUŁAPKA!):</strong> punkty leżą niemal idealnie na paraboli $Y = X^2$, więc $Y$ jest w 100% wyznaczone przez $X$ — a mimo to korelacja wynosi $r \approx 0$, bo po lewej parabola spada, a po prawej rośnie i oba trendy liniowe się znoszą!</figcaption>
+        </figure>
+
+        <div class="box box-ai">
+          <div class="box-title">🤖 Gdzie to siedzi w AI i w Twoich labach?</div>
+          <ul>
+            <li><strong>Strata w uczeniu maszynowym:</strong> funkcja straty, którą minimalizowaliśmy w M3 (Sesje 14–15), to w języku prawdopodobieństwa właśnie wartość oczekiwana błędu $\mathbb{E}[\ell(f(X), Y)]$ przybliżana średnią ze zbioru uczącego!</li>
+            <li><strong>Macierz kowariancji $\boldsymbol{\Sigma}$ (z Sesji 9 i 12):</strong> to po prostu tabela wszystkich kowariancji $\Sigma_{jk} = \operatorname{Cov}(X_j, X_k)$ między cechami — na przekątnej siedzą wariancje! W Pythonie: <code>np.cov(x, y)</code> i <code>np.corrcoef(x, y)</code>.</li>
+            <li><strong>Pole pod krzywą ROC (ZD3):</strong> w ocenie klasyfikatorów liczy się pole pod krzywą (AUC) właśnie wzorem trapezów <code>np.trapezoid</code>!</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SEKCJA 5: WIDGET -->
+      <section class="lesson-section" id="plac-zabaw">
+        <h2>5. Pobaw się suwakiem — Krojenie pola pod krzywą na żywo</h2>
+        <div class="widget">
+          <div class="widget-header">
+            <span class="widget-title">🎛️ Wyścig dokładności: Prostokąty Riemanna vs Wzór Trapezów</span>
+          </div>
+          <p>
+            Całkujemy słynną funkcję z wykładu $f(x) = \frac{4}{1+x^2}$ na przedziale $[0, 1]$, której dokładne pole to <strong>$\pi \approx 3{,}141593$</strong>. Zwiększaj liczbę pasków $n$ (np. z <code>4</code> na <code>8</code> i <code>16</code>) i patrz na żywo, jak błyskawicznie maleje błąd trapezów w porównaniu z prostokątami!
+          </p>
+          <div class="mode-bar">
+            <button class="mode-btn is-active" type="button" data-s18-mode="both">⚖️ Oba naraz</button>
+            <button class="mode-btn" type="button" data-s18-mode="riemann">🟥 Tylko prostokąty Riemanna</button>
+            <button class="mode-btn" type="button" data-s18-mode="trap">🟩 Tylko wzór trapezów</button>
+          </div>
+          <div class="widget-controls">
+            <label>
+              Liczba pasków $n$: <strong id="s18-val-n">4</strong>
+              <input id="s18-n" type="range" min="2" max="40" step="1" value="4" />
+            </label>
+          </div>
+          <div class="widget-canvas-wrap">
+            <canvas id="s18-canvas" width="680" height="310"></canvas>
+          </div>
+          <div class="widget-readout" id="s18-readout">Przesuń suwak liczby pasków n, aby porównać błędy obu metod.</div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 6: QUIZ -->
+      <section class="lesson-section" id="quiz">
+        <h2>6. Sprawdź, czy już to czujesz</h2>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 1 • Rząd metody ($O(h)$ vs $O(h^2)$)</span>
+          <p class="check-question">Zwiększyłeś liczbę pasków $n$ dziesięciokrotnie (krok $h$ zmalał 10 razy) dla gładkiej funkcji, w której $f'(a) \neq f'(b)$. Około ile razy zmaleje błąd sumy Riemanna, a ile razy błąd wzoru trapezów?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Wzór trapezów ma rząd 2, czyli błąd ~ h², więc przy 10× mniejszym kroku błąd spada aż 10² = 100 razy, a nie 10!">A) Oba błędy zmaleją 10 razy.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Świetnie! Suma Riemanna jest rzędu 1 (błąd ~ h → spada 10×), a wzór trapezów jest rzędu 2 (błąd ~ h² → spada 10² = 100×!).">B) Suma Riemanna: ~10 razy; wzór trapezów: ~100 razy.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Odwrotnie! To wzór trapezów ze skośnym dachem jest rzędu 2 (100× lepiej), a płaskie prostokąty Riemanna są rzędu 1 (10× lepiej).">C) Suma Riemanna: ~100 razy; wzór trapezów: ~10 razy.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 2 • Liniowość $\mathbb{E}$ vs Wariancja</span>
+          <p class="check-question">Niech $X$ to wynik rzutu jedną kostką ($\mathbb{E}[X] = 3{,}5$, $\operatorname{Var}(X) \approx 2{,}92$). Co ma większą wariancję: suma <strong>dwóch niezależnych</strong> kostek ($X_1 + X_2$) czy <strong>podwojony</strong> wynik jednej kostki ($2 X_1$)?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Oba wyrażenia mają tę samą wartość oczekiwaną (7,0), ale zupełnie różne wariancje! W 2X₁ jedna kostka nie może „zrekompensować” drugiej.">A) Mają dokładnie taką samą wariancję, bo w obu średnia wynosi 7.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Dla dwóch niezależnych kostek wariancje się dodają: Var(X₁ + X₂) = 2·Var(X) ≈ 5,83. Natomiast Var(2X₁) = 2²·Var(X) = 4·Var(X) ≈ 11,67 — dwa razy więcej, bo nie ma efektu wzajemnego znoszenia się losowości!">B) Podwojona jedna kostka $2X_1$ ma <strong>dwa razy większą</strong> wariancję ($4\operatorname{Var}(X)$ zamiast $2\operatorname{Var}(X)$).</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Przy dwóch niezależnych kostkach często jedna wypada wysoko, a druga nisko, więc wyniki częściej lądują blisko środka (7) — rozrzut jest MNIEJSZY niż w 2X₁.">C) Suma dwóch niezależnych kostek ma większą wariancję.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 3 • Pułapka korelacji</span>
+          <p class="check-question">Policzyłeś współczynnik korelacji z próby między cechą $X$ (symetryczną wokół 0) a cechą $Y$ i wyszło $r = -0{,}01 \approx 0$. Czy możesz bezpiecznie uznać, że $X$ i $Y$ są niezależne i $X$ nie ma żadnego wpływu na $Y$?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Pułapka! Korelacja wykrywa TYLKO zależność liniową (wzdłuż prostej). Dla idealnej paraboli Y = X² korelacja wynosi dokładnie 0, mimo że X w 100% determinuje Y!">A) Tak — zerowa korelacja jest równoważna niezależności zmiennych.</button>
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Dokładnie! Niezależność ⇒ korelacja 0, ale NIE w drugą stronę! Zawsze warto narysować wykres punktowy (scatter plot), bo między X a Y może kryć się np. parabola Y = X² albo okrąg.">B) Nie — korelacja mierzy tylko zależność <strong>liniową</strong>; zmienne mogą być silnie zależne nieliniowo (np. $Y = X^2$).</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Znak korelacji −0,01 jest po prostu drobnym szumem losowym z próby wokół zera — nie świadczy o tym, że Y jest stale mniejsze od X.">C) Nie, bo znak minus oznacza, że $Y$ jest zawsze mniejsze od $X$.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card" data-quiz>
+          <span class="check-badge">Pytanie 4 • Pułapka <code>scipy.integrate.quad</code></span>
+          <p class="check-question">Wywołałeś <code>integrate.quad(stats.norm(5, 0.01).pdf, 0.0, 100.0)</code> i Python zwrócił <code>(0.0, 0.0)</code>, chociaż całe pole pod gęstością powinno wynosić <code>1.0</code>. Dlaczego tak się stało i jak to naprawić?</p>
+          <div class="quiz-options">
+            <button class="quiz-option" type="button" data-correct="true" data-explain="Brawo! Szczyt o szerokości 0,01 w punkcie 5 jest jak szpilka w stogu siana [0, 100]. Punkty próbkowania quad minęły tę szpilkę, więc quad zobaczył same zera i oszacował błąd na zero. Podanie przedziału [4.9, 5.1] lub points=[4.9, 5.1] od razu rozwiązuje problem!">A) Początkowe punkty <code>quad</code> nie trafiły w wąski szczyt wokół 5, więc widziały same zera. Trzeba zawęzić przedział (np. <code>4.0, 6.0</code>) albo podać <code>points=[4.9, 5.1]</code>.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="Całka gęstości normalnej to zawsze dokładnie 1, a nie 0 — problemem było wyłącznie próbkowanie na zbyt szerokim przedziale.">B) Bo gęstość normalna jest parzysta i ujemna część znosi dodatnią.</button>
+            <button class="quiz-option" type="button" data-correct="false" data-explain="To nie jest błąd float64 — wartość szczytu wynosi aż ~40! Po prostu żaden z początkowych 21 punktów nie wylądował w okolicy x = 5.">C) Bo gęstość rozkładu normalnego jest za mała dla <code>float64</code>.</button>
+          </div>
+          <div class="quiz-feedback"></div>
+        </div>
+
+        <div class="check-card">
+          <span class="check-badge">Pytanie 5 • Policzymy w pamięci!</span>
+          <p class="check-question">Jeden rzut kostką ma odchylenie standardowe $\sigma \approx 1{,}71$. Rzucasz kostką $N = 25$ razy i liczysz średnią liczbę oczek $\bar{X}_{25}$. Ile wynosi jej odchylenie standardowe (błąd standardowy) i jak zmieni się, gdy rzucisz $N = 100$ razy?</p>
+          <div class="reveal-actions">
+            <button class="btn btn-sm" type="button" data-reveal-target="s18-hint-1" data-label-hide="Ukryj podpowiedź">💡 Pokaż podpowiedź</button>
+            <button class="btn btn-sm btn-primary" type="button" data-reveal-target="s18-ans-1" data-label-hide="Ukryj odpowiedź">👀 Pokaż odpowiedź</button>
+          </div>
+          <div class="reveal-panel" id="s18-hint-1">
+            Użyj złotego wzoru na odchylenie standardowe średniej z $N$ niezależnych losowań: $\sigma(\bar{X}_N) = \sigma / \sqrt{N}$. Ile wynosi $\sqrt{25}$, a ile $\sqrt{100}$?
+          </div>
+          <div class="reveal-panel" id="s18-ans-1">
+            Dla $N = 25$: $\sigma / \sqrt{25} = 1{,}71 / 5 \approx \mathbf{0{,}34}$ (pięć razy mniej niż dla jednego rzutu!).<br />
+            Dla $N = 100$: $\sigma / \sqrt{100} = 1{,}71 / 10 \approx \mathbf{0{,}17}$ — czyli czterokrotnie więcej rzutów zmniejszyło rozrzut średniej <strong>dwa razy</strong>!
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKCJA 7: SŁOWNICZEK -->
+      <section class="lesson-section" id="slowniczek">
+        <h2>7. Słowniczek „z matematycznego na polski” i ściągawka</h2>
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>Straszna nazwa z wykładu</th>
+              <th>Co to znaczy po ludzku</th>
+              <th>Symbol / przykład</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Całka oznaczona</strong><br />(<em>definite integral</em>)</td>
+              <td>Pole pod wykresem krzywej (nad osią na plusie, pod osią na minusie).</td>
+              <td>$\int_a^b f(x)\,dx = G(b) - G(a)$</td>
+            </tr>
+            <tr>
+              <td><strong>Suma Riemanna</strong></td>
+              <td>Przybliżanie pola prostokątami o szerokości $h$. Proste, ale błąd spada wolno ($O(h)$).</td>
+              <td>$\sum_{i=0}^{n-1} f(x_i)\,h$</td>
+            </tr>
+            <tr>
+              <td><strong>Wzór trapezów</strong><br />(<em>trapezoidal rule</em>)</td>
+              <td>Paski ze skośnym dachem zamiast płaskiego. Błąd spada kwadratowo ($O(h^2)$)!</td>
+              <td><code>np.trapezoid(y, x)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Kwadratura adaptacyjna</strong></td>
+              <td>Sprytny algorytm (<code>quad</code>), który sam zagęszcza punkty tam, gdzie krzywa jest stroma.</td>
+              <td><code>scipy.integrate.quad(f, a, b)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Wartość oczekiwana</strong><br />(<em>expected value</em>)</td>
+              <td>Środek ciężkości rozkładu; średnia ważona prawdopodobieństwami. Zawsze liniowa!</td>
+              <td>$\mathbb{E}[X] = \sum x p(x)$ lub $\int x p(x)\,dx$</td>
+            </tr>
+            <tr>
+              <td><strong>Wariancja i odchylenie std.</strong></td>
+              <td>Miara rozrzutu wyników wokół środka ($\sigma$ ma zwykłe jednostki danych).</td>
+              <td>$\operatorname{Var}(X) = \mathbb{E}[X^2]-\mu^2$, <code>ddof=1</code></td>
+            </tr>
+            <tr>
+              <td><strong>Kowariancja</strong></td>
+              <td>Czy dwie zmienne rosną razem ($&gt;0$) czy przeciwnie ($&lt;0$). Zależy od jednostek!</td>
+              <td>$\operatorname{Cov}(X,Y) = \mathbb{E}[XY]-\mu_X\mu_Y$</td>
+            </tr>
+            <tr>
+              <td><strong>Korelacja</strong><br />(<em>correlation coefficient</em>)</td>
+              <td>Kowariancja bez jednostek, zawsze w $[-1, 1]$. Mierzy <em>wyłącznie</em> zależność liniową!</td>
+              <td>$\rho = \frac{\operatorname{Cov}(X,Y)}{\sigma_X\sigma_Y}$, <code>np.corrcoef</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Odhaczenie sesji -->
+      <div class="complete-banner" data-complete-banner>
+        <div>
+          <strong>Dotarłeś do końca Sesji 18!</strong><br />
+          <span style="color:var(--text-muted);font-size:0.92rem;">Jeśli któryś wzór na całkę, wariancję albo korelację wciąż uwiera — zapytaj w czacie, wytłumaczę inaczej i dopiszę tutaj.</span>
+        </div>
+        <button class="btn btn-primary" type="button" data-complete-toggle>☑️ Oznacz sesję jako zrozumianą</button>
+      </div>
+
+      <!-- Nawigacja -->
+      <nav class="lesson-nav" aria-label="Nawigacja między sesjami">
+        <a href="sesja_17.html">
+          <span class="nav-label">← Poprzednia</span>
+          <strong>Sesja 17: Prawdopodobieństwo od zera: rozkłady, gęstość, dystrybuanta i dzwon Gaussa</strong>
+        </a>
+        <a class="nav-next" href="sesja_19.html">
+          <span class="nav-label">Następna →</span>
+          <strong>Sesja 19: Rozkłady łączne, twierdzenie Bayesa i Naiwny Klasyfikator Bayesa</strong>
+        </a>
+      </nav>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+    /* =========================================================================
+       Widget Sesji 18: Krojenie pola f(x) = 4 / (1 + x^2) na [0, 1] (całka = pi)
+       Porównanie sumy Riemanna (prostokąty) i wzoru trapezów.
+       ========================================================================= */
+    (function () {
+      "use strict";
+      var canvas = document.getElementById("s18-canvas");
+      var readout = document.getElementById("s18-readout");
+      var sliderN = document.getElementById("s18-n");
+      var valN = document.getElementById("s18-val-n");
+      var modeBtns = document.querySelectorAll("[data-s18-mode]");
+      if (!canvas || !readout || !sliderN) return;
+      var ctx = canvas.getContext("2d");
+
+      var mode = "both";
+      function f(x) { return 4.0 / (1.0 + x * x); }
+
+      function draw() {
+        var n = parseInt(sliderN.value, 10);
+        valN.textContent = String(n);
+        var h = 1.0 / n;
+
+        var W = canvas.width, H = canvas.height;
+        var padL = 52, padR = 24, padT = 22, padB = 40;
+        var plotW = W - padL - padR;
+        var plotH = H - padT - padB;
+        var yMax = 4.35;
+
+        function toX(x) { return padL + x * plotW; }
+        function toY(y) { return padT + plotH - (y / yMax) * plotH; }
+
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, W, H);
+
+        // Siatka
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = "#64748b";
+        ctx.textAlign = "right";
+        for (var yv = 0; yv <= 4; yv++) {
+          var py = toY(yv);
+          ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(W - padR, py); ctx.stroke();
+          ctx.fillText(String(yv), padL - 8, py + 4);
+        }
+
+        // Obliczanie sumy Riemanna i trapezów
+        var sumR = 0;
+        var sumT = 0;
+        for (var i = 0; i < n; i++) {
+          var x0 = i * h, x1 = (i + 1) * h;
+          var y0 = f(x0), y1 = f(x1);
+          sumR += y0 * h;
+          sumT += 0.5 * (y0 + y1) * h;
+
+          if (mode === "riemann" || mode === "both") {
+            ctx.fillStyle = "rgba(220, 38, 38, 0.16)";
+            ctx.strokeStyle = "rgba(220, 38, 38, 0.72)";
+            ctx.lineWidth = 1.2;
+            ctx.fillRect(toX(x0), toY(y0), toX(x1) - toX(x0), toY(0) - toY(y0));
+            ctx.strokeRect(toX(x0), toY(y0), toX(x1) - toX(x0), toY(0) - toY(y0));
+          }
+          if (mode === "trap" || mode === "both") {
+            ctx.fillStyle = "rgba(22, 163, 74, 0.24)";
+            ctx.strokeStyle = "#16a34a";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(toX(x0), toY(0));
+            ctx.lineTo(toX(x0), toY(y0));
+            ctx.lineTo(toX(x1), toY(y1));
+            ctx.lineTo(toX(x1), toY(0));
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        // Prawdziwa krzywa f(x)
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        for (var s = 0; s <= 200; s++) {
+          var xs = s / 200;
+          var px = toX(xs), pyc = toY(f(xs));
+          if (s === 0) ctx.moveTo(px, pyc); else ctx.lineTo(px, pyc);
+        }
+        ctx.stroke();
+
+        // Osie
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(padL, padT);
+        ctx.lineTo(padL, padT + plotH);
+        ctx.lineTo(W - padR, padT + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = "#334155";
+        ctx.textAlign = "center";
+        for (var t = 0; t <= 4; t++) {
+          var xt = t * 0.25;
+          var ptx = toX(xt);
+          ctx.beginPath(); ctx.moveTo(ptx, padT + plotH); ctx.lineTo(ptx, padT + plotH + 5); ctx.stroke();
+          ctx.fillText(xt.toFixed(2), ptx, padT + plotH + 19);
+        }
+
+        var errR = Math.abs(sumR - Math.PI);
+        var errT = Math.abs(sumT - Math.PI);
+        var ratio = errT > 1e-12 ? (errR / errT) : 0;
+
+        readout.innerHTML =
+          "<strong>Dokładna wartość całki:</strong> π = <strong>3.141593</strong> &nbsp;|&nbsp; szerokość paska h = 1/" + n + " = <strong>" + h.toFixed(4) + "</strong><br />" +
+          "🟥 <strong>Prostokąty Riemanna:</strong> " + sumR.toFixed(6) + " (błąd = <strong>" + errR.toFixed(6) + "</strong>) &nbsp;|&nbsp; " +
+          "🟩 <strong>Wzór trapezów:</strong> " + sumT.toFixed(6) + " (błąd = <strong>" + errT.toFixed(6) + "</strong>)<br />" +
+          "🏆 Przy <strong>n = " + n + "</strong> paskach wzór trapezów jest już aż <strong>" + ratio.toFixed(0) + "× dokładniejszy</strong> od zwykłych prostokątów!";
+      }
+
+      modeBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          mode = btn.getAttribute("data-s18-mode") || "both";
+          modeBtns.forEach(function (b) { b.classList.remove("is-active"); });
+          btn.classList.add("is-active");
+          draw();
+        });
+      });
+      sliderN.addEventListener("input", draw);
+      draw();
+    })();
+  </script>
+</body>
+</html>
